@@ -1,0 +1,16 @@
+#!/bin/sh
+# Fast local gate (a few seconds). CI is the real gate: deploys need CI to pass.
+# Enable once per clone: git config core.hooksPath .githooks
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+python3 .claude/skills/checklist/check.py
+
+for d in .claude/skills/*/tests; do
+  python3 -m unittest discover -s "$d" >/dev/null 2>&1 || { echo "pre-commit: tests failed in $d"; python3 -m unittest discover -s "$d"; exit 1; }
+done
+
+if [ -f package.json ] && grep -q '"test:unit"' package.json; then
+  npm run --silent test:unit
+fi
+echo "pre-commit: checks passed"

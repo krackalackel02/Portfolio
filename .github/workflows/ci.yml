@@ -1,0 +1,68 @@
+name: CI
+
+# Runs on every PR into main and every push to dev. deploy.yml reuses it, so production
+# can only deploy a commit that passes exactly these checks.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [dev]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  skills:
+    name: Skill scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests for every skill with a tests folder
+        run: |
+          set -e
+          for d in .claude/skills/*/tests; do
+            echo "::group::$d"
+            python -m unittest discover -s "$d" -v
+            echo "::endgroup::"
+          done
+      - name: Repo guardrails
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python .claude/skills/checklist/check.py --message "${{ github.event.pull_request.title }}"
+          else
+            python .claude/skills/checklist/check.py
+          fi
+
+  site:
+    name: Site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect site
+        id: detect
+        run: echo "present=$([ -f package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          node-version: lts/*
+          cache: npm
+      - if: steps.detect.outputs.present == 'true'
+        run: npm ci
+      - if: steps.detect.outputs.present == 'true'
+        run: npm run lint --if-present
+      - if: steps.detect.outputs.present == 'true'
+        run: npm run check --if-present
+      - if: steps.detect.outputs.present == 'true'
+        run: npm test --if-present
+      - if: steps.detect.outputs.present == 'true'
+        run: npm run build
+      - if: steps.detect.outputs.present == 'true'
+        run: npm run test:e2e --if-present
