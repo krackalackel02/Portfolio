@@ -47,3 +47,7 @@ Pure-logic tests run in Vitest's Node environment. Component tests (`*.dom.test.
 ## Husky + lint-staged pre-commit
 
 Husky + lint-staged pre-commit, matching the Plane repo; replaced the hand-rolled `.githooks` hook. `npm ci` installs it through the `prepare` script, so nobody has to remember `git config core.hooksPath`. The hook formats and lints staged files, then runs `check.py`, the skill tests and the unit tests.
+
+## TypeScript pinned to ~6.0
+
+`typescript` is pinned to `~6.0.3` although 7.x is out, because typescript-eslint supports only `<6.1` and `@astrojs/check` only 5.x and 6.x. Taking 7.x now would break `npm run lint` and `npm run check`. Lift the pin once both packages list TypeScript 7 in their peer dependencies (`npm view typescript-eslint peerDependencies`).
