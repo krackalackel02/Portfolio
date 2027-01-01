@@ -1,0 +1,287 @@
+"""Unit tests for sync.py. Run: python3 -m unittest discover -s .claude/skills/portfolio-image-sync/tests"""
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import sync  # noqa: E402
+
+
+class TempDirs(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.photos = self.tmp / "Photography"
+        self.state = self.tmp / "state"
+        self.photos.mkdir()
+        patches = [mock.patch.object(sync, "PHOTOGRAPHY", self.photos), mock.patch.object(sync, "STATE", self.state)]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def photo(self, event, name, data=b"x", folder="Exports"):
+        d = self.photos / event / folder
+        d.mkdir(parents=True, exist_ok=True)
+        f = d / name
+        f.write_bytes(data)
+        return f
+
+
+class TestPureFunctions(unittest.TestCase):
+    def test_safe_name(self):
+        self.assertEqual(sync.safe_name("DSC04120-Duplicate"), "DSC04120-Duplicate")
+        self.assertEqual(sync.safe_name("DSC00392-Edit"), "DSC00392-Edit")
+        self.assertEqual(sync.safe_name("20260315_140210(1)"), "20260315_140210-1")
+        self.assertEqual(sync.safe_name("my photo  (final)"), "my-photo-final")
+
+    def test_slugify_is_folder_name_hyphenated(self):
+        self.assertEqual(sync.slugify("2026-11-30 Concert - Lumen Kid"), "2026-11-30-concert-lumen-kid")
+        self.assertEqual(sync.slugify("2026-11-14 Coast Trip"), "2026-11-14-coast-trip")
+        self.assertEqual(sync.slugify("2026-12-01–03 Island Trip"), "2026-12-01-03-island-trip")
+        self.assertEqual(sync.slugify("2026-11-27 City  Walk   at Dusk "), "2026-11-27-city-walk-at-dusk")
+
+    def test_classify(self):
+        entry = {"sha256": "aaa"}
+        self.assertEqual(sync.classify(entry, "aaa", "DSC1", set()), "done")
+        self.assertEqual(sync.classify(entry, "bbb", "DSC1", set()), "changed")
+        self.assertEqual(sync.classify(None, "aaa", "DSC1", {"DSC1-800.webp"}), "in-r2-untracked")
+        self.assertEqual(sync.classify(None, "aaa", "DSC1", {"DSC1.jpg"}), "in-r2-untracked")
+        self.assertEqual(sync.classify(None, "aaa", "DSC1", {"DSC2.jpg"}), "new")
+        self.assertEqual(sync.classify(None, "aaa", "DSC1-Edit", {"DSC1-Edit-2-800.webp", "DSC1-Edit-2.jpg"}), "new")
+        self.assertEqual(sync.classify(None, "aaa", "DSC1-Edit", {"DSC1-Edit-placeholder.webp"}), "in-r2-untracked")
+
+    def test_target_sizes(self):
+        self.assertEqual(sync.target_sizes(7663), [800, 1600, 2400])
+        self.assertEqual(sync.target_sizes(2000), [800, 1600])
+        self.assertEqual(sync.target_sizes(640), [640])
+
+    def test_specs_from_exif_only_present_fields(self):
+        specs = sync.specs_from_exif({"kMDItemFNumber": "4", "kMDItemExposureTimeSeconds": "0.0015625",
+                                      "kMDItemFocalLength": "33.98", "kMDItemISOSpeed": "1600",
+                                      "kMDItemLatitude": "52.1"})
+        self.assertEqual(specs, {"aperture": "f/4", "shutter": "1/640s", "focal": "34mm", "iso": 1600})
+        self.assertEqual(sync.specs_from_exif({"kMDItemExposureTimeSeconds": "2"}), {"shutter": "2s"})
+        self.assertEqual(sync.specs_from_exif({}), {})
+
+    def test_build_meta_scales_to_largest_size_and_has_no_gps(self):
+        item = {"slug": "2026-11-30-concert-x", "folder": "2026-11-30 Concert - X", "file": "DSC1"}
+        meta = sync.build_meta(item, 7663, 5109, [800, 1600, 2400], {"kMDItemLatitude": "52.1", "kMDItemISOSpeed": "200"})
+        self.assertEqual((meta["width"], meta["height"], meta["sizes"]), (2400, 1600, [800, 1600, 2400]))
+        self.assertEqual(meta["specs"], {"iso": 200})
+        self.assertNotIn("52.1", str(meta))
+
+    def test_parse_only(self):
+        self.assertIsNone(sync.parse_only(["apply"]))
+        self.assertEqual(sync.parse_only(["apply", "--only", "a,b", "--only", "c"]), {"a", "b", "c"})
+
+    def test_summarize_events(self):
+        plan = [{"slug": "b", "folder": "B", "status": "new"}, {"slug": "b", "folder": "B", "status": "done"},
+                {"slug": "a", "folder": "A", "status": "changed"}]
+        rows = sync.summarize_events(plan, [("C", "c", ["C", "C2"])])
+        self.assertEqual([r["slug"] for r in rows], ["a", "b", "c"])
+        self.assertEqual((rows[1]["new"], rows[1]["done"]), (1, 1))
+        self.assertTrue(rows[2]["clash"])
+
+class TestFindPhotographyDir(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.home)
+
+    def drive(self, account):
+        d = self.home / "Library/CloudStorage" / f"GoogleDrive-{account}" / "My Drive" / "Photography"
+        d.mkdir(parents=True)
+        return d
+
+    def test_env_override_wins(self):
+        self.drive("a@example.com")
+        self.assertEqual(sync.find_photography_dir(self.home, {"PORTFOLIO_PHOTOGRAPHY_DIR": "/x"}), Path("/x"))
+
+    def test_finds_single_drive_account(self):
+        d = self.drive("someone@example.com")
+        self.assertEqual(sync.find_photography_dir(self.home, {}), d)
+
+    def test_several_accounts_needs_override(self):
+        self.drive("a@example.com")
+        self.drive("b@example.com")
+        with self.assertRaises(SystemExit):
+            sync.find_photography_dir(self.home, {})
+
+    def test_missing_drive_gives_placeholder_path(self):
+        self.assertFalse(sync.find_photography_dir(self.home, {}).exists())
+
+
+class TestScanAndHashing(TempDirs):
+    def test_scan_takes_every_export_jpeg_and_nothing_else(self):
+        ev = "2026-11-30 Concert - X"
+        for name in ["DSC1.jpg", "DSC1-Edit.jpg", "DSC1-Edit-2.JPG", "DSC2-Duplicate.jpeg", "DSC3.png", ".hidden.jpg"]:
+            self.photo(ev, name)
+        self.photo(ev, "DSC4-Edit.tif", folder="Edits")
+        self.photo(ev, "DSC5.jpg", folder="Edits")
+        (self.photos / "Presets").mkdir()
+        events, collisions = sync.scan()
+        self.assertEqual(list(events), [ev])
+        self.assertEqual(sorted(events[ev]), ["DSC1", "DSC1-Edit", "DSC1-Edit-2", "DSC2-Duplicate"])
+        self.assertEqual(collisions, [])
+
+    def test_scan_reports_name_collisions(self):
+        ev = "2026-12-01 Trip"
+        self.photo(ev, "a b.jpg")
+        self.photo(ev, "a-b.jpg")
+        self.photo(ev, "c.jpg")
+        events, collisions = sync.scan()
+        self.assertEqual(list(events[ev]), ["c"])
+        self.assertEqual(collisions[0][1], "a-b")
+
+    def test_sha256_is_cached_until_file_changes(self):
+        f = self.photo("2026-12-01 Trip", "DSC1.jpg", b"one")
+        cache = {}
+        first = sync.sha256(f, cache)
+        with mock.patch("hashlib.sha256", side_effect=AssertionError("re-hashed")):
+            self.assertEqual(sync.sha256(f, cache), first)
+        f.write_bytes(b"two!")
+        self.assertNotEqual(sync.sha256(f, cache), first)
+        self.assertTrue((self.state / "hashcache.json").exists())
+
+
+class TestCommands(TempDirs):
+    EV = "2026-11-30 Concert - X"
+
+    def run_main(self, *args):
+        buf = io.StringIO()
+        with redirect_stdout(buf), mock.patch("sys.stderr", io.StringIO()):
+            sync.main(["sync.py", *args])
+        return buf.getvalue()
+
+    def test_set_slug_validates_and_rejects_duplicates(self):
+        self.run_main("set-slug", self.EV, "x")
+        self.assertEqual(json.loads((self.state / "slugs.json").read_text()), {self.EV: "x"})
+        with self.assertRaises(SystemExit):
+            self.run_main("set-slug", self.EV, "Bad Slug")
+        with self.assertRaises(SystemExit):
+            self.run_main("set-slug", "2026-12-01 Other", "x")
+
+    def test_plan_uses_folder_slug_automatically(self):
+        self.photo(self.EV, "DSC1.jpg")
+        with mock.patch.object(sync, "have_rclone", return_value=False):
+            out = self.run_main("plan")
+        self.assertIn("NEW              2026-11-30-concert-x/DSC1", out)
+
+    def test_slug_clash_is_skipped(self):
+        self.photo("2026-11-30 Concert - X", "DSC1.jpg")
+        self.photo("2026-11-30 Concert  X", "DSC2.jpg")
+        with mock.patch.object(sync, "have_rclone", return_value=False):
+            out = self.run_main("plan")
+        self.assertEqual(out.count("SLUG CLASH"), 2)
+        self.assertNotIn("NEW", out)
+
+    def test_apply_requires_rclone(self):
+        with mock.patch.object(sync, "have_rclone", return_value=False), self.assertRaises(SystemExit):
+            self.run_main("apply")
+
+    def apply_with_mocks(self, *args, in_r2=frozenset()):
+        meta = {"file": "DSC1", "width": 800, "height": 533, "sizes": [800], "specs": {}}
+        with mock.patch.object(sync, "have_rclone", return_value=True), \
+             mock.patch.object(sync, "remote_files", return_value=set(in_r2)), \
+             mock.patch.object(sync, "convert", return_value=(self.tmp, meta, False)) as conv, \
+             mock.patch.object(sync, "upload") as up:
+            out = self.run_main("apply", *(args or ("--all",)))
+        return out, conv, up
+
+    def test_apply_uploads_new_then_is_idempotent(self):
+        self.photo(self.EV, "DSC1.jpg", b"v1")
+        out, conv, up = self.apply_with_mocks()
+        self.assertEqual(conv.call_count, 1)
+        up.assert_called_once_with(self.tmp, "2026-11-30-concert-x", overwrite=False)
+        self.assertIn("portfolio-content", out)
+        self.assertIn("2026-11-30-concert-x/DSC1", json.loads((self.state / "ledger.json").read_text()))
+        _, conv, up = self.apply_with_mocks()
+        conv.assert_not_called()
+        up.assert_not_called()
+
+    def test_changed_export_needs_explicit_replace(self):
+        f = self.photo(self.EV, "DSC1.jpg", b"v1")
+        self.run_main("set-slug", self.EV, "x")
+        self.apply_with_mocks()
+        f.write_bytes(b"v2-re-edited")
+        out, conv, up = self.apply_with_mocks()
+        self.assertIn("--replace x/DSC1", out)
+        up.assert_not_called()
+        _, conv, up = self.apply_with_mocks("--all", "--replace", "x/DSC1")
+        up.assert_called_once_with(self.tmp, "x", overwrite=True)
+
+    def test_untracked_files_in_r2_are_not_overwritten_and_can_be_adopted(self):
+        self.photo(self.EV, "DSC1.jpg")
+        self.run_main("set-slug", self.EV, "x")
+        _, conv, up = self.apply_with_mocks(in_r2={"DSC1-800.webp"})
+        up.assert_not_called()
+        with mock.patch.object(sync, "have_rclone", return_value=True), \
+             mock.patch.object(sync, "remote_files", return_value={"DSC1-800.webp"}):
+            self.assertIn("adopted x/DSC1", self.run_main("adopt"))
+
+    def test_only_limits_to_chosen_folders(self):
+        self.photo(self.EV, "DSC1.jpg")
+        self.photo("2026-12-01 Trip", "DSC9.jpg")
+        _, conv, _ = self.apply_with_mocks("--only", "other")
+        conv.assert_not_called()
+        _, conv, up = self.apply_with_mocks("--only", "2026-12-01-trip")
+        up.assert_called_once_with(self.tmp, "2026-12-01-trip", overwrite=False)
+
+    def test_apply_requires_a_folder_choice(self):
+        with mock.patch.object(sync, "have_rclone", return_value=True), \
+             mock.patch.object(sync, "remote_files", return_value=set()), self.assertRaises(SystemExit):
+            self.run_main("apply")
+
+    def test_events_json(self):
+        self.photo(self.EV, "DSC1.jpg")
+        with mock.patch.object(sync, "have_rclone", return_value=False):
+            rows = json.loads(self.run_main("events", "--json"))
+        self.assertEqual(rows[0]["slug"], "2026-11-30-concert-x")
+        self.assertEqual(rows[0]["new"], 1)
+
+
+class TestUpload(unittest.TestCase):
+    def test_upload_never_syncs_and_sets_headers(self):
+        with mock.patch.object(sync, "run") as run:
+            sync.upload(Path("/out"), "x", overwrite=False)
+        cmds = [c.args[0] for c in run.call_args_list]
+        self.assertTrue(all(c[:2] == ["rclone", "copy"] for c in cmds))
+        self.assertTrue(all("--ignore-existing" in c for c in cmds))
+        jpg = next(c for c in cmds if "*.jpg" in c)
+        self.assertIn("Content-Disposition: attachment", jpg)
+        self.assertTrue(any("*.meta.json" in c for c in cmds))
+
+    def test_upload_overwrite_drops_ignore_existing(self):
+        with mock.patch.object(sync, "run") as run:
+            sync.upload(Path("/out"), "x", overwrite=True)
+        self.assertTrue(all("--ignore-existing" not in c.args[0] for c in run.call_args_list))
+
+
+@unittest.skipUnless(shutil.which("sips") and shutil.which("cwebp"), "needs macOS sips and cwebp")
+class TestConvertIntegration(TempDirs):
+    def test_convert_creates_all_outputs_and_reuses_them(self):
+        ppm = self.tmp / "src.ppm"
+        w, h = 1700, 1000
+        ppm.write_bytes(b"P6 %d %d 255\n" % (w, h) + bytes([120, 60, 30]) * (w * h))
+        src = self.tmp / "DSC1.jpg"
+        subprocess.run(["sips", "-s", "format", "jpeg", str(ppm), "--out", str(src)], check=True, capture_output=True)
+        item = {"slug": "x", "folder": "X", "file": "DSC1", "src": str(src), "sha256": "abc"}
+        out, meta, gps = sync.convert(item)
+        names = sorted(p.name for p in out.iterdir() if not p.name.startswith("."))
+        self.assertEqual(names, ["DSC1-1600.webp", "DSC1-800.webp", "DSC1-placeholder.webp", "DSC1.jpg", "DSC1.meta.json"])
+        self.assertFalse(gps)
+        self.assertEqual(json.loads((out / "DSC1.meta.json").read_text()), meta)
+        self.assertEqual((meta["width"], meta["height"], meta["sizes"]), (1600, 941, [800, 1600]))
+        self.assertEqual((out / "DSC1.jpg").read_bytes(), src.read_bytes())  # download is the export, untouched
+        with mock.patch.object(sync, "run", side_effect=AssertionError("reconverted")):
+            sync.convert(item)
+
+
+if __name__ == "__main__":
+    unittest.main()

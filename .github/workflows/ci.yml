@@ -1,0 +1,154 @@
+name: CI
+
+# Same pattern as the Plane repo: every check is its own parallel job, so a failure shows up
+# as one clearly red job. Runs on PRs into any branch and on pushes to dev. deploy.yml reuses
+# it, and production only deploys when every job here passes. Site jobs skip until package.json exists.
+on:
+  pull_request:
+  push:
+    branches: [dev]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  skills:
+    name: Skill scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests for every skill with a tests folder
+        run: |
+          set -e
+          for d in .claude/skills/*/tests; do
+            echo "::group::$d"
+            python -m unittest discover -s "$d" -v
+            echo "::endgroup::"
+          done
+      - name: Repo guardrails
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [ -n "$PR_TITLE" ]; then
+            python .claude/skills/checklist/check.py --message "$PR_TITLE"
+          else
+            python .claude/skills/checklist/check.py
+          fi
+
+  detect:
+    name: Detect site
+    runs-on: ubuntu-latest
+    outputs:
+      site: ${{ steps.d.outputs.site }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        run: echo "site=$([ -f package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  # Standalone install check: a broken lockfile shows up as one red job.
+  install:
+    needs: detect
+    if: needs.detect.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+
+  lint:
+    name: Lint and type check
+    needs: detect
+    if: needs.detect.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm run lint --if-present
+      - run: npm run check --if-present
+
+  test:
+    name: Unit tests
+    needs: detect
+    if: needs.detect.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm test --if-present
+
+  # Device emulation e2e, sharded so shards never share a server.
+  e2e:
+    name: E2E (shard ${{ matrix.shard }}/4)
+    needs: detect
+    if: needs.detect.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium webkit
+      - name: Install Playwright OS dependencies (browsers cached)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium webkit
+      - name: Run e2e tests
+        run: |
+          if [ -f playwright.config.ts ]; then npx playwright test --shard=${{ matrix.shard }}/4; else echo "No Playwright config yet"; fi
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.shard }}
+          path: playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  build:
+    name: Build
+    needs: detect
+    if: needs.detect.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Bundle size budget
+        run: npm run perf:bundle-size --if-present
