@@ -1,8 +1,8 @@
 {
+  // Node types: config files and tests get them from @types/node. Astro's own types (through Vite)
+  // also load them for src/, so TypeScript can't hide `process` there; eslint.config.js blocks Node
+  // globals and `node:` imports in src/ instead.
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist", "node_modules", "playwright-report", "test-results"],
-  "compilerOptions": {
-    "types": ["node"]
-  }
+  "exclude": ["dist", "node_modules", "playwright-report", "test-results"]
 }

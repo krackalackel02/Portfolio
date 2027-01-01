@@ -15,8 +15,8 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    // --ignore-lock keeps `astro preview` in the foreground (Astro 7 backgrounds it when it detects
-    // an AI agent) and lets CI shards each run their own server.
+    // --ignore-lock keeps `astro preview` in the foreground: Astro 7 backgrounds it when it detects
+    // an AI agent, and Playwright needs the process it started to stay running.
     command: `npm run build && npm run preview -- --port ${PORT} --ignore-lock`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
