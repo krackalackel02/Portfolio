@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { VERSION_LABEL_RE } from '../../src/lib/version';
 
 test.describe('home', () => {
   test('returns 200 and renders the main heading and version', async ({ page }) => {
@@ -7,7 +8,7 @@ test.describe('home', () => {
     expect(response?.status()).toBe(200);
     await expect(page).toHaveTitle('Paul Kallarackel — portfolio coming soon');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Paul Kallarackel — portfolio coming soon');
-    await expect(page.getByTestId('app-version')).toHaveText(/^\d+\.\d+\.\d+(-dev(\.[0-9a-f]{7})?)?$/);
+    await expect(page.getByTestId('app-version')).toHaveText(VERSION_LABEL_RE);
   });
 
   test('has no horizontal overflow', async ({ page }) => {

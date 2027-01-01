@@ -6,7 +6,7 @@ export interface VersionInputs {
   appEnv?: string;
   /** `VERCEL_ENV`: `production`, `preview` or `development`. */
   vercelEnv?: string;
-  /** `VERCEL_GIT_COMMIT_REF`: the branch being built. */
+  /** `VERCEL_GIT_COMMIT_REF`: the branch or tag being built. */
   gitRef?: string;
   /** Full or short commit SHA. */
   sha?: string;
@@ -14,11 +14,18 @@ export interface VersionInputs {
 
 export const PRODUCTION_BRANCH = 'main';
 
-/** Whether this build is a dev build (anything that isn't a production build). */
+/** Matches every label versionLabel can produce: `X.Y.Z`, `X.Y.Z-dev` or `X.Y.Z-dev.<7 hex>`. */
+export const VERSION_LABEL_RE = /^\d+\.\d+\.\d+(-dev(\.[0-9a-f]{7})?)?$/;
+
+/**
+ * Whether this build is a dev build. Order matters: an explicit APP_ENV wins, then Vercel's
+ * environment (a production deploy from a vX.Y.Z tag is never dev, whatever the ref), then the ref.
+ */
 export function isDevBuild({ appEnv, vercelEnv, gitRef }: Omit<VersionInputs, 'version'>): boolean {
   if (appEnv === 'dev') return true;
   if (appEnv === 'production') return false;
-  if (vercelEnv && vercelEnv !== 'production') return true;
+  if (vercelEnv === 'production') return false;
+  if (vercelEnv) return true;
   if (gitRef && gitRef !== PRODUCTION_BRANCH) return true;
   return false;
 }

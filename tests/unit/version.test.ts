@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { isDevBuild, versionLabel } from '../../src/lib/version';
+import { isDevBuild, VERSION_LABEL_RE, versionLabel } from '../../src/lib/version';
 
 const sha = 'abcdef1234567890abcdef1234567890abcdef12';
 
 describe('versionLabel', () => {
   it('plain version with no environment hints (local production build)', () => {
     expect(versionLabel({ version: '0.1.0', sha })).toBe('0.1.0');
+  });
+
+  it('plain version for a Vercel production build from a release tag', () => {
+    expect(versionLabel({ version: '1.0.0', vercelEnv: 'production', gitRef: 'v1.0.0', sha })).toBe('1.0.0');
   });
 
   it('plain version for a Vercel production build from main', () => {
@@ -43,7 +47,34 @@ describe('versionLabel', () => {
 });
 
 describe('isDevBuild', () => {
-  it('is false with no inputs', () => {
-    expect(isDevBuild({})).toBe(false);
+  it.each([
+    [{}, false],
+    [{ appEnv: 'dev' }, true],
+    [{ appEnv: 'dev', vercelEnv: 'production', gitRef: 'main' }, true],
+    [{ appEnv: 'production', vercelEnv: 'preview' }, false],
+    [{ appEnv: 'staging' }, false],
+    [{ vercelEnv: 'production' }, false],
+    [{ vercelEnv: 'production', gitRef: 'v1.0.0' }, false],
+    [{ vercelEnv: 'production', gitRef: 'feat/x' }, false],
+    [{ vercelEnv: 'preview', gitRef: 'main' }, true],
+    [{ vercelEnv: 'development' }, true],
+    [{ gitRef: 'main' }, false],
+    [{ gitRef: 'dev' }, true],
+  ])('%o -> %s', (inputs, expected) => {
+    expect(isDevBuild(inputs)).toBe(expected);
+  });
+});
+
+describe('VERSION_LABEL_RE', () => {
+  it('matches every label shape versionLabel produces', () => {
+    expect(versionLabel({ version: '0.1.0' })).toMatch(VERSION_LABEL_RE);
+    expect(versionLabel({ version: '0.1.0', appEnv: 'dev' })).toMatch(VERSION_LABEL_RE);
+    expect(versionLabel({ version: '0.1.0', appEnv: 'dev', sha })).toMatch(VERSION_LABEL_RE);
+  });
+
+  it('rejects other strings', () => {
+    for (const bad of ['v0.1.0', '0.1', '0.1.0-dev.', '0.1.0-dev.ABCDEF1', '0.1.0-beta']) {
+      expect(bad).not.toMatch(VERSION_LABEL_RE);
+    }
   });
 });
