@@ -1,5 +1,6 @@
 """Unit tests for check.py. Run: python3 -m unittest discover -s .claude/skills/checklist/tests"""
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -9,6 +10,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check  # noqa: E402
+
+
+def git_env():
+    """os.environ without GIT_*: a pre-commit hook exports GIT_INDEX_FILE, which would make
+    `git -C <tmp repo>` write into the real repo's index."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
+def run_git(*args):
+    subprocess.run(["git", *args], check=True, env=git_env())
 
 
 def levels(findings):
@@ -21,6 +32,10 @@ class TestDependencies(unittest.TestCase):
 
     def test_approved_pass(self):
         self.assertEqual(check.check_dependencies(self.pkg(astro="5", gsap="3", **{"@fontsource-variable/inter": "5"})), [])
+
+    def test_phase1_dev_tooling_approved(self):
+        pkg = json.dumps({"devDependencies": {"jsdom": "31", "@types/node": "22", "husky": "9", "lint-staged": "17"}})
+        self.assertEqual(check.check_dependencies(pkg), [])
 
     def test_forbidden_is_error(self):
         self.assertEqual(levels(check.check_dependencies(self.pkg(sharp="1", **{"@astrojs/tailwind": "1"}))), ["ERROR", "ERROR"])
@@ -65,7 +80,7 @@ class TestRunChecks(unittest.TestCase):
     def setUp(self):
         self.repo = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.repo)
-        subprocess.run(["git", "init", "-q", "-b", "dev", str(self.repo)], check=True)
+        run_git("init", "-q", "-b", "dev", str(self.repo))
 
     def test_clean_repo_passes_and_flags_tracked_env(self):
         (self.repo / "src").mkdir()
@@ -77,8 +92,32 @@ class TestRunChecks(unittest.TestCase):
         (self.repo / "src/node_modules/bad.js").write_text("https://cdn.example.com/a.png")
         self.assertEqual(check.run_checks(self.repo, "feat: x"), [])
         (self.repo / ".dev.vars").write_text("X=1")
-        subprocess.run(["git", "-C", str(self.repo), "add", ".dev.vars"], check=True)
+        run_git("-C", str(self.repo), "add", ".dev.vars")
         self.assertIn(("ERROR", ".dev.vars is tracked by git"), check.run_checks(self.repo))
+
+    def test_hook_git_env_does_not_leak_into_temp_repo(self):
+        # Regression: inside a pre-commit hook (especially in a worktree) GIT_INDEX_FILE points at
+        # the real index. The checks and test helpers must ignore it.
+        bogus = Path(tempfile.mkdtemp()) / "bogus-index"
+        self.addCleanup(shutil.rmtree, bogus.parent)
+        old = {k: os.environ.get(k) for k in ("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE")}
+        os.environ["GIT_INDEX_FILE"] = str(bogus)
+        os.environ["GIT_DIR"] = str(bogus.parent / "nope.git")
+
+        def restore():
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+        self.addCleanup(restore)
+        self.assertNotIn("GIT_INDEX_FILE", check.clean_git_env())
+        self.assertEqual(check.run_checks(self.repo, "feat: x"), [])
+        (self.repo / ".dev.vars").write_text("X=1")
+        run_git("-C", str(self.repo), "add", ".dev.vars")
+        self.assertIn(("ERROR", ".dev.vars is tracked by git"), check.run_checks(self.repo))
+        self.assertFalse(bogus.exists())
 
     def test_main_exit_code(self):
         self.assertEqual(check.main(["check.py", "--repo", str(self.repo)]), 0)
