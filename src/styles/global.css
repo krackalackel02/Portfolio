@@ -1,0 +1,9 @@
+@import 'tailwindcss';
+
+/* Placeholder tokens. The real design system arrives in Phase 2. */
+@theme {
+  --color-ink: #111111;
+  --color-paper: #fafafa;
+  --color-muted: #6b6b6b;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}

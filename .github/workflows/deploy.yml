@@ -4,7 +4,7 @@ name: Deploy production
 # Vercel's own Git deploys for main are off (vercel.json); PR preview deploys still happen.
 on:
   push:
-    tags: ["v*.*.*"]
+    tags: ['v*.*.*']
 
 permissions:
   contents: read
