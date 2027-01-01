@@ -4,6 +4,8 @@ import { axe } from 'vitest-axe';
 import { getByRole } from '@testing-library/dom';
 import BaseLayout from '../../src/layouts/BaseLayout.astro';
 import Index from '../../src/pages/index.astro';
+import VersionLabel from '../../src/components/VersionLabel.astro';
+import { VERSION_LABEL_RE } from '../../src/lib/version';
 
 let container: AstroContainer;
 
@@ -43,9 +45,7 @@ describe('index page', () => {
     expect(doc.documentElement.lang).toBe('en');
     expect(doc.title).toBe('Paul Kallarackel — portfolio coming soon');
     expect(doc.querySelector('h1')?.textContent).toBe('Paul Kallarackel — portfolio coming soon');
-    expect(doc.querySelector('[data-testid="app-version"]')?.textContent).toMatch(
-      /^\d+\.\d+\.\d+(-dev(\.[0-9a-f]{7})?)?$/,
-    );
+    expect(doc.querySelector('[data-testid="app-version"]')?.textContent).toMatch(VERSION_LABEL_RE);
   });
 
   it('exposes one level-1 heading and a skip link by role', async () => {
@@ -58,6 +58,27 @@ describe('index page', () => {
     const html = await container.renderToString(Index);
     const doc = loadDocument(html);
     expect(await axe(doc.documentElement, axeOptions)).toHaveNoViolations();
+  });
+});
+
+describe('VersionLabel', () => {
+  it('renders the build version when the flag is on', async () => {
+    const html = await container.renderToString(VersionLabel, { props: { enabled: true } });
+    const el = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-testid="app-version"]');
+    expect(el?.textContent).toBe(import.meta.env.PUBLIC_APP_VERSION);
+    expect(el?.textContent).toMatch(VERSION_LABEL_RE);
+  });
+
+  it('renders a given version', async () => {
+    const html = await container.renderToString(VersionLabel, {
+      props: { enabled: true, version: '9.8.7-dev.abc1234' },
+    });
+    expect(html).toContain('9.8.7-dev.abc1234');
+  });
+
+  it('renders nothing when the flag is off', async () => {
+    const html = await container.renderToString(VersionLabel, { props: { enabled: false } });
+    expect(html.trim()).toBe('');
   });
 });
 

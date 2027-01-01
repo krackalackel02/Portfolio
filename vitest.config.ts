@@ -7,7 +7,6 @@ import { getViteConfig } from 'astro/config';
 // vitest-axe, rendered Astro HTML) run in jsdom with SSR transforms, see jsdom-ssr-environment.ts.
 export default getViteConfig({
   test: {
-    setupFiles: ['tests/unit/setup.ts'],
     projects: [
       {
         extends: true,
@@ -24,6 +23,7 @@ export default getViteConfig({
           name: 'dom',
           include: ['tests/unit/**/*.dom.test.ts'],
           environment: './tests/unit/jsdom-ssr-environment.ts',
+          setupFiles: ['tests/unit/setup-dom.ts'],
         },
       },
     ],

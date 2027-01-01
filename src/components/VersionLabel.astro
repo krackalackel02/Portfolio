@@ -1,0 +1,18 @@
+---
+import { isEnabled } from '../../config/features';
+
+interface Props {
+  /** Defaults to the `versionLabel` feature flag. Renders nothing when false. */
+  enabled?: boolean;
+  /** Defaults to the build-time PUBLIC_APP_VERSION. */
+  version?: string;
+}
+
+const { enabled = isEnabled('versionLabel'), version = import.meta.env.PUBLIC_APP_VERSION } = Astro.props;
+---
+
+{enabled && (
+  <p class="text-muted text-sm">
+    Version <span data-testid="app-version">{version}</span>
+  </p>
+)}
