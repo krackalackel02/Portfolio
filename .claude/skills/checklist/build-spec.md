@@ -45,7 +45,7 @@ You are building a premium, minimal, image-led photography website, with a separ
 
 The production branch is `main`. Never create or use a `master` branch.
 
-Branch protection on `main`: pull requests required, no direct pushes, CI must pass, branch must be up to date. The repo is private on a free GitHub plan, where branch protection can't be enforced. So a pre-commit hook runs the quick tests, merges happen only when CI is green, and production deploys are gated on a full CI pass from a tag on `main`. Vercel's own auto-deploys for `main` are off (`vercel.json`). PR previews still deploy.
+Branch protection on `main`: pull requests required, no direct pushes, CI must pass, branch must be up to date. The repo is public, so GitHub Free rulesets enforce this: "Protect main" (PR required, required CI checks, up to date, no force push or deletion, no bypass) and "Protect release tags" (only admins create, move or delete `v*` tags). The pre-commit hook runs the quick tests locally, and production deploys are gated on a full CI pass from a tag on `main`. Vercel's own auto-deploys for `main` are off (`vercel.json`). PR previews still deploy.
 
 ## 2. How to work
 1. **Phase 0, plan only.** Read `portfolio-brief/` and summarise your understanding in five bullets. Ask up to five questions. Propose a phase-by-phase plan, then STOP and wait for my approval.
