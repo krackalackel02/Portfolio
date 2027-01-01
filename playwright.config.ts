@@ -1,0 +1,42 @@
+import { defineConfig, devices } from '@playwright/test';
+
+const PORT = 4322;
+
+// Device matrix from .claude/agents/e2e-tester.md. iOS and iPadOS run in WebKit,
+// Android and desktop in Chromium.
+export default defineConfig({
+  testDir: 'tests/e2e',
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    trace: 'retain-on-failure',
+  },
+  webServer: {
+    // --ignore-lock keeps `astro preview` in the foreground (Astro 7 backgrounds it when it detects
+    // an AI agent) and lets CI shards each run their own server.
+    command: `npm run build && npm run preview -- --port ${PORT} --ignore-lock`,
+    url: `http://localhost:${PORT}`,
+    reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
+  },
+  projects: [
+    { name: 'iphone-se', use: { ...devices['iPhone SE (3rd gen)'] } },
+    { name: 'iphone-15', use: { ...devices['iPhone 15'] } },
+    { name: 'iphone-15-pro-max', use: { ...devices['iPhone 15 Pro Max'] } },
+    { name: 'pixel-8', use: { ...devices['Pixel 8'] } },
+    { name: 'galaxy-s24', use: { ...devices['Galaxy S24'] } },
+    { name: 'ipad-mini', use: { ...devices['iPad Mini'] } },
+    { name: 'ipad-pro-11-landscape', use: { ...devices['iPad Pro 11 landscape'] } },
+    {
+      name: 'laptop',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 },
+    },
+    {
+      name: 'desktop-2560',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 },
+    },
+  ],
+});

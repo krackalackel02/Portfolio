@@ -1,0 +1,20 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { features } from '../../config/features';
+
+const version = import.meta.env.PUBLIC_APP_VERSION;
+---
+
+<BaseLayout
+  title="Paul Kallarackel — portfolio coming soon"
+  description="Photography by Paul Kallarackel. The portfolio is coming soon."
+>
+  <div class="mx-auto max-w-prose p-6">
+    <h1 class="text-2xl">Paul Kallarackel — portfolio coming soon</h1>
+    {features.versionLabel && (
+      <p class="text-muted mt-4 text-sm">
+        Version <span data-testid="app-version">{version}</span>
+      </p>
+    )}
+  </div>
+</BaseLayout>
