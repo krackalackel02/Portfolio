@@ -1,0 +1,3 @@
+# Conventional Commit subject check. --message-only skips the file checks (pre-commit runs those)
+# and lets git's own "Merge ..." and "fixup! ..." subjects through, so merges and rebases work.
+python3 .claude/skills/checklist/check.py --message-only --message "$(head -n1 "$1")"

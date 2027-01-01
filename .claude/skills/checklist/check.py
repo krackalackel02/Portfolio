@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Automated part of the checklist skill: the guardrails a script can verify.
 
-Usage: check.py [--repo PATH] [--message "feat: ..."]
+Usage: check.py [--repo PATH] [--message "feat: ..."] [--message-only]
+--message-only validates only the commit message (used by the commit-msg hook); git's own
+merge and autosquash messages ("Merge ...", "fixup! ...") are allowed there.
 Exits 1 if any ERROR is found. WARN items need a human decision, not a fix.
 """
 import json
@@ -48,6 +50,17 @@ def check_commit_message(message):
     if not COMMIT_RE.match(first):
         return [("ERROR", f"not a Conventional Commit: {first!r}")]
     return []
+
+
+GIT_GENERATED_PREFIXES = ("Merge ", "fixup! ", "squash! ", "amend! ")
+
+
+def check_message_only(message):
+    """The commit-msg hook: only the message, and git-generated merge/autosquash subjects pass."""
+    first = message.strip().splitlines()[0] if message.strip() else ""
+    if first.startswith(GIT_GENERATED_PREFIXES):
+        return []
+    return check_commit_message(message)
 
 
 def check_branch(branch, all_branches=()):
@@ -123,7 +136,10 @@ def run_checks(repo, message=None):
 def main(argv):
     repo = Path(argv[argv.index("--repo") + 1]) if "--repo" in argv else Path.cwd()
     message = argv[argv.index("--message") + 1] if "--message" in argv else None
-    findings = run_checks(repo, message)
+    if "--message-only" in argv:
+        findings = check_message_only(message or "")
+    else:
+        findings = run_checks(repo, message)
     for level, text in findings:
         print(f"{level:5} {text}")
     errors = sum(1 for level, _ in findings if level == "ERROR")
