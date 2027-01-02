@@ -10,7 +10,16 @@
  */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { checkPolicy, extractInline, policyHeader, withHashes, type PageBlocks, type VercelConfig } from './csp.ts';
+import {
+  adminPolicy,
+  adminPolicyHeader,
+  checkPolicy,
+  extractInline,
+  policyHeader,
+  withHashes,
+  type PageBlocks,
+  type VercelConfig,
+} from './csp.ts';
 
 const args = process.argv.slice(2);
 const write = args.includes('--write');
@@ -45,10 +54,12 @@ const pages: PageBlocks[] = files.map((f) => ({ page: relative(dir, f), ...extra
 const raw = readFileSync(configPath, 'utf8');
 const config = JSON.parse(raw) as VercelConfig;
 const header = policyHeader(config);
+const admin = adminPolicyHeader(config);
 
 if (write) {
   const { needed } = checkPolicy(header.value, pages);
   header.value = withHashes(header.value, needed);
+  admin.value = adminPolicy(header.value);
   writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
   console.log(
     `Updated ${configPath}: ${needed.scripts.length} script hash(es), ${needed.styles.length} style hash(es) from ${files.length} page(s).`,
@@ -56,6 +67,10 @@ if (write) {
 }
 
 const result = checkPolicy(header.value, pages);
+if (admin.key !== header.key) result.errors.push(`The /admin/ policy is ${admin.key} but the site's is ${header.key}.`);
+if (admin.value !== adminPolicy(header.value)) {
+  result.errors.push('The /admin/ policy is out of date with the site policy.');
+}
 for (const w of result.warnings) console.warn(`warning: ${w}`);
 if (result.errors.length) {
   for (const e of result.errors) console.error(`error: ${e}`);

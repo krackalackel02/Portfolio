@@ -31,12 +31,25 @@ Vercel sends these headers on every page. They're set in `vercel.json` (the `sou
 
 There's no `'unsafe-inline'` or `'unsafe-eval'` anywhere. The two inline blocks in `BaseLayout.astro`, the theme script and the `@font-face` style, are allowed by their SHA-256 hashes. Bundled scripts and CSS are never inlined (`vite.build.assetsInlineLimit: 0` and `build.inlineStylesheets: 'never'` in `astro.config.ts`), so they load from the site as files and need no hash.
 
+### `/admin/` has its own policy
+
+`/admin/` gets a second report-only policy from its own `vercel.json` rule (`source: "/admin(/.*)?"`), so Clerk's hosts are never allowed on the public pages. It's the site policy plus:
+
+| Directive     | Adds                                                                                                                                                                       |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `script-src`  | The Clerk Frontend API, which serves Clerk's UI script: `https://*.clerk.accounts.dev` (Development instance) and `https://clerk.paulkallarackel.com` (Production, later). |
+| `connect-src` | The same Clerk hosts and the admin API, `https://admin-api.paulkallarackel.com`.                                                                                           |
+| `img-src`     | `https://img.clerk.com` (profile pictures).                                                                                                                                |
+| `worker-src`  | `'self' blob:`, which Clerk's CSP guide asks for.                                                                                                                          |
+
+Vercel applies every header rule whose `source` matches, in order, and the later rule wins for the same header, so the admin rule must stay after the site-wide one; a unit test checks that. The admin policy is generated from the site policy (`adminPolicy()` in `scripts/csp.ts`): `npm run csp:write` rewrites both, and `npm run csp:check` fails if the admin one drifts. Clerk's UI injects its own `<style>` blocks, which this policy reports; check the console on `/admin/` before enforcing, and if Clerk's styles are the only reports, consider Clerk's `nonce` support rather than `'unsafe-inline'`.
+
 ### Keeping the hashes right
 
 Changing an inline block changes its hash. After `npm run build`:
 
 - `npm run csp:check` compares every inline `<script>` and `<style>` in `dist/**/*.html` with `vercel.json`. It fails on a missing or stale hash, on an inline event handler (`onclick="…"`), and on any `unsafe-` source. CI runs it after the build.
-- `npm run csp:write` rewrites the hashes in `vercel.json` from the build. Commit the result.
+- `npm run csp:write` rewrites the hashes in `vercel.json` from the build, in both the site and the `/admin/` policy. Commit the result.
 
 `tests/e2e/security.spec.ts` serves each built page with the real `vercel.json` headers (`astro preview` doesn't send them) and fails if the browser reports a violation, in Chromium and WebKit.
 
@@ -57,6 +70,6 @@ Before enforcing, move them off attributes, rather than weakening the policy wit
 
 1. Deploy and browse every page (gallery, a gig, the player, the contact form) with the console open. Fix every `[Report Only]` message, or add the source it names if it's genuinely needed.
 2. Clear the style attribute warnings above.
-3. In `vercel.json`, delete the small `Content-Security-Policy` (`frame-ancestors 'none'`) header, then rename `Content-Security-Policy-Report-Only` to `Content-Security-Policy`. The full policy already has `frame-ancestors 'none'`.
+3. In `vercel.json`, delete the small `Content-Security-Policy` (`frame-ancestors 'none'`) header, then rename `Content-Security-Policy-Report-Only` to `Content-Security-Policy` in both rules (site and `/admin/`). The full policy already has `frame-ancestors 'none'`.
 4. Update the `is report-only until launch` test in `tests/unit/security-headers.test.ts` to expect `Content-Security-Policy`.
 5. Test on a preview deployment first. Vercel's preview toolbar loads scripts from `vercel.live`, which the policy blocks there; that's expected, and production has no toolbar.

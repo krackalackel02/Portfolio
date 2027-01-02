@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { isEnabled } from '../../config/features';
 import {
+  ADMIN_SOURCE,
+  adminPolicy,
+  adminPolicyHeader,
   CSP_REPORT_ONLY,
   cspHash,
   parsePolicy,
@@ -87,5 +90,48 @@ describe('content security policy', () => {
   it('allows the theme script by its hash', () => {
     if (!isEnabled('themeToggle')) return;
     expect(csp.get('script-src')).toContain(cspHash(THEME_INIT_SCRIPT));
+  });
+});
+
+describe('admin content security policy', () => {
+  const admin = adminPolicyHeader(config);
+  const adminCsp = parsePolicy(admin.value);
+  const hosts = (name: string) => (adminCsp.get(name) ?? []).filter((s) => !s.startsWith("'sha"));
+
+  it('is report-only, and is the site policy plus the Clerk and admin API sources', () => {
+    expect(admin.key).toBe(CSP_REPORT_ONLY);
+    expect(admin.value).toBe(adminPolicy(policyHeader(config).value));
+  });
+
+  it('comes after the site-wide rule, so it replaces the site policy on /admin/', () => {
+    const sources = (config.headers ?? []).map((h) => h.source);
+    expect(sources.indexOf(ADMIN_SOURCE)).toBeGreaterThan(sources.indexOf('/(.*)'));
+    const rule = config.headers?.find((h) => h.source === ADMIN_SOURCE);
+    expect(rule?.headers.map((h) => h.key)).toEqual([CSP_REPORT_ONLY]);
+  });
+
+  it('allows the Clerk Frontend API, Clerk images and the admin API', () => {
+    const clerk = ['https://*.clerk.accounts.dev', 'https://clerk.paulkallarackel.com'];
+    for (const host of clerk) {
+      expect(hosts('script-src')).toContain(host);
+      expect(hosts('connect-src')).toContain(host);
+    }
+    expect(hosts('connect-src')).toContain('https://admin-api.paulkallarackel.com');
+    expect(hosts('img-src')).toEqual(["'self'", DEFAULT_GALLERY_BASE, 'https://img.clerk.com']);
+    expect(hosts('worker-src')).toEqual(["'self'", 'blob:']);
+  });
+
+  it('keeps the Clerk hosts off the rest of the site', () => {
+    for (const [, sources] of csp) {
+      expect(sources.join(' ')).not.toMatch(/clerk|admin-api/);
+    }
+  });
+
+  it('never allows unsafe-inline, unsafe-eval or unsafe-hashes', () => {
+    for (const [name, sources] of adminCsp) {
+      for (const bad of ["'unsafe-inline'", "'unsafe-eval'", "'unsafe-hashes'"]) {
+        expect(sources, name).not.toContain(bad);
+      }
+    }
   });
 });

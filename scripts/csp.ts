@@ -204,3 +204,43 @@ export function policyHeader(config: VercelConfig): VercelHeader {
   if (!header) throw new Error(`vercel.json sets neither ${CSP_REPORT_ONLY} nor ${CSP_ENFORCED}.`);
   return header;
 }
+
+/**
+ * `/admin/` gets its own report-only policy: the site policy plus what Clerk and the admin API need, so these
+ * hosts stay off every other page. Vercel applies every matching header rule in order and the later rule wins
+ * for the same key, so the admin rule comes after the site-wide one. Its hashes come from the site policy, so
+ * `csp:write` regenerates it and `csp:check` fails if it drifts (docs/SECURITY.md, docs/ADMIN.md).
+ */
+export const ADMIN_SOURCE = '/admin(/.*)?';
+
+/** Clerk Frontend API hosts: the Development instance, and the Production instance for later. */
+export const CLERK_FRONTEND_API = ['https://*.clerk.accounts.dev', 'https://clerk.paulkallarackel.com'];
+export const ADMIN_API_ORIGIN = 'https://admin-api.paulkallarackel.com';
+
+export const ADMIN_EXTRA_SOURCES: Readonly<Record<string, readonly string[]>> = {
+  // Clerk's UI script (ui.browser.js) loads from the Frontend API; Turnstile is already in the site policy.
+  'script-src': CLERK_FRONTEND_API,
+  'connect-src': [...CLERK_FRONTEND_API, ADMIN_API_ORIGIN],
+  'img-src': ['https://img.clerk.com'],
+  'worker-src': ["'self'", 'blob:'],
+};
+
+/** The admin policy for a given site policy: each extra source added after the site's own, hashes last. */
+export function adminPolicy(sitePolicy: string): string {
+  const directives = parsePolicy(sitePolicy);
+  for (const [name, extra] of Object.entries(ADMIN_EXTRA_SOURCES)) {
+    const current = directives.get(name) ?? [];
+    const hosts = current.filter((s) => !isHash(s));
+    const hashes = current.filter(isHash);
+    directives.set(name, [...new Set([...hosts, ...extra]), ...hashes]);
+  }
+  return formatPolicy(directives);
+}
+
+/** The admin rule's policy header in vercel.json. */
+export function adminPolicyHeader(config: VercelConfig): VercelHeader {
+  const rule = config.headers?.find((h) => h.source === ADMIN_SOURCE);
+  const header = rule?.headers.find((h) => h.key === CSP_REPORT_ONLY || h.key === CSP_ENFORCED);
+  if (!header) throw new Error(`vercel.json has no ${CSP_REPORT_ONLY} rule for ${ADMIN_SOURCE}.`);
+  return header;
+}

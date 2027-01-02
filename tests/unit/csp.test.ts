@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { checkPolicy, cspHash, extractInline, formatPolicy, parsePolicy, withHashes } from '../../scripts/csp.ts';
+import {
+  adminPolicy,
+  checkPolicy,
+  cspHash,
+  extractInline,
+  formatPolicy,
+  parsePolicy,
+  withHashes,
+} from '../../scripts/csp.ts';
 
 const page = (html: string, name = 'index.html') => ({ page: name, ...extractInline(html) });
 
@@ -115,5 +123,27 @@ describe('checkPolicy', () => {
     const result = checkPolicy("style-src 'self'", [page('<div style="color:red"></div>')]);
     expect(result.errors).toEqual([]);
     expect(result.warnings).toEqual(['index.html: 1 style="…" attribute(s), blocked once the policy is enforced.']);
+  });
+});
+
+describe('adminPolicy', () => {
+  const site = "default-src 'self'; script-src 'self' https://a.example 'sha256-x='; img-src 'self'";
+
+  it('adds the admin sources after the site hosts and before the hashes', () => {
+    const admin = parsePolicy(adminPolicy(site));
+    expect(admin.get('script-src')).toEqual([
+      "'self'",
+      'https://a.example',
+      'https://*.clerk.accounts.dev',
+      'https://clerk.paulkallarackel.com',
+      "'sha256-x='",
+    ]);
+    expect(admin.get('img-src')).toEqual(["'self'", 'https://img.clerk.com']);
+    expect(admin.get('worker-src')).toEqual(["'self'", 'blob:']);
+    expect(admin.get('default-src')).toEqual(["'self'"]);
+  });
+
+  it('is stable when applied twice', () => {
+    expect(adminPolicy(adminPolicy(site))).toBe(adminPolicy(site));
   });
 });
