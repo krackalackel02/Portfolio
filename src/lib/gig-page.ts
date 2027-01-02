@@ -4,9 +4,29 @@
  * share it.
  */
 import type { Image, Music, Series } from './content-schema';
+import { coverDate } from './gallery';
 import { sortSeries } from './sort';
 
 type Dated = Pick<Series, 'slug' | 'title' | 'year'> & { date?: Date };
+
+/**
+ * The page name for `<title>`, unique per page: a gig adds its date ("Elmiene, 29 November 2026"), so it
+ * never clashes with the artist page (`artistPageTitle`) or a repeat gig by the same artist. A series
+ * keeps its title.
+ */
+export function gigPageTitle(entry: Pick<Series, 'kind' | 'title' | 'year'> & { date?: Date }): string {
+  return entry.kind === 'gig' ? `${entry.title}, ${coverDate(entry).label}` : entry.title;
+}
+
+/** The artist page's name for `<title>`: "Elmiene: all gigs". */
+export function artistPageTitle(name: string): string {
+  return `${name}: all gigs`;
+}
+
+/** The label on a previous/next link, from the target's own kind: "older gig", "newer series". */
+export function neighbourLabel(direction: 'older' | 'newer', target: Pick<Series, 'kind'>): string {
+  return `${direction} ${target.kind === 'gig' ? 'gig' : 'series'}`;
+}
 
 export interface PrevNext<T> {
   /** The entry before this one in time (older). */

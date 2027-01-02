@@ -5,12 +5,14 @@
  * for the player. The slug is artistSlug(name).
  */
 import { getCollection } from 'astro:content';
+import Breadcrumb from '../../../components/Breadcrumb.astro';
 import GalleryIndex from '../../../components/GalleryIndex.astro';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { findArtist, groupGigsByArtist } from '../../../lib/artists';
 import type { Music, Series } from '../../../lib/content-schema';
 import { coverImage } from '../../../lib/gallery';
-import { musicJson } from '../../../lib/gig-page';
+import { countLabel } from '../../../lib/count';
+import { artistPageTitle, musicJson } from '../../../lib/gig-page';
 import { ogImage, trimDescription } from '../../../lib/seo';
 
 export async function getStaticPaths() {
@@ -26,44 +28,35 @@ interface Props {
   slug: string;
   name: string;
   gigs: Series[];
+  /** Slugs of the gigs where this artist was a support act. */
+  supported: Set<string>;
   music?: Music;
 }
 
-const { slug, name, gigs, music } = Astro.props;
-const count = gigs.length === 1 ? 'one gig' : `${gigs.length} gigs`;
+const { slug, name, gigs, supported, music } = Astro.props;
+const notes = Object.fromEntries([...supported].map((gig) => [gig, 'support']));
+const count = countLabel(gigs.length, 'gig', 'gigs');
 const description = trimDescription(`My photos of ${name} live, from ${count}, newest first.`);
 ---
 
 <BaseLayout
-  title={name}
+  title={artistPageTitle(name)}
   description={description}
   image={ogImage({ slug: gigs[0].slug, ...coverImage(gigs[0]) })}
   images
 >
   <div class="flex flex-col gap-8 pt-8 pb-16">
     <header class="flex flex-col gap-4">
-      <nav aria-label="Breadcrumb" class="text-sm text-muted">
-        <p class="flex flex-wrap items-center">
-          <a
-            href="/gallery/"
-            class="-ml-2 inline-flex min-h-tap min-w-tap items-center px-2 underline underline-offset-4"
-          >
-            gallery
-          </a>
-          <span aria-hidden="true">/</span>
-          <a
-            href="/gallery/artists/"
-            class="inline-flex min-h-tap min-w-tap items-center px-2 underline underline-offset-4"
-          >
-            artists
-          </a>
-          <span aria-hidden="true">/</span>
-          <span class="px-2">{count}</span>
-        </p>
-      </nav>
+      <Breadcrumb
+        items={[
+          { label: 'gallery', href: '/gallery/' },
+          { label: 'artists', href: '/gallery/artists/' },
+          { label: count },
+        ]}
+      />
       <h1 class="text-2xl">{name}</h1>
     </header>
-    <GalleryIndex entries={gigs} filters={false} />
+    <GalleryIndex entries={gigs} filters={false} notes={notes} />
   </div>
   <script type="application/json" data-music set:html={musicJson({ artist: slug, title: name, music })} />
 </BaseLayout>

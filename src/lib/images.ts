@@ -139,3 +139,22 @@ export function sizesAttr(layout: SizesLayout): string {
 export function galleryOrigin(): string {
   return new URL(GALLERY_BASE).origin;
 }
+
+/** The share of the screen height a gig-page photo row may take (the `--row-cap` in [slug].astro). */
+export const ROW_CAP_VH = 85;
+
+/**
+ * The `sizes` attribute for a photo on a series or gig page (photoRows in src/lib/gig-page.ts). Each
+ * photo is at most ROW_CAP_VH of the screen tall, so it's at most `ratio × 85vh` wide (`ratio` is its
+ * width over height). That cap is what keeps a tall portrait from asking for more pixels than it draws:
+ * - `full` (a landscape or square across the column): min(94vw, ratio × 85vh).
+ * - `pair` and `single` (portraits, half the column from md up): min(46vw, ratio × 85vh) from md, and
+ *   the full column below it, where they stack.
+ * `vh`, not `svh`: every browser that reads `sizes` understands it, and the two differ by little.
+ */
+export function rowSizes(kind: 'full' | 'pair' | 'single', ratio: number): string {
+  if (!(ratio > 0)) throw new Error(`rowSizes needs a positive aspect ratio, got ${ratio}`);
+  const cap = `${Math.round(ratio * ROW_CAP_VH * 100) / 100}vh`;
+  const column = `min(${SIZES_LAYOUTS.content}, ${cap})`;
+  return kind === 'full' ? column : `(min-width: 768px) min(46vw, ${cap}), ${column}`;
+}

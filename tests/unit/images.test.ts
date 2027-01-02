@@ -12,6 +12,8 @@ import {
   sortedSizes,
   srcset,
   webpUrl,
+  ROW_CAP_VH,
+  rowSizes,
 } from '../../src/lib/images';
 
 const slug = '2026-11-30-concert-lumen-kid';
@@ -99,5 +101,22 @@ describe('galleryOrigin', () => {
   it('is the gallery base origin, with no path', () => {
     expect(galleryOrigin()).toBe(new URL(GALLERY_BASE).origin);
     expect(galleryOrigin()).not.toMatch(/\/$/);
+  });
+});
+
+describe('rowSizes', () => {
+  it('caps a full row at the column or the photo height allowance, whichever is narrower', () => {
+    expect(rowSizes('full', 16 / 9)).toBe('min(94vw, 151.11vh)');
+    expect(ROW_CAP_VH).toBe(85);
+  });
+
+  it('gives pairs and lone portraits half the column from md up, the column below', () => {
+    expect(rowSizes('pair', 0.5626)).toBe('(min-width: 768px) min(46vw, 47.82vh), min(94vw, 47.82vh)');
+    expect(rowSizes('single', 2 / 3)).toBe('(min-width: 768px) min(46vw, 56.67vh), min(94vw, 56.67vh)');
+  });
+
+  it('rejects a ratio that is not positive', () => {
+    expect(() => rowSizes('full', 0)).toThrow(/positive aspect ratio/);
+    expect(() => rowSizes('pair', Number.NaN)).toThrow(/positive aspect ratio/);
   });
 });

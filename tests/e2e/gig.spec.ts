@@ -10,10 +10,20 @@ const GIGS = readdirSync(SERIES_DIR)
   .map((f) => {
     const yaml = readFileSync(new URL(f, SERIES_DIR), 'utf8');
     const field = (key: string) => yaml.match(new RegExp(`^${key}:\\s*'?(.*?)'?\\s*$`, 'm'))?.[1];
-    return { slug: f.replace(/\.yaml$/, ''), title: field('title')!, artist: field('artist'), date: field('date')! };
+    // `support: ['A', 'B']` on one line, as the content files write it.
+    const support = [...(field('support') ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    return {
+      slug: f.replace(/\.yaml$/, ''),
+      title: field('title')!,
+      artist: field('artist'),
+      support,
+      date: field('date')!,
+    };
   })
   .sort((a, b) => b.date.localeCompare(a.date)); // newest first, like /gallery
-const ARTISTS = [...new Set(GIGS.flatMap((g) => (g.artist ? [toSlug(g.artist)] : [])))];
+// Headliners and support acts: both get artist pages.
+const NAMES = [...new Set(GIGS.flatMap((g) => [...(g.artist ? [g.artist] : []), ...g.support]))];
+const ARTISTS = [...new Set(NAMES.map(toSlug))];
 const ROUTES = [
   ...GIGS.map((g) => `/gallery/${g.slug}/`),
   ...ARTISTS.map((a) => `/gallery/artists/${a}/`),
@@ -77,6 +87,10 @@ test.describe('gig page', () => {
     await expect(crumb.getByRole('link', { name: 'gallery' })).toHaveAttribute('href', '/gallery/');
     await expect(crumb.locator('time')).toHaveAttribute('datetime', '2026-11-29');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Elmiene');
+    // An ordered list whose last item is the current page.
+    await expect(crumb.locator('ol > li')).toHaveCount(2);
+    await expect(crumb.locator('ol > li').last()).toHaveAttribute('aria-current', 'page');
+    await expect(page).toHaveTitle('Elmiene, 29 November 2026 · Paul Kallarackel');
   });
 
   test('links the artist and the tags', async ({ page }) => {
@@ -153,11 +167,11 @@ test.describe('gig page', () => {
     const older = GIGS[i + 1];
     const newer = GIGS[i - 1];
     await page.goto(path);
-    const nav = page.getByRole('navigation', { name: 'More gigs' });
-    await nav.getByRole('link', { name: new RegExp(`previous gig\\s*${older.title}`) }).click();
+    const nav = page.getByRole('navigation', { name: 'More from the gallery' });
+    await nav.getByRole('link', { name: new RegExp(`older gig\\s*${older.title}`) }).click();
     await expect(page).toHaveURL(new RegExp(`/gallery/${older.slug}/$`));
     await page.goto(path);
-    await nav.getByRole('link', { name: new RegExp(`next gig\\s*${newer.title}`) }).click();
+    await nav.getByRole('link', { name: new RegExp(`newer gig\\s*${newer.title}`) }).click();
     await expect(page).toHaveURL(new RegExp(`/gallery/${newer.slug}/$`));
   });
 
@@ -179,9 +193,10 @@ test.describe('gig page', () => {
 });
 
 test.describe('music JSON', () => {
+  // A gig page carries its headliner's music, never a support act's.
   const pages = [
     ...GIGS.filter((g) => g.artist).map((g) => ({ path: `/gallery/${g.slug}/`, artist: g.artist! })),
-    ...GIGS.filter((g) => g.artist).map((g) => ({ path: `/gallery/artists/${toSlug(g.artist!)}/`, artist: g.artist! })),
+    ...NAMES.map((name) => ({ path: `/gallery/artists/${toSlug(name)}/`, artist: name })),
   ];
   for (const { path, artist } of pages) {
     test(`${path} carries valid artist music`, async ({ request }) => {
@@ -234,4 +249,71 @@ test('every link on /gallery and the new pages resolves (no 404s)', async ({ pag
     }
   }
   expect(seen.size).toBeGreaterThan(ROUTES.length);
+});
+
+test('every built page has a unique title', async ({ request }) => {
+  test.skip(test.info().project.name !== 'laptop', 'HTML only: runs once, on laptop');
+  const xml = await (await request.get('/sitemap-0.xml')).text();
+  const paths = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
+  expect(paths).toEqual(expect.arrayContaining(ROUTES));
+  const titles = new Map<string, string>();
+  for (const path of paths) {
+    const html = await (await request.get(path)).text();
+    const title = html.match(/<title>([^<]*)<\/title>/)?.[1];
+    expect(title, path).toBeTruthy();
+    expect(titles.get(title!), `${path} repeats the title "${title}"`).toBeUndefined();
+    titles.set(title!, path);
+  }
+  expect(titles.get('Elmiene: all gigs · Paul Kallarackel')).toBe('/gallery/artists/elmiene/');
+});
+
+test.describe('support acts', () => {
+  const isaiah = GIGS.find((g) => g.slug === '2026-11-12-concert-isaiah-falls')!;
+
+  test('the content lists the real support acts', () => {
+    expect(isaiah.support).toEqual(['Raahiim']);
+    expect(GIGS.find((g) => g.slug === '2026-11-29-concert-elmiene')!.support).toEqual(['Jahson Paynter']);
+  });
+
+  test("the gig page links the support act to their artist page, and stays the headliner's", async ({ page }) => {
+    await page.goto(`/gallery/${isaiah.slug}/`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Isaiah Falls');
+    await expect(page.getByRole('link', { name: 'Isaiah Falls', exact: true })).toHaveAttribute(
+      'href',
+      '/gallery/artists/isaiah-falls/',
+    );
+    await expect(page.locator('[data-gallery-photos]')).toHaveAttribute('data-artist', 'isaiah-falls');
+    const music = JSON.parse((await page.locator('script[data-music]').textContent())!);
+    expect(music.artist).toBe('isaiah-falls');
+    await page.getByRole('link', { name: 'Raahiim', exact: true }).click();
+    await expect(page).toHaveURL(/\/gallery\/artists\/raahiim\/$/);
+  });
+
+  test('a support act\'s artist page lists the gig they supported, labelled "support"', async ({ page }) => {
+    await page.goto('/gallery/artists/raahiim/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Raahiim');
+    await expect(page).toHaveTitle('Raahiim: all gigs · Paul Kallarackel');
+    const cover = page.locator('[data-gallery-entry]');
+    await expect(cover).toHaveCount(1);
+    await expect(cover.getByRole('link')).toHaveAttribute('href', `/gallery/${isaiah.slug}/`);
+    await expect(cover.locator('[data-cover-note]')).toHaveText('support');
+    const music = JSON.parse((await page.locator('script[data-music]').textContent())!);
+    expect(music).toMatchObject({ artist: 'raahiim', title: 'Raahiim' });
+  });
+
+  test("a headliner's own gigs carry no support label", async ({ page }) => {
+    await page.goto('/gallery/artists/isaiah-falls/');
+    await expect(page.locator('[data-cover-note]')).toHaveCount(0);
+  });
+
+  test('the /gallery artist filter includes support acts', async ({ page }) => {
+    await page.goto('/gallery/?artist=raahiim');
+    await expect(page).toHaveURL(/\?artist=raahiim$/);
+    const titles = await page.locator('[data-gallery-entry] h2:visible').allTextContents();
+    expect(titles.map((t) => t.trim())).toEqual(['Isaiah Falls']);
+    await expect(page.locator('button[data-filter-key="artist"][data-filter-value="raahiim"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
 });

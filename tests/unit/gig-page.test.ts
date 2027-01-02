@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { artistHref, aspectRatio, isLandscape, musicJson, photoRows, prevNext, tagHref } from '../../src/lib/gig-page';
+import {
+  artistHref,
+  artistPageTitle,
+  aspectRatio,
+  gigPageTitle,
+  isLandscape,
+  musicJson,
+  neighbourLabel,
+  photoRows,
+  prevNext,
+  tagHref,
+} from '../../src/lib/gig-page';
 import { GALLERY_ENTRIES } from './gallery-fixtures';
 
 const slugs = (pn: { prev?: { slug: string }; next?: { slug: string } }) => ({
@@ -118,5 +129,32 @@ describe('hrefs', () => {
     expect(artistHref('lumen-kid')).toBe('/gallery/artists/lumen-kid/');
     expect(artistHref('a b')).toBe('/gallery/artists/a%20b/');
     expect(tagHref('blue-light')).toBe('/gallery/?tag=blue-light');
+  });
+});
+
+describe('page titles', () => {
+  it('adds the date to a gig, so it differs from the artist page and repeat gigs', () => {
+    const lumen = GALLERY_ENTRIES[2];
+    expect(gigPageTitle(lumen)).toBe('Lumen Kid, 30 November 2026');
+    expect(artistPageTitle('Lumen Kid')).toBe('Lumen Kid: all gigs');
+    expect(gigPageTitle(lumen)).not.toBe(
+      gigPageTitle({ ...lumen, date: new Date('2027-02-01T00:00:00Z'), year: 2027 }),
+    );
+  });
+
+  it('keeps a series title as it is', () => {
+    expect(gigPageTitle(GALLERY_ENTRIES[1])).toBe('Harbour Walk');
+  });
+});
+
+describe('neighbourLabel', () => {
+  it("uses each target's own kind in a mixed list", () => {
+    // Oldest to newest: a gig, a series, a gig. From the series, both neighbours are gigs; from the
+    // newest gig, the older neighbour is the series.
+    const fromSeries = prevNext(GALLERY_ENTRIES, '2026-05-02-harbour-walk');
+    expect(neighbourLabel('older', fromSeries.prev!)).toBe('older gig');
+    expect(neighbourLabel('newer', fromSeries.next!)).toBe('newer gig');
+    const fromGig = prevNext(GALLERY_ENTRIES, '2026-11-30-concert-lumen-kid');
+    expect(neighbourLabel('older', fromGig.prev!)).toBe('older series');
   });
 });

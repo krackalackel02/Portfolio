@@ -4,6 +4,7 @@
  */
 import { findArtist } from './artists';
 import type { Artist, Image, Series } from './content-schema';
+import { countLabel } from './count';
 import { formatDate, isoDay } from './dates';
 import { filterOptions, type FilterOptions } from './filters';
 import { toSlug } from './slugify';
@@ -31,7 +32,7 @@ export function placeLine(entry: Placed): string | undefined {
 
 /** "1 photo", "12 photos". */
 export function photoCount(count: number): string {
-  return `${count} ${count === 1 ? 'photo' : 'photos'}`;
+  return countLabel(count, 'photo', 'photos');
 }
 
 /** The series or gig page, with the trailing slash its canonical URL has. */

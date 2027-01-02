@@ -10,7 +10,7 @@
 import { isEnabled } from '../../config/features';
 import type { Image } from '../lib/content-schema';
 import { aspectRatio } from '../lib/gig-page';
-import { downloadUrl, largestUrl, type SizesLayout } from '../lib/images';
+import { downloadUrl, largestUrl, rowSizes } from '../lib/images';
 import { specsLine } from '../lib/specs';
 import ResponsiveImage from './ResponsiveImage.astro';
 
@@ -20,12 +20,13 @@ export interface Props {
   image: Image;
   /** The photo's position in the YAML list, from 0. */
   index: number;
-  layout: SizesLayout;
+  /** The photo's row kind (photoRows), for its `sizes`. */
+  row: 'full' | 'pair' | 'single';
   /** Only the page's first photo. */
   priority?: boolean;
 }
 
-const { slug, image, index, layout, priority = false } = Astro.props;
+const { slug, image, index, row, priority = false } = Astro.props;
 const line = isEnabled('hoverSpecs') ? specsLine(image.specs) : undefined;
 const download = isEnabled('download') ? downloadUrl(slug, image) : undefined;
 const full = largestUrl(slug, image);
@@ -46,7 +47,7 @@ const full = largestUrl(slug, image);
     data-photo-download={download}
     data-photo-specs={image.specs ? JSON.stringify(image.specs) : undefined}
   >
-    <ResponsiveImage slug={slug} {...image} layout={layout} priority={priority} />
+    <ResponsiveImage slug={slug} {...image} sizesValue={rowSizes(row, aspectRatio(image))} priority={priority} />
   </a>
   {(image.caption || line) && (
     <figcaption class="flex flex-col gap-0.5 text-sm leading-relaxed">

@@ -85,3 +85,18 @@ describe('trimDescription', () => {
     expect(trimDescription('a'.repeat(20), 10)).toBe(`${'a'.repeat(9)}…`);
   });
 });
+
+describe('trimDescription and emoji', () => {
+  it('counts an emoji as one character and never splits it', () => {
+    const text = `${'🎸'.repeat(20)} end`;
+    const out = trimDescription(text, 10);
+    expect(Array.from(out)).toHaveLength(10);
+    expect(out).toBe(`${'🎸'.repeat(9)}…`);
+    expect(out).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/); // no lone high surrogate
+  });
+
+  it('lets checkDescription accept what it returns, emoji included', () => {
+    const out = trimDescription(`${'🎸 '.repeat(120)}`);
+    expect(checkDescription(out)).toBe(out);
+  });
+});

@@ -6,12 +6,22 @@
  * Gig pages carry the artist's music for the player (DECISIONS "Phase 7: Integration contract").
  */
 import { getCollection } from 'astro:content';
+import Breadcrumb from '../../components/Breadcrumb.astro';
 import GalleryPhoto from '../../components/GalleryPhoto.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { artistSlug, findArtist, musicForGig } from '../../lib/artists';
+import { artistSlug, findArtist, gigArtists, musicForGig } from '../../lib/artists';
 import type { Series } from '../../lib/content-schema';
 import { coverDate, coverImage, galleryHref, placeLine } from '../../lib/gallery';
-import { artistHref, aspectRatio, musicJson, photoRows, prevNext, tagHref } from '../../lib/gig-page';
+import {
+  artistHref,
+  aspectRatio,
+  gigPageTitle,
+  musicJson,
+  neighbourLabel,
+  photoRows,
+  prevNext,
+  tagHref,
+} from '../../lib/gig-page';
 import { ogImage, trimDescription } from '../../lib/seo';
 import { toSlug } from '../../lib/slugify';
 
@@ -39,34 +49,27 @@ const artist = isGig
     }
   : undefined;
 const music = isGig ? musicForGig(entry, artists) : undefined;
-const support = isGig ? (entry.support ?? []) : [];
-const noun = isGig ? 'gig' : 'series';
+// Support acts are extra links only: the gig stays keyed to its headliner (title, music, prev/next).
+const support = gigArtists(entry).filter((act) => act.role === 'support');
 
 const tapLink =
   'inline-flex min-h-tap min-w-tap items-center px-2 underline underline-offset-4 decoration-1 hover:decoration-2';
-const LAYOUT = { full: 'content', pair: 'grid-2', single: 'grid-2' } as const;
 ---
 
 <BaseLayout
-  title={entry.title}
+  title={gigPageTitle(entry)}
   description={trimDescription(entry.description)}
   image={ogImage({ slug: entry.slug, ...coverImage(entry) })}
   images
 >
   <article class="flex flex-col gap-16 pt-8 pb-16 md:gap-24">
     <header class="flex max-w-prose flex-col gap-4">
-      <nav aria-label="Breadcrumb" class="text-sm text-muted">
-        <p class="leading-11">
-          <a href="/gallery/" class:list={[tapLink, '-ml-2 align-top']}>
-            gallery
-          </a>
-          <span aria-hidden="true">/</span>
-          <time datetime={date.datetime} class="pl-2">
-            {date.label}
-          </time>
-          {place && <span> · {place}</span>}
-        </p>
-      </nav>
+      <Breadcrumb
+        items={[
+          { label: 'gallery', href: '/gallery/' },
+          { label: date.label, datetime: date.datetime, detail: place },
+        ]}
+      />
       <h1 class="text-2xl">{entry.title}</h1>
       <p class="leading-relaxed">{entry.description}</p>
       {(artist || support.length > 0 || entry.tags.length > 0) && (
@@ -84,7 +87,17 @@ const LAYOUT = { full: 'content', pair: 'grid-2', single: 'grid-2' } as const;
           {support.length > 0 && (
             <>
               <dt class="flex min-h-tap items-center text-muted">support</dt>
-              <dd class="flex min-h-tap items-center">{support.join(', ')}</dd>
+              <dd>
+                <ul class="-ml-2 flex flex-wrap">
+                  {support.map((act) => (
+                    <li>
+                      <a href={artistHref(act.slug)} class={tapLink}>
+                        {act.name}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </dd>
             </>
           )}
           {entry.tags.length > 0 && (
@@ -119,24 +132,19 @@ const LAYOUT = { full: 'content', pair: 'grid-2', single: 'grid-2' } as const;
           style={`--row-ratio:${row.items.reduce((sum, item) => sum + aspectRatio(item.image), 0)}`}
         >
           {row.items.map(({ image, index }) => (
-            <GalleryPhoto
-              slug={entry.slug}
-              image={image}
-              index={index}
-              layout={LAYOUT[row.kind]}
-              priority={index === 0}
-            />
+            <GalleryPhoto slug={entry.slug} image={image} index={index} row={row.kind} priority={index === 0} />
           ))}
         </div>
       ))}
     </div>
 
     {(prev || next) && (
-      <nav aria-label={`More ${isGig ? 'gigs' : 'series'}`} class="grid grid-cols-2 gap-4 border-t border-line pt-8">
+      <nav aria-label="More from the gallery" class="grid grid-cols-2 gap-4 border-t border-line pt-8">
         {prev && (
           <a href={galleryHref(prev.slug)} rel="prev" class="group col-start-1 flex min-h-tap flex-col gap-1">
             <span class="text-sm text-muted">
-              <span aria-hidden="true">← </span>previous {noun}
+              <span aria-hidden="true">← </span>
+              {neighbourLabel('older', prev)}
             </span>
             <span class="underline-offset-4 decoration-1 group-hover:underline">{prev.title}</span>
           </a>
@@ -148,7 +156,7 @@ const LAYOUT = { full: 'content', pair: 'grid-2', single: 'grid-2' } as const;
             class="group col-start-2 flex min-h-tap flex-col items-end gap-1 text-right"
           >
             <span class="text-sm text-muted">
-              next {noun}
+              {neighbourLabel('newer', next)}
               <span aria-hidden="true"> →</span>
             </span>
             <span class="underline-offset-4 decoration-1 group-hover:underline">{next.title}</span>
@@ -174,6 +182,8 @@ const LAYOUT = { full: 'content', pair: 'grid-2', single: 'grid-2' } as const;
    * photo's width in proportion to its aspect ratio so both are the same height.
    */
   .photo-row {
+    /* Keep in step with ROW_CAP_VH in src/lib/images.ts, which rowSizes uses for `sizes`. */
+    --row-cap: 85svh;
     display: flex;
     flex-direction: column;
     gap: 3rem;
@@ -182,7 +192,7 @@ const LAYOUT = { full: 'content', pair: 'grid-2', single: 'grid-2' } as const;
   }
   .photo-row :global(.gallery-photo) {
     width: 100%;
-    max-width: calc(var(--ratio) * 85svh);
+    max-width: calc(var(--ratio) * var(--row-cap));
     margin-inline: auto;
   }
   /* Keep the box at the photo's ratio even if it fails to load (WebKit shrinks a broken image). */
@@ -194,7 +204,7 @@ const LAYOUT = { full: 'content', pair: 'grid-2', single: 'grid-2' } as const;
       flex-direction: row;
       align-items: flex-start;
       gap: calc(var(--spacing-gutter) * 2);
-      max-width: calc(var(--row-ratio) * 85svh + var(--spacing-gutter) * 2);
+      max-width: calc(var(--row-ratio) * var(--row-cap) + var(--spacing-gutter) * 2);
     }
     .photo-row--pair :global(.gallery-photo) {
       flex: var(--ratio) 1 0%;
@@ -203,7 +213,7 @@ const LAYOUT = { full: 'content', pair: 'grid-2', single: 'grid-2' } as const;
     }
     /* A lone portrait is as wide as it would be in a pair. */
     .photo-row--single :global(.gallery-photo) {
-      max-width: min(calc(var(--ratio) * 85svh), calc(50% - var(--spacing-gutter)));
+      max-width: min(calc(var(--ratio) * var(--row-cap)), calc(50% - var(--spacing-gutter)));
     }
   }
 </style>
