@@ -70,17 +70,41 @@ export const specsSchema = z.strictObject({
   iso: z.union([positiveInt('ISO'), text()]).optional(),
 });
 
+/** A photo's base name in R2, e.g. `DSC04120-Edit`. */
+const fileName = () =>
+  text().regex(FILE_RE, 'must be the base name only (letters, digits, _ and -), no size suffix or extension');
+
+/** The WebP widths uploaded for a photo, e.g. `[800, 1600, 2400]`. */
+const widths = () =>
+  z
+    .array(positiveInt('pixels'), {
+      error: (issue) =>
+        issue.input === undefined ? 'is required' : 'must be a list of widths, e.g. [800, 1600, 2400]',
+    })
+    .min(1, 'needs at least one width, e.g. [800, 1600, 2400]');
+
+/** No listed width is wider than the photo, and none is listed twice. */
+function checkSizes(image: { width: number; sizes: number[] }, ctx: z.RefinementCtx) {
+  image.sizes.forEach((size, i) => {
+    if (size > image.width) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sizes', i],
+        message: `${size} is wider than width ${image.width}; sync.py never makes sizes wider than the photo`,
+      });
+    }
+  });
+  if (new Set(image.sizes).size !== image.sizes.length) {
+    ctx.addIssue({ code: 'custom', path: ['sizes'], message: 'lists a width twice' });
+  }
+}
+
 export const imageSchema = z
   .strictObject({
-    file: text().regex(FILE_RE, 'must be the base name only (letters, digits, _ and -), no size suffix or extension'),
+    file: fileName(),
     width: positiveInt('pixels'),
     height: positiveInt('pixels'),
-    sizes: z
-      .array(positiveInt('pixels'), {
-        error: (issue) =>
-          issue.input === undefined ? 'is required' : 'must be a list of widths, e.g. [800, 1600, 2400]',
-      })
-      .min(1, 'needs at least one width, e.g. [800, 1600, 2400]'),
+    sizes: widths(),
     download: z.boolean().default(true),
     decorative: z.boolean().default(false),
     alt: z.string().optional(),
@@ -100,18 +124,7 @@ export const imageSchema = z
     } else if (!noTodo(alt)) {
       ctx.addIssue({ code: 'custom', path: ['alt'], message: todoMessage });
     }
-    image.sizes.forEach((size, i) => {
-      if (size > image.width) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['sizes', i],
-          message: `${size} is wider than width ${image.width}; sync.py never makes sizes wider than the photo`,
-        });
-      }
-    });
-    if (new Set(image.sizes).size !== image.sizes.length) {
-      ctx.addIssue({ code: 'custom', path: ['sizes'], message: 'lists a width twice' });
-    }
+    checkSizes(image, ctx);
   })
   .transform((image) => ({ ...image, alt: image.decorative ? '' : (image.alt ?? '').trim() }));
 
@@ -253,10 +266,27 @@ const listItem = z.strictObject({
   url: httpsUrl().optional(),
 });
 
-/** content/site.yaml: the owner's name, copy and links. */
+/**
+ * A photo used outside a series, such as the home hero or the About portrait. It names its R2 folder
+ * (`slug`), because it may come from a folder with no series YAML. Alt text is required: neither is decorative.
+ */
+export const siteImageSchema = z
+  .strictObject({
+    slug: slug(),
+    file: fileName(),
+    width: positiveInt('pixels'),
+    height: positiveInt('pixels'),
+    sizes: widths(),
+    alt: text(),
+  })
+  .superRefine(checkSizes);
+
+/** content/site.yaml: the owner's name, copy and links, and the optional home hero and About portrait. */
 export const siteSchema = z.strictObject({
   name: text(),
   tagline: text().optional(),
+  /** The home hero's welcome line. Without it the hero shows the name. */
+  welcome: text().optional(),
   bio: text(),
   about: text(),
   email: z.email('must be an email address').refine(noTodo, todoMessage),
@@ -264,6 +294,8 @@ export const siteSchema = z.strictObject({
   exhibitions: z.array(listItem).default([]),
   press: z.array(listItem).default([]),
   copyright: text(),
+  hero: siteImageSchema.optional(),
+  portrait: siteImageSchema.optional(),
 });
 
 /** Front matter for markdown pages in content/pages/ (licensing). */
@@ -280,4 +312,5 @@ export type Gig = Extract<Series, { kind: 'gig' }>;
 export type Artist = z.output<typeof artistSchema>;
 export type Event = z.output<typeof eventSchema>;
 export type Site = z.output<typeof siteSchema>;
+export type SiteImage = z.output<typeof siteImageSchema>;
 export type Page = z.output<typeof pageSchema>;

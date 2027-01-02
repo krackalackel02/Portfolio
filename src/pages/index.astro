@@ -1,7 +1,85 @@
 ---
+import { getEntry } from 'astro:content';
+import { isEnabled } from '../../config/features';
+import ResponsiveImage from '../components/ResponsiveImage.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE_NAME } from '../lib/title';
+
+/** Written in the first person, like the rest of the site. At most 155 characters. */
+const HOME_DESCRIPTION =
+  "I'm Paul. I photograph live music, mostly from the crowd, on a camera that fits in a pocket. Concerts in Amsterdam and London.";
+
+/**
+ * How wide the hero photo is drawn. On a portrait screen it covers a box 66% of the viewport tall, so
+ * the 3:2 photo is cropped and drawn about 99vh wide (66 × 1.5). On a landscape screen it's the full
+ * width. The portrait box is kept to 66% so a mid-range phone fetches the 1600px file, not the 2400px one.
+ */
+const HERO_SIZES = '(orientation: portrait) 99vh, 100vw';
+
+const site = (await getEntry('site', 'site'))?.data;
+const hero = isEnabled('hero') ? site?.hero : undefined;
+const welcome = site?.welcome ?? site?.name ?? SITE_NAME;
+const entrance = isEnabled('heroEntrance');
 ---
 
-<BaseLayout description="Concert photography by Paul Kallarackel. My portfolio is coming soon.">
-  <h1 class="max-w-prose pt-8 text-base">My portfolio is coming soon.</h1>
+<BaseLayout description={HOME_DESCRIPTION} bleed>
+  {hero ? (
+    <section
+      class="relative isolate flex h-[66svh] min-h-[26rem] items-end overflow-hidden landscape:h-[78svh] lg:h-[calc(100svh-8rem)]"
+      aria-labelledby="hero-title"
+      data-hero
+    >
+      <ResponsiveImage
+        {...hero}
+        sizesAttr={HERO_SIZES}
+        loading="eager"
+        fetchpriority="high"
+        fill
+        position="60% 40%"
+        class="absolute! inset-0 -z-10"
+      />
+      {/* Darkens the lower part of the photo so the white text stays above 7:1 on any pixel, in both themes. */}
+      <div aria-hidden="true" class="absolute inset-0 -z-10 bg-linear-to-t from-black/80 via-black/40 to-black/0" />
+      <div class="w-full px-page-safe pt-16 pb-page-safe text-white">
+        <h1
+          id="hero-title"
+          class="max-w-[34ch] text-lg leading-snug text-balance sm:text-xl lg:text-2xl"
+          data-hero-entrance={entrance ? '' : undefined}
+        >
+          {welcome}
+        </h1>
+        <p class="mt-6" data-hero-entrance={entrance ? '' : undefined}>
+          <a
+            href="/gallery"
+            class="inline-flex min-h-tap items-center gap-3 border border-white px-5 text-sm text-white transition-colors duration-(--duration-fast) hover:bg-white hover:text-black focus-visible:outline-white active:opacity-70"
+          >
+            Enter <span aria-hidden="true">→</span>
+          </a>
+        </p>
+      </div>
+    </section>
+  ) : (
+    <section class="px-page-safe pt-8" aria-labelledby="hero-title">
+      <h1 id="hero-title" class="max-w-[34ch] text-lg leading-snug text-balance">
+        {welcome}
+      </h1>
+      <p class="mt-6">
+        <a
+          href="/gallery"
+          class="inline-flex min-h-tap items-center gap-3 border border-ink px-5 text-sm text-ink active:opacity-70"
+        >
+          Enter <span aria-hidden="true">→</span>
+        </a>
+      </p>
+    </section>
+  )}
 </BaseLayout>
+
+<script>
+  import { gsap } from 'gsap';
+  import { initHeroEntrance, sessionStore } from '../lib/hero-entrance';
+
+  // Phase 7 adds view transitions; re-run this on astro:page-load then.
+  const hero = document.querySelector('[data-hero]');
+  if (hero) initHeroEntrance(hero, gsap, sessionStore());
+</script>

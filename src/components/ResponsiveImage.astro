@@ -1,0 +1,108 @@
+---
+/**
+ * One photo from gallery.paulkallarackel.com, rendered as a single `<img>` (build spec §6): a `srcset`
+ * of the listed WebP widths, a `sizes` attribute, explicit width and height (so the page never jumps)
+ * and real alt text. No JavaScript.
+ *
+ * While the photo loads, its box shows a flat colour block (`--color-block`) and, with `placeholder`
+ * on, the 24px `-placeholder.webp` blurred on top of it. The photo paints over both as it arrives.
+ *
+ * Two layouts:
+ * - default: the box takes the photo's aspect ratio at the width its container gives it.
+ * - `fill`: the box fills a size the caller sets through `class` (e.g. `absolute inset-0` or `h-svh`)
+ *   and the photo covers it, cropped around `position`.
+ *
+ * Usage with a series image (extra fields such as caption or specs are ignored):
+ *   <ResponsiveImage slug={entry.id} {...image} sizesAttr="(min-width: 64rem) 33vw, 100vw" />
+ */
+import type { HTMLAttributes } from 'astro/types';
+import { isEnabled } from '../../config/features';
+import { largestUrl, placeholderUrl, srcset } from '../lib/images';
+
+export interface Props {
+  /** R2 folder, e.g. `2026-11-30-concert-esdeekid`. */
+  slug: string;
+  /** Base name of the photo in that folder, e.g. `DSC02597-Edit-2`. */
+  file: string;
+  /** Pixel width of the largest export. Sets the `width` attribute. */
+  width: number;
+  /** Pixel height of the largest export. Sets the `height` attribute. */
+  height: number;
+  /** The WebP widths uploaded for this photo (the YAML's `sizes`), e.g. `[800, 1600, 2400]`. */
+  sizes: readonly number[];
+  /** Describes what's visible. Required unless `decorative` is true. */
+  alt?: string;
+  /** Purely decorative: renders `alt=""`. */
+  decorative?: boolean;
+  /** The `sizes` attribute: how wide the photo is drawn at each breakpoint. Default `100vw`. */
+  sizesAttr?: string;
+  /** `lazy` (default) below the fold; `eager` for the first visible photo, such as the hero. */
+  loading?: 'lazy' | 'eager';
+  /** `high` for the page's main (LCP) photo. Left off by default. */
+  fetchpriority?: 'high' | 'low' | 'auto';
+  /** Fill the box set by `class` and crop to cover it, instead of keeping the photo's aspect ratio. */
+  fill?: boolean;
+  /** With `fill`: the CSS `object-position` to crop around. Default `50% 50%`. */
+  position?: string;
+  /** Show the blurred 24px placeholder while loading. Defaults to the `placeholders` flag. */
+  placeholder?: boolean;
+  /** Classes for the outer box (size, margins, rounding). */
+  class?: string;
+  /** Classes for the `<img>` itself. */
+  imgClass?: string;
+  /** Extra attributes for the `<img>`, e.g. `data-*` hooks for the maximised view. */
+  imgAttrs?: HTMLAttributes<'img'>;
+}
+
+const {
+  slug,
+  file,
+  width,
+  height,
+  sizes,
+  alt,
+  decorative = false,
+  sizesAttr = '100vw',
+  loading = 'lazy',
+  fetchpriority,
+  fill = false,
+  position = '50% 50%',
+  placeholder = isEnabled('placeholders'),
+  class: className,
+  imgClass,
+  imgAttrs = {},
+} = Astro.props;
+
+const altText = decorative ? '' : alt?.trim();
+if (!decorative && !altText) {
+  throw new Error(`ResponsiveImage ${slug}/${file} needs alt text, or decorative: true`);
+}
+if (sizes.length === 0) throw new Error(`ResponsiveImage ${slug}/${file} needs at least one size`);
+
+const image = { file, sizes: [...sizes] };
+---
+
+<span class:list={['relative block overflow-hidden bg-block', className]} data-responsive-image>
+  {placeholder && (
+    <span
+      aria-hidden="true"
+      data-placeholder
+      class="absolute inset-0 scale-110 bg-cover bg-center blur-xl"
+      style={`background-image:url('${placeholderUrl(slug, file)}')`}
+    />
+  )}
+  <img
+    {...imgAttrs}
+    src={largestUrl(slug, image)}
+    srcset={srcset(slug, image)}
+    sizes={sizesAttr}
+    width={width}
+    height={height}
+    alt={altText}
+    loading={loading}
+    fetchpriority={fetchpriority}
+    decoding="async"
+    class:list={[fill ? 'absolute inset-0 size-full object-cover' : 'relative block h-auto w-full', imgClass]}
+    style={fill ? `object-position:${position}` : undefined}
+  />
+</span>

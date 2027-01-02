@@ -1,0 +1,56 @@
+/**
+ * SEO helpers for the `<head>` (build spec §7: unique title, meta description, canonical URL and Open
+ * Graph image on every page). BaseLayout renders the tags; these build the values.
+ */
+import { webpUrl } from './images';
+import type { SiteImage } from './content-schema';
+
+/** Search results cut descriptions at about 155 characters, so every page's description fits in that. */
+export const MAX_DESCRIPTION = 155;
+
+/** The preferred Open Graph image width: big enough for large link previews, small enough to fetch fast. */
+export const OG_WIDTH = 1600;
+
+export interface OgImage {
+  url: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+/**
+ * The page's canonical URL on `site`, with no query or hash. Trailing slashes are dropped (except on
+ * the root), so `/about/` and `/about` share one canonical URL.
+ */
+export function canonicalUrl(pathname: string, site: URL | string): string {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  return new URL(path || '/', site).href;
+}
+
+/**
+ * The description, trimmed. Throws if it's empty or longer than MAX_DESCRIPTION, so a page with a
+ * description that search engines would cut off fails the build rather than shipping.
+ */
+export function checkDescription(description: string): string {
+  const text = description.trim().replace(/\s+/g, ' ');
+  if (!text) throw new Error('A page description must not be empty');
+  if (text.length > MAX_DESCRIPTION) {
+    throw new Error(`A page description is ${text.length} characters; keep it to ${MAX_DESCRIPTION}: "${text}"`);
+  }
+  return text;
+}
+
+/**
+ * The Open Graph image for a photo: its 1600px WebP, or the nearest listed width below that (the
+ * smallest listed width if every one is bigger). Height keeps the photo's aspect ratio.
+ */
+export function ogImage(image: Pick<SiteImage, 'slug' | 'file' | 'width' | 'height' | 'sizes' | 'alt'>): OgImage {
+  const sorted = [...image.sizes].sort((a, b) => a - b);
+  const width = [...sorted].reverse().find((size) => size <= OG_WIDTH) ?? sorted[0];
+  return {
+    url: webpUrl(image.slug, image.file, width),
+    width,
+    height: Math.round((width * image.height) / image.width),
+    alt: image.alt,
+  };
+}
