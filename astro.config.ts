@@ -75,8 +75,13 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
     resolve: { alias: clerkStub },
+    // Bundled scripts and CSS are always separate files, never inlined, so the Content Security Policy only
+    // has to hash the two is:inline blocks in BaseLayout and the hashes don't churn (docs/SECURITY.md).
+    build: { assetsInlineLimit: 0 },
     define: {
       'import.meta.env.PUBLIC_APP_VERSION': JSON.stringify(appVersion),
     },
   },
+  // Same for stylesheets: always a file, never an inline <style> (the default 'auto' inlines small ones).
+  build: { inlineStylesheets: 'never' },
 });

@@ -230,5 +230,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Every inline script and style has its CSP hash in vercel.json
+        run: npm run csp:check
       - name: Bundle size budget
         run: npm run perf:bundle-size --if-present

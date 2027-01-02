@@ -82,6 +82,8 @@ fails if it's set on a Vercel production build (`src/lib/gallery-base.ts`).
 - `content/` site copy, series, gigs and events (YAML), validated at build by `src/content.config.ts`; see
   [docs/PHOTOS.md](docs/PHOTOS.md) for how photos get from Drive to the site
 - `tests/unit/` Vitest (`*.test.ts` in Node, `*.dom.test.ts` in jsdom), `tests/e2e/` Playwright
+- `vercel.json` security headers and the Content Security Policy; see [docs/SECURITY.md](docs/SECURITY.md).
+  After changing an inline script or style, run `npm run build && npm run csp:write`
 
 ## Version
 
