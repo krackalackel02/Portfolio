@@ -51,6 +51,7 @@ jobs:
       site: ${{ steps.d.outputs.site }}
       worker: ${{ steps.d.outputs.worker }}
       analytics: ${{ steps.d.outputs.analytics }}
+      admin_api: ${{ steps.d.outputs.admin_api }}
     steps:
       - uses: actions/checkout@v4
       - id: d
@@ -58,6 +59,7 @@ jobs:
           echo "site=$([ -f package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "worker=$([ -f worker/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "analytics=$([ -f analytics/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "admin_api=$([ -f admin-api/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   # Standalone install check: a broken lockfile shows up as one red job.
   install:
@@ -118,6 +120,30 @@ jobs:
           node-version: lts/*
           cache: npm
           cache-dependency-path: worker/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Bundle and validate wrangler.jsonc (no upload)
+        run: npx wrangler deploy --dry-run --outdir .wrangler/dry-run
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+
+  # The admin API Worker is its own package (admin-api/), like the contact Worker.
+  admin-api:
+    name: Admin API
+    needs: detect
+    if: needs.detect.outputs.admin_api == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: admin-api/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm test

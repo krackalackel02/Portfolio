@@ -1,8 +1,11 @@
 import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import type { AstroIntegration } from 'astro';
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import pkg from './package.json' with { type: 'json' };
+import { adminEnabled, checkAdminTestEnv, TEST_ADMIN_ENV, TEST_CLERK_STUB_ENV } from './src/admin/config';
 import { resolveGalleryBase } from './src/lib/gallery-base';
 import { versionLabel } from './src/lib/version';
 
@@ -30,13 +33,38 @@ const appVersion = versionLabel({
   sha: commitSha(),
 });
 
+/**
+ * /admin/ is built only when features.admin is on (or in the admin test build), so it isn't in src/pages.
+ * The page itself checks PUBLIC_CLERK_PUBLISHABLE_KEY and PUBLIC_ADMIN_API and fails the build if either is
+ * missing (src/admin/config.ts). It's noindex and left out of the sitemap.
+ */
+checkAdminTestEnv(process.env, process.env.VERCEL_ENV);
+const admin = adminEnabled();
+const adminRoute: AstroIntegration = {
+  name: 'portfolio-admin-route',
+  hooks: {
+    'astro:config:setup': ({ injectRoute }) => {
+      if (admin) injectRoute({ pattern: '/admin', entrypoint: './src/admin/AdminPage.astro', prerender: true });
+    },
+  },
+};
+const isAdminPage = (page: string) => new URL(page).pathname.startsWith('/admin');
+
+// The Playwright admin build (TEST_CLERK_STUB=true) swaps Clerk for a local stub, so tests never load Clerk
+// or need an account. TEST_ADMIN_ON alone (local manual testing) keeps the real Clerk.
+const clerkStub: Record<string, string> =
+  process.env[TEST_CLERK_STUB_ENV] === 'true' && process.env[TEST_ADMIN_ENV] === 'true'
+    ? { '@clerk/clerk-js': fileURLToPath(new URL('./tests/e2e/support/clerk-stub.ts', import.meta.url)) }
+    : {};
+
 // https://astro.build/config
 export default defineConfig({
   site: 'https://portfolio.paulkallarackel.com',
   output: 'static',
-  integrations: [sitemap()],
+  integrations: [sitemap({ filter: (page) => !isAdminPage(page) }), adminRoute],
   vite: {
     plugins: [tailwindcss()],
+    resolve: { alias: clerkStub },
     define: {
       'import.meta.env.PUBLIC_APP_VERSION': JSON.stringify(appVersion),
     },

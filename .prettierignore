@@ -1,5 +1,6 @@
 dist/
 dist-music/
+dist-admin/
 .astro/
 node_modules/
 playwright-report/

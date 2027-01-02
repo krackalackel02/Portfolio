@@ -7,6 +7,7 @@ export default defineConfig(
     ignores: [
       'dist/',
       'dist-music/',
+      'dist-admin/',
       '.astro/',
       'node_modules/',
       'playwright-report/',

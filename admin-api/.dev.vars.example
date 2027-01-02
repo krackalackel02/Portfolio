@@ -1,0 +1,12 @@
+# Copy to .dev.vars (gitignored) for `npm run dev`. Values here are placeholders, never real keys.
+# In production the two secrets are set with `wrangler secret put`, see docs/ADMIN.md.
+# The Clerk dashboard's "JWT public key" (PEM). One line with literal \n is fine.
+CLERK_JWT_KEY=-----BEGIN PUBLIC KEY-----\nREPLACE_ME\n-----END PUBLIC KEY-----
+# Comma-separated Clerk user ids allowed in.
+ADMIN_USER_IDS=user_example123
+# Your Clerk instance's Frontend API URL (Clerk dashboard → API keys).
+# Or, instead of CLERK_JWT_KEY, the JWKS URL (fetched and cached). The PEM wins when both are set.
+# CLERK_JWKS_URL=https://example.clerk.accounts.dev/.well-known/jwks.json
+CLERK_ISSUER=https://example.clerk.accounts.dev
+# Adds the Astro dev server to the allow-list for local development only.
+ALLOWED_ORIGINS=http://localhost:4321,https://portfolio.paulkallarackel.com,https://dev.portfolio.paulkallarackel.com

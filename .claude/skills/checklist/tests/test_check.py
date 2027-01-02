@@ -34,6 +34,12 @@ class TestDependencies(unittest.TestCase):
         pkg = json.dumps({"devDependencies": {"jsdom": "31", "@types/node": "22", "husky": "9", "lint-staged": "17"}})
         self.assertEqual(check.check_dependencies(pkg), [])
 
+    def test_admin_clerk_sdk_approved(self):
+        self.assertEqual(check.check_dependencies(self.pkg(**{"@clerk/clerk-js": "6.50.6"})), [])
+
+    def test_admin_api_is_scanned(self):
+        self.assertIn("admin-api", check.SCAN_DIRS)
+
     def test_forbidden_is_error(self):
         self.assertEqual(levels(check.check_dependencies(self.pkg(sharp="1", **{"@astrojs/tailwind": "1"}))), ["ERROR", "ERROR"])
 
