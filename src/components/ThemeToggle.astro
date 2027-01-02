@@ -21,7 +21,7 @@ const initial = toggleState('light');
     aria-label={initial.label}
     aria-pressed={initial.pressed ? 'true' : 'false'}
     title={initial.title}
-    class="inline-flex size-tap cursor-pointer items-center justify-center text-ink"
+    class="inline-flex size-tap cursor-pointer items-center justify-center text-ink active:opacity-60"
   >
     <Icon name="moon" data-theme-icon="moon" />
     <Icon name="sun" data-theme-icon="sun" />
@@ -29,56 +29,7 @@ const initial = toggleState('light');
 )}
 
 <script>
-  import {
-    DARK_QUERY,
-    otherTheme,
-    parseTheme,
-    readStoredTheme,
-    resolveTheme,
-    toggleState,
-    writeStoredTheme,
-  } from '../lib/theme';
-  import type { Theme } from '../lib/theme';
+  import { initThemeToggle } from '../lib/theme-toggle';
 
-  const root = document.documentElement;
-  const storage = (() => {
-    try {
-      return window.localStorage;
-    } catch {
-      return null;
-    }
-  })();
-
-  function current(): Theme {
-    return parseTheme(root.dataset.theme) ?? resolveTheme(readStoredTheme(storage), matchMedia(DARK_QUERY).matches);
-  }
-
-  function apply(theme: Theme) {
-    root.dataset.theme = theme;
-    const state = toggleState(theme);
-    for (const button of buttons) {
-      button.setAttribute('aria-pressed', String(state.pressed));
-      button.title = state.title;
-    }
-  }
-
-  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]');
-
-  // Only when a toggle rendered (the flag is on).
-  if (buttons.length > 0) {
-    apply(current());
-
-    for (const button of buttons) {
-      button.addEventListener('click', () => {
-        const next = otherTheme(current());
-        writeStoredTheme(storage, next);
-        apply(next);
-      });
-    }
-
-    // With no stored choice, keep following the system when it changes.
-    matchMedia(DARK_QUERY).addEventListener('change', (event) => {
-      if (!readStoredTheme(storage)) apply(event.matches ? 'dark' : 'light');
-    });
-  }
+  initThemeToggle();
 </script>

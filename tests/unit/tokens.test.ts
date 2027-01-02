@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { THEME_COLOR } from '../../src/lib/theme';
 
 // Guards WCAG AA contrast for the colour tokens in both themes (axe in the e2e suite checks rendered pages).
 const css = readFileSync(new URL('../../src/styles/global.css', import.meta.url), 'utf8');
@@ -45,5 +46,35 @@ describe.each([
 describe('dark theme', () => {
   it('uses the same values for the data-theme and system-preference paths', () => {
     expect(systemDark).toEqual(dark);
+  });
+});
+
+describe('theme-color', () => {
+  it('matches --color-paper in each theme', () => {
+    expect(THEME_COLOR.light).toBe(light.paper);
+    expect(THEME_COLOR.dark).toBe(dark.paper);
+  });
+});
+
+describe('cascade layers', () => {
+  it('keeps every :root rule inside a layer, so the dark and reduced-motion overrides can win', () => {
+    // Strip @layer blocks by brace counting, then look for any remaining :root rule.
+    let depth = 0;
+    let inLayer = 0;
+    let unlayered = '';
+    for (let i = 0; i < css.length; i++) {
+      if (css.startsWith('@layer', i) && depth === 0) inLayer = 1;
+      const ch = css[i];
+      if (ch === '{') depth++;
+      if (ch === '}') {
+        depth--;
+        if (depth === 0 && inLayer) {
+          inLayer = 0;
+          continue;
+        }
+      }
+      if (!inLayer) unlayered += ch;
+    }
+    expect(unlayered).not.toMatch(/(^|\n)\s*:root\s*\{/);
   });
 });

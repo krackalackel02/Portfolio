@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   DARK_QUERY,
+  THEME_COLOR,
   THEME_INIT_SCRIPT,
   THEME_STORAGE_KEY,
   otherTheme,
@@ -86,14 +87,32 @@ describe('toggle state', () => {
 describe('THEME_INIT_SCRIPT', () => {
   /** Runs the inline script against fake globals and returns the data-theme it set. */
   function run(stored: string | null | 'throw', systemDark: boolean): string | undefined {
+    return runWithMetas(stored, systemDark).theme;
+  }
+
+  function runWithMetas(stored: string | null | 'throw', systemDark: boolean) {
     const attrs: Record<string, string> = {};
+    const metas = [{ content: 'unset' }, { content: 'unset' }].map((m) => ({
+      ...m,
+      setAttribute(name: string, value: string) {
+        if (name === 'content') this.content = value;
+      },
+    }));
     const localStorage =
       stored === 'throw' ? throwing : memoryStorage(stored === null ? {} : { [THEME_STORAGE_KEY]: stored });
     const matchMedia = vi.fn((query: string) => ({ matches: query === DARK_QUERY && systemDark }));
-    const document = { documentElement: { setAttribute: (k: string, v: string) => (attrs[k] = v) } };
+    const document = {
+      documentElement: { setAttribute: (k: string, v: string) => (attrs[k] = v) },
+      querySelectorAll: (selector: string) => (selector === 'meta[name="theme-color"]' ? metas : []),
+    };
     new Function('window', 'document', 'localStorage', THEME_INIT_SCRIPT)({ matchMedia }, document, localStorage);
-    return attrs['data-theme'];
+    return { theme: attrs['data-theme'], metas: metas.map((m) => m.content) };
   }
+
+  it('points both theme-color metas at the resolved theme', () => {
+    expect(runWithMetas('dark', false).metas).toEqual([THEME_COLOR.dark, THEME_COLOR.dark]);
+    expect(runWithMetas(null, false).metas).toEqual([THEME_COLOR.light, THEME_COLOR.light]);
+  });
 
   it('matches resolveTheme for every stored value and system preference', () => {
     for (const stored of [null, 'light', 'dark', 'bogus'] as const) {

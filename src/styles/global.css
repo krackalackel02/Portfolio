@@ -8,7 +8,7 @@
  * The font itself is declared in BaseLayout.astro, so its preload and @font-face share one hashed URL.
  */
 @theme {
-  /* Colour: light theme. Contrast on paper: ink 18.9:1, muted 5.7:1; muted on block 5.3:1. */
+  /* Colour: light theme. Contrast on paper: ink 18.9:1, muted 5.7:1; muted on block 5.1:1. */
   --color-paper: #ffffff; /* page background */
   --color-ink: #111111; /* text, icons, focus ring */
   --color-muted: #666666; /* secondary text */
@@ -17,8 +17,8 @@
 
   /* Type: one monospace variable font for everything. */
   --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --text-wordmark: clamp(1.5rem, 7vw, 3.5rem);
-  --text-wordmark--line-height: 1;
+  --text-wordmark: clamp(1.125rem, 7vw, 3.5rem);
+  --text-wordmark--line-height: 1.1;
   --text-wordmark--letter-spacing: -0.04em;
   --text-wordmark--font-weight: 400;
 
@@ -31,15 +31,20 @@
   --ease-gentle: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-:root {
-  color-scheme: light;
-  --duration-fast: 150ms;
-  --duration-base: 300ms;
-  --duration-slow: 600ms;
-}
-
-/* Colour: dark theme. Contrast on paper: ink 16.0:1, muted 7.1:1; muted on block 6.4:1. */
+/*
+ * Everything that the dark theme or reduced motion overrides lives in a cascade layer. An unlayered rule
+ * beats every layered one whatever its specificity, so an unlayered :root here would win over the dark
+ * and reduced-motion overrides below.
+ */
 @layer theme {
+  :root {
+    color-scheme: light;
+    --duration-fast: 150ms;
+    --duration-base: 300ms;
+    --duration-slow: 600ms;
+  }
+
+  /* Colour: dark theme. Contrast on paper: ink 16.0:1, muted 7.1:1; muted on block 6.4:1. */
   :root[data-theme='dark'] {
     color-scheme: dark;
     --color-paper: #111111;
@@ -70,6 +75,7 @@
   }
 
   body {
+    -webkit-tap-highlight-color: transparent;
     font-family: var(--font-mono);
     font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
@@ -80,7 +86,12 @@
     outline-offset: 3px;
   }
 
-  /* Reduced motion turns off every animation and transition, including ones added later. */
+  /*
+   * Reduced motion turns off every animation and transition, including ones added later. GSAP (Phase 5
+   * gallery reveal, Phase 6 maximised view, the hero entrance) isn't covered by this rule: create every
+   * GSAP animation inside gsap.matchMedia('(prefers-reduced-motion: no-preference)') so it never runs
+   * under reduced motion.
+   */
   @media (prefers-reduced-motion: reduce) {
     :root {
       --duration-fast: 0ms;
@@ -108,4 +119,21 @@
 :root:not([data-theme='dark']) [data-theme-icon='sun'],
 :root[data-theme='dark'] [data-theme-icon='moon'] {
   display: none;
+}
+
+/*
+ * Page padding that also clears notches and rounded corners (the viewport uses viewport-fit=cover).
+ * In portrait the insets are 0, so this is just --spacing-page.
+ */
+@utility px-page-safe {
+  padding-left: max(var(--spacing-page), env(safe-area-inset-left));
+  padding-right: max(var(--spacing-page), env(safe-area-inset-right));
+}
+
+@utility pt-page-safe {
+  padding-top: max(var(--spacing-page), env(safe-area-inset-top));
+}
+
+@utility pb-page-safe {
+  padding-bottom: max(var(--spacing-page), env(safe-area-inset-bottom));
 }
