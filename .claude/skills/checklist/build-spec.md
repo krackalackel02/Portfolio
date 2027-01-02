@@ -10,6 +10,7 @@ You are building a premium, minimal, image-led photography website, with a separ
 - Dev site: `dev.portfolio.paulkallarackel.com`, Vercel, built from the `dev` branch.
 - Images: `gallery.paulkallarackel.com`, Cloudflare R2 bucket `portfolio-images`, attached as a custom domain. Every image on every site under the domain is served from here. Never host images elsewhere.
 - Contact service: `contact.paulkallarackel.com`, a Cloudflare Worker (folder `worker/`).
+- Analytics: `stats.paulkallarackel.com`, a Cloudflare Worker (folder `analytics/`) that collects cookie-free events into Workers Analytics Engine and serves a password-protected dashboard.
 - Mail: `hello@paulkallarackel.com` is a Cloudflare Email Routing address that forwards to the owner's personal inbox. Outgoing contact messages are sent from `no-reply@paulkallarackel.com` through Cloudflare Email Service.
 - Vercel's DNS records (A for `@` and CNAME for `portfolio`, `dev.portfolio`) must be DNS only (grey cloud). Gallery and contact records may be proxied.
 
@@ -71,9 +72,11 @@ portfolio/
 │   └── events/*.yaml
 ├── config/features.ts
 ├── worker/             # Cloudflare Worker for the contact form
+├── analytics/          # Cloudflare Worker: cookie-free analytics collector and dashboard
 ├── tests/              # unit, component, e2e, a11y
 ├── docs/PHOTOS.md
 ├── docs/CONTACT.md
+├── docs/ANALYTICS.md
 ├── README.md
 ├── DECISIONS.md
 └── CHANGELOG.md
@@ -98,7 +101,10 @@ export const features = {
   licensing: true,
   contactForm: true,
   contactTypes: true,
-  analytics: true,             // Cloudflare Web Analytics, cookie-free
+  analytics: {                 // first-party, cookie-free (analytics/ Worker)
+    enabled: true,
+    endpoint: 'https://stats.paulkallarackel.com/e',
+  },
   versionLabel: true,
   music: {
     enabled: true,
@@ -289,7 +295,7 @@ Document the mailbox and sending setup in `docs/CONTACT.md`: the Email Routing a
 
 ## 10. Theme and analytics
 - **Theme:** follow the system setting by default. A header toggle overrides it, with a real button that names the next mode and shows its state with `aria-pressed`. Store the choice in `localStorage` in try/catch. Read it in an inline script in `<head>`, before first paint, so there's no flash.
-- **Analytics:** Cloudflare Web Analytics, which sets no cookies, so no consent banner is needed. Add the snippet through the layout, only when `analytics` is on. Mention it in the privacy line. Add no other tracking.
+- **Analytics:** first-party and cookie-free, so no consent banner is needed. The page script (`src/lib/analytics.ts`, under 2 KB gzipped, via `src/components/Analytics.astro` in the layout, only when `analytics.enabled` is on) sends allow-listed events (pageviews, photo open/close with dwell time, downloads, shares, filters, music, contact sends, outbound links) to the analytics Worker at `stats.paulkallarackel.com`. The Worker derives a daily visit ID server-side as a keyed hash of date, IP, user agent and host, adds country/city and device/browser/OS, and writes to Workers Analytics Engine (three months' retention). It never stores the IP, uses no cookies or browser storage, honours Global Privacy Control and Do Not Track, and drops bots. A password-protected dashboard on the same Worker shows visits, top pages and photos, sources, places, devices and each visit's path. The footer privacy line reads "Visits are counted anonymously. No cookies, and your IP address is never stored." Details in `docs/ANALYTICS.md`. Add no other tracking.
 
 ## 11. Accessibility (target WCAG 2.2 AA)
 - Every page has a skip link (the first focusable element), a `lang` attribute, landmarks (`header`, `nav`, `main`, `footer`), one `h1`, and logical heading order.
@@ -371,7 +377,7 @@ Follow this order, and confirm each step before moving on.
    - Set up Email Routing for `hello@paulkallarackel.com`, forwarding to the verified owner inbox.
    - Enable Email Service for `paulkallarackel.com` as a sending domain.
    - Create the Turnstile widget and store its secret.
-   - Enable Cloudflare Web Analytics.
+   - Deploy the analytics Worker to `stats.paulkallarackel.com`, after creating its read-only Account Analytics API token and setting its secrets (`docs/ANALYTICS.md`).
 7. Give me the Namecheap steps: Domain List → Manage → Nameservers → Custom DNS. Enter the two nameservers Cloudflare assigns. Do not edit Namecheap's DNS records, because they'll be ignored.
 8. Wait for Cloudflare to confirm the zone is active, and Vercel to verify all domains. Report the status. Do not assume propagation is complete.
 9. Confirm HTTPS on `portfolio`, `dev.portfolio`, and the root redirect. Confirm `gallery` serves a test image, and `contact` responds to a test request.
@@ -394,7 +400,7 @@ Do not guess DNS values. Read them from Vercel.
 6. **Maximised view:** modal, focus trap, URL state, shortcuts, share, download, links back to the series or gig.
 7. **Music player:** IFrame API, two states, autostart, track selection, persistence.
 8. **Contact Worker:** Turnstile, rate limit, honeypot, origin check, send binding, enquiry types, form states.
-9. **Analytics and theme:** Cloudflare Web Analytics, theme toggle with no flash.
+9. **Analytics and theme:** first-party cookie-free analytics (collector Worker, client script, dashboard), theme toggle with no flash.
 10. **Quality pass:** accessibility, performance, SEO, responsive checks, Lighthouse.
 11. **Release and environments:** release-please, tags, dev branch, branch protection, preview deploys.
 12. **Deploy and domains:** section 15.
