@@ -46,11 +46,9 @@ export function initPhotoView(root: HTMLElement, options: BootOptions = {}): () 
   const onClick = (event: MouseEvent) => {
     const link = linkFrom(event.target);
     if (!link || !root.contains(link) || !isPlainClick(event)) return;
-    const index = Number(link.dataset.photoIndex);
-    if (!Number.isInteger(index)) return;
     event.preventDefault();
     void get().then((v) => {
-      if (!stopped) v.open(index, 'push');
+      if (!stopped) v.open(link, 'push');
     });
   };
   // Start fetching the view as soon as a photo is touched or focused, so the click rarely waits.

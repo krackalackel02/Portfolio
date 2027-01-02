@@ -1,41 +1,61 @@
 /**
  * The maximised photo view (build spec §7, §11): a native `<dialog>` opened with `showModal()`, so the
  * browser traps focus and makes the page behind it inert. Loaded on first interaction by
- * photo-view-boot.ts, so gig pages ship only the small boot script.
+ * photo-view-boot.ts, so pages ship only the small boot script.
  *
- * - The photo shows at once from what the grid already loaded (or else the blurred placeholder), then the
- *   size that fits the screen (`srcset` + a `sizes` of the drawn width) replaces it once decoded.
+ * - The photos are the visible `a[data-photo]` links in the root, in page order, read when the view
+ *   opens. On /gallery a filter therefore limits previous/next to the filtered photos.
+ * - The photo shows at once from what the grid already loaded (or else the blurred placeholder), then
+ *   the size that fits the screen (`srcset` + a `sizes` of the drawn width) replaces it once decoded.
  *   The previous and next photos are preloaded the same way.
- * - URL state: `?photo=<file>`. Opening from a click pushes an entry and moving between photos
- *   replaces it, both with the current `history.state` passed along, so Astro's ClientRouter keeps
- *   its index on them (it ignores null-state entries). Closing goes back (or, for a deep link,
- *   replaces the entry). The boot script hands this module its own popstates (`sync`).
- * - Keys: ←/→ move, Escape closes (the dialog does that), and with `shortcuts` on, i/d/s/? toggle
- *   the info, download, share and show the key list. Touch: swipe left/right to move, down to close.
+ * - A landscape photo on a portrait screen turns sideways to fill it (CSS rotation, `is-rotated`).
+ *   Where the Screen Orientation API can lock landscape (Android Chrome, in fullscreen), that's used
+ *   instead. A "rotate" toggle switches back to the fitted view; the choice lasts the visit.
+ * - The info card (title, date · venue, caption, settings, the gig link, download, share) opens and
+ *   closes with its button or `i`. It starts closed on phones and open on larger screens, then
+ *   follows the visitor's choice for the visit.
+ * - URL state: `?photo=<key>` (photoKey). Opening from a click pushes an entry and moving between
+ *   photos replaces it, both with the current `history.state` passed along, so Astro's ClientRouter
+ *   keeps its index on them. Closing goes back (or, for a deep link, replaces the entry). The boot
+ *   script hands this module its own popstates (`handlePop`).
+ * - Keys: ←/→ move, Escape closes (the dialog does that), and with `shortcuts` on, i/d/s/? toggle the
+ *   info, download, share and show the key list. Touch: swipe left/right to move, down to close, in
+ *   the photo's own frame when it's turned sideways.
  * - Opening dispatches the photo-open music event with the page's artist music (readPageMusic).
- * Side effects (share, clipboard, music) are injectable for the DOM tests.
+ * Side effects (share, clipboard, storage, orientation lock, music) are injectable for the DOM tests.
  */
 import { dispatchMusicEvent, readPageMusic } from '../music/player';
+import { galleryHref } from './gallery';
+import { photoParam, withoutPhoto, withPhoto } from './photo-url';
 import {
   announceText,
   cameraLine,
   classifySwipe,
   containedWidth,
   counterText,
-  indexOfFile,
+  parsePrefs,
+  photoKey,
+  PREFS_KEY,
   readPhotoLink,
   shortcutFor,
+  shouldRotate,
   stepIndex,
+  toPhotoFrame,
   type PhotoData,
+  type ViewPrefs,
 } from './photo-view';
-import { photoParam, withoutPhoto, withPhoto } from './photo-url';
 import { specsLine } from './specs';
 
 export const VIEWER_STRINGS = {
   linkCopied: 'Link copied',
   copyFailed: "Couldn't copy the link",
-  shared: 'Shared',
 } as const;
+
+/** Locks the screen to landscape; resolves true when it did. `unlock` undoes it. */
+export interface OrientationLock {
+  lock(target: HTMLElement): Promise<boolean>;
+  unlock(): void;
+}
 
 export interface ViewerDeps {
   win?: Window;
@@ -45,13 +65,21 @@ export interface ViewerDeps {
   copy?: ((text: string) => Promise<void>) | null;
   /** Called on open with the page's artist music; defaults to dispatching the music event. */
   onOpen?: (doc: Document) => void;
+  /** Where the view's choices live for the visit; defaults to sessionStorage. */
+  storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
+  /** Orientation lock; defaults to the Screen Orientation API in fullscreen, on touch screens. */
+  orientation?: OrientationLock | null;
+  /** Whether the screen is phone-sized (the info card starts closed); defaults to a media query. */
+  isSmall?: () => boolean;
+  /** Whether a link is visible (in the current filter); defaults to `checkVisibility()` or `[hidden]`. */
+  isVisible?: (link: HTMLAnchorElement) => boolean;
   /** How long the share status stays, in ms. */
   statusMs?: number;
 }
 
 export interface PhotoViewer {
-  /** Opens (or moves to) the photo at `index`. `push` adds a history entry; `replace` rewrites it. */
-  open(index: number, history?: 'push' | 'replace'): void;
+  /** Opens (or moves to) this photo. `push` adds a history entry; `replace` rewrites it. */
+  open(link: HTMLAnchorElement, history?: 'push' | 'replace'): void;
   /** Brings the view in line with a URL after a history move: opens, moves or closes. */
   sync(href: string): void;
   /**
@@ -65,6 +93,11 @@ export interface PhotoViewer {
   destroy(): void;
 }
 
+interface Entry {
+  link: HTMLAnchorElement;
+  photo: PhotoData;
+}
+
 function defaultOnOpen(doc: Document): void {
   const page = readPageMusic(doc);
   if (!page) return;
@@ -74,6 +107,65 @@ function defaultOnOpen(doc: Document): void {
     ...(page.title ? { title: page.title } : {}),
     ...(page.music ? { music: page.music } : {}),
   });
+}
+
+function defaultVisible(link: HTMLAnchorElement): boolean {
+  const check = (link as HTMLAnchorElement & { checkVisibility?: () => boolean }).checkVisibility;
+  if (typeof check === 'function') return check.call(link);
+  return !link.closest('[hidden]');
+}
+
+/** The Screen Orientation API, only where it can work: a touch screen, with fullscreen available. */
+function defaultOrientation(win: Window): OrientationLock | null {
+  const orientation = win.screen?.orientation as
+    (ScreenOrientation & { lock?: (o: string) => Promise<void> }) | undefined;
+  const doc = win.document;
+  if (!orientation || typeof orientation.lock !== 'function' || !doc.fullscreenEnabled) return null;
+  if (!win.matchMedia?.('(pointer: coarse)').matches) return null;
+  let failed = false;
+  let entered = false;
+  const leave = () => {
+    if (entered && doc.fullscreenElement) void doc.exitFullscreen().catch(() => {});
+    entered = false;
+  };
+  return {
+    async lock(target) {
+      if (failed) return false;
+      try {
+        if (!doc.fullscreenElement) {
+          await target.requestFullscreen({ navigationUI: 'hide' });
+          entered = true;
+        }
+        // Some browsers never settle the lock promise; give up after a second.
+        await Promise.race([
+          orientation.lock!('landscape'),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 1000)),
+        ]);
+        return true;
+      } catch {
+        // Not allowed here (most browsers outside Android): the CSS rotation takes over from now on.
+        failed = true;
+        leave();
+        return false;
+      }
+    },
+    unlock() {
+      try {
+        orientation.unlock();
+      } catch {
+        // Nothing was locked.
+      }
+      leave();
+    },
+  };
+}
+
+function defaultStorage(win: Window): Pick<Storage, 'getItem' | 'setItem'> | null {
+  try {
+    return win.sessionStorage;
+  } catch {
+    return null;
+  }
 }
 
 export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, deps: ViewerDeps = {}): PhotoViewer {
@@ -88,13 +180,14 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
         : null
       : deps.copy;
   const onOpen = deps.onOpen ?? defaultOnOpen;
+  const storage = deps.storage === undefined ? defaultStorage(win) : deps.storage;
+  const orientation = deps.orientation === undefined ? defaultOrientation(win) : deps.orientation;
+  const isSmall = deps.isSmall ?? (() => !!win.matchMedia?.('(max-width: 47.99rem)').matches);
+  const isVisible = deps.isVisible ?? defaultVisible;
   const statusMs = deps.statusMs ?? 4000;
   const shortcuts = dialog.dataset.shortcuts === 'true';
-
-  const links = [...root.querySelectorAll<HTMLAnchorElement>('a[data-photo]')];
-  const photos = links.map(readPhotoLink);
-  const files = photos.map((p) => p?.file ?? '');
-  const count = links.length;
+  // A gig page names its one R2 folder on the root; a mixed page (/gallery) doesn't, so keys name the gig.
+  const qualified = !root.dataset.slug;
 
   const q = <T extends Element>(name: string) => dialog.querySelector<T>(`[data-pv-${name}]`);
   const el = {
@@ -106,10 +199,15 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     prev: q<HTMLButtonElement>('prev'),
     next: q<HTMLButtonElement>('next'),
     close: q<HTMLButtonElement>('close'),
+    rotate: q<HTMLButtonElement>('rotate'),
+    toggle: q<HTMLButtonElement>('toggle'),
     info: q<HTMLElement>('info'),
+    title: q<HTMLElement>('title'),
+    meta: q<HTMLElement>('meta'),
     caption: q<HTMLElement>('caption'),
     specs: q<HTMLElement>('specs'),
     camera: q<HTMLElement>('camera'),
+    gig: q<HTMLAnchorElement>('gig'),
     download: q<HTMLAnchorElement>('download'),
     share: q<HTMLButtonElement>('share'),
     status: q<HTMLElement>('status'),
@@ -129,6 +227,8 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
   el.placeholder.hidden = el.image.hidden = true;
   el.frame?.replaceChildren(el.placeholder, el.image);
 
+  let prefs: ViewPrefs = parsePrefs(safeGet());
+  let entries: Entry[] = [];
   let current = -1;
   /** The open entry was pushed by the view, so closing goes back to the page's own entry. */
   let pushed = false;
@@ -136,9 +236,37 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
   let closingFromHistory = false;
   /** Closing sent `history.back()`; the popstate it causes is the view's. */
   let awaitingBack = false;
+  let locked = false;
+  let locking = false;
   let loadToken = 0;
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
-  const preloads = new Map<number, HTMLImageElement>();
+  const preloads = new Map<string, HTMLImageElement>();
+
+  function safeGet(): string | null {
+    try {
+      return storage?.getItem(PREFS_KEY) ?? null;
+    } catch {
+      return null;
+    }
+  }
+  const savePrefs = (next: Partial<ViewPrefs>) => {
+    prefs = { ...prefs, ...next };
+    try {
+      storage?.setItem(PREFS_KEY, JSON.stringify(prefs));
+    } catch {
+      // Storage is blocked: the choice lasts until the page changes.
+    }
+  };
+
+  /** The photos in the view: the visible links, in page order. */
+  const collect = (): Entry[] =>
+    [...root.querySelectorAll<HTMLAnchorElement>('a[data-photo]')].flatMap((link) => {
+      if (!isVisible(link)) return [];
+      const photo = readPhotoLink(link);
+      return photo ? [{ link, photo }] : [];
+    });
+
+  const keyOf = (photo: PhotoData) => photoKey(photo, qualified);
 
   const setText = (node: HTMLElement | null, text: string | undefined) => {
     if (!node) return;
@@ -146,9 +274,17 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     node.hidden = !text;
   };
 
+  const viewport = () => ({ width: win.innerWidth, height: win.innerHeight });
+  const rotated = () => dialog.classList.contains('is-rotated');
+
+  /** The box the photo is drawn in: the stage, or the screen turned sideways. */
   const drawnSizes = (photo: PhotoData) => {
+    const vp = viewport();
+    if (shouldRotate(vp, photo, prefs.rotate) && !locked) {
+      return `${containedWidth({ width: vp.height, height: vp.width }, photo)}px`;
+    }
     const rect = el.stage?.getBoundingClientRect();
-    const box = rect && rect.width > 0 ? rect : { width: win.innerWidth, height: win.innerHeight };
+    const box = rect && rect.width > 0 ? rect : vp;
     return `${containedWidth(box, photo)}px`;
   };
 
@@ -176,8 +312,9 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
   };
 
   const preload = (index: number | null) => {
-    if (index === null || preloads.has(index) || !photos[index]) return;
-    preloads.set(index, fetchFit(photos[index]));
+    const entry = index === null ? undefined : entries[index];
+    if (!entry || preloads.has(keyOf(entry.photo))) return;
+    preloads.set(keyOf(entry.photo), fetchFit(entry.photo));
   };
 
   const setHistory = (mode: 'push' | 'replace', href: string) => {
@@ -186,12 +323,46 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     else win.history.replaceState(win.history.state, '', href);
   };
 
+  /** Turns the photo sideways (or locks the screen to landscape) when it's landscape on a portrait screen. */
+  const layout = () => {
+    const photo = entries[current]?.photo;
+    if (!photo) return;
+    const vp = viewport();
+    const sideways = photo.width > photo.height && (vp.height > vp.width || locked);
+    if (el.rotate) {
+      el.rotate.hidden = !sideways;
+      el.rotate.setAttribute('aria-pressed', String(prefs.rotate));
+    }
+    const wanted = shouldRotate(vp, photo, prefs.rotate);
+    if (wanted && orientation && !locked && !locking) {
+      // One try at a time; a refusal is remembered by the lock, so the CSS rotation stays.
+      locking = true;
+      void orientation.lock(dialog).then((ok) => {
+        locking = false;
+        if (!ok || !dialog.open) return;
+        locked = true;
+        layout();
+      });
+    } else if (locked && !(prefs.rotate && photo.width > photo.height)) {
+      orientation?.unlock();
+      locked = false;
+    }
+    dialog.classList.toggle('is-rotated', wanted && !locked);
+  };
+
+  const setInfo = (open: boolean) => {
+    if (el.info) el.info.hidden = !open;
+    el.toggle?.setAttribute('aria-expanded', String(open));
+  };
+
   const show = (index: number) => {
-    const photo = photos[index];
-    const link = links[index];
-    if (!photo || !link) return;
+    const entry = entries[index];
+    if (!entry) return;
+    const { link, photo } = entry;
     current = index;
+    const count = entries.length;
     const token = ++loadToken;
+    layout();
 
     // Show what the grid already has straight away, then swap in the size for this screen.
     const grid = link.querySelector<HTMLImageElement>('img[srcset]');
@@ -204,28 +375,27 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     else el.image.removeAttribute('src');
     el.image.hidden = !ready;
     // The blurred placeholder only fills in while there's no real image yet.
-    if (el.placeholder) {
-      if (photo.placeholder && !ready) el.placeholder.src = photo.placeholder;
-      el.placeholder.hidden = !photo.placeholder || !!ready;
-    }
+    if (photo.placeholder && !ready) el.placeholder.src = photo.placeholder;
+    el.placeholder.hidden = !photo.placeholder || !!ready;
     void loadFull(photo).then((src) => {
       if (token !== loadToken || !src) return;
       el.image.src = src;
       el.image.hidden = false;
-      if (el.placeholder) el.placeholder.hidden = true;
+      el.placeholder.hidden = true;
     });
 
+    setText(el.title, photo.title ?? root.dataset.title);
+    setText(el.meta, photo.meta ?? root.dataset.meta);
     setText(el.caption, photo.caption);
     setText(el.specs, specsLine(photo.specs) ?? photo.specsLine);
     setText(el.camera, cameraLine(photo.specs));
+    if (el.gig) el.gig.href = galleryHref(photo.gig ?? photo.slug);
     if (el.counter) el.counter.textContent = counterText(index, count);
     if (el.live) el.live.textContent = announceText(index, count);
     dialog.setAttribute('aria-label', photo.caption || photo.alt || announceText(index, count));
 
-    const atStart = stepIndex(index, -1, count) === null;
-    const atEnd = stepIndex(index, 1, count) === null;
-    el.prev?.setAttribute('aria-disabled', String(atStart));
-    el.next?.setAttribute('aria-disabled', String(atEnd));
+    el.prev?.setAttribute('aria-disabled', String(stepIndex(index, -1, count) === null));
+    el.next?.setAttribute('aria-disabled', String(stepIndex(index, 1, count) === null));
     if (el.download) {
       el.download.hidden = !photo.download;
       if (photo.download) el.download.href = photo.download;
@@ -235,16 +405,18 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     preload(stepIndex(index, -1, count));
   };
 
-  const open = (index: number, history?: 'push' | 'replace') => {
-    if (!photos[index]) return;
+  const openAt = (index: number, history?: 'push' | 'replace') => {
+    const entry = entries[index];
+    if (!entry) return;
     const wasOpen = dialog.open;
     if (!wasOpen) {
+      setInfo(prefs.info ?? !isSmall());
       dialog.showModal();
       onOpen(doc);
     }
     show(index);
     if (history) {
-      const href = withPhoto(win.location.href, photos[index]!.file);
+      const href = withPhoto(win.location.href, keyOf(entry.photo));
       // Moving inside an open view never adds entries; only opening does.
       const mode = wasOpen ? 'replace' : history;
       setHistory(mode, href);
@@ -252,9 +424,20 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     }
   };
 
+  const open = (link: HTMLAnchorElement, history?: 'push' | 'replace') => {
+    if (!dialog.open) entries = collect();
+    let index = entries.findIndex((entry) => entry.link === link);
+    if (index === -1) {
+      // A photo outside the current set (e.g. hidden by a filter since): read the set again.
+      entries = collect();
+      index = entries.findIndex((entry) => entry.link === link);
+    }
+    if (index !== -1) openAt(index, history);
+  };
+
   const move = (delta: number) => {
-    const next = stepIndex(current, delta, count);
-    if (next !== null) open(next, 'replace');
+    const next = stepIndex(current, delta, entries.length);
+    if (next !== null) openAt(next, 'replace');
   };
 
   const setStatus = (text: string) => {
@@ -267,9 +450,9 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
   };
 
   const shareCurrent = async () => {
-    const photo = photos[current];
+    const photo = entries[current]?.photo;
     if (!photo) return;
-    const url = new URL(withPhoto(win.location.href, photo.file), win.location.href).href;
+    const url = new URL(withPhoto(win.location.href, keyOf(photo)), win.location.href).href;
     if (share) {
       try {
         await share({ title: doc.title, url });
@@ -288,8 +471,15 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     }
   };
 
-  const toggle = (node: HTMLElement | null) => {
-    if (node) node.hidden = !node.hidden;
+  const toggleInfo = () => {
+    const open = !!el.info?.hidden;
+    setInfo(open);
+    savePrefs({ info: open });
+  };
+
+  const toggleRotate = () => {
+    savePrefs({ rotate: !prefs.rotate });
+    layout();
   };
 
   const onKey = (event: KeyboardEvent) => {
@@ -298,9 +488,10 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     event.preventDefault();
     if (action === 'prev') move(-1);
     else if (action === 'next') move(1);
-    else if (action === 'info') toggle(el.info);
-    else if (action === 'help') toggle(el.help);
-    else if (action === 'download') {
+    else if (action === 'info') toggleInfo();
+    else if (action === 'help') {
+      if (el.help) el.help.hidden = !el.help.hidden;
+    } else if (action === 'download') {
       if (el.download && !el.download.hidden) el.download.click();
     } else if (action === 'share' && el.share) void shareCurrent();
   };
@@ -309,7 +500,12 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     clearTimeout(statusTimer);
     if (el.status) el.status.textContent = '';
     if (el.help) el.help.hidden = true;
-    const link = links[current];
+    if (locked) {
+      orientation?.unlock();
+      locked = false;
+    }
+    dialog.classList.remove('is-rotated');
+    const link = entries[current]?.link;
     if (!closingFromHistory && photoParam(win.location.href)) {
       if (pushed) {
         awaitingBack = true;
@@ -323,7 +519,12 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     link?.focus();
   };
 
-  // Swipes on touch and pen (pointer events). The frame follows the finger along the swipe's axis.
+  const onResize = () => {
+    if (dialog.open) layout();
+  };
+
+  // Swipes on touch and pen (pointer events). The frame follows the finger along the swipe's axis,
+  // measured in the photo's own frame, so a sideways photo swipes the way it's held.
   let drag: { id: number; x: number; y: number; t: number } | null = null;
   const resetFrame = () => {
     if (!el.frame) return;
@@ -343,19 +544,15 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
   };
   const onPointerMove = (event: PointerEvent) => {
     if (!drag || event.pointerId !== drag.id || !el.frame) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
+    const { dx, dy } = toPhotoFrame(event.clientX - drag.x, event.clientY - drag.y, rotated());
     el.frame.classList.add('is-dragging');
     el.frame.style.transform =
       Math.abs(dx) >= Math.abs(dy) ? `translateX(${dx}px)` : `translateY(${Math.max(0, dy)}px)`;
   };
   const onPointerUp = (event: PointerEvent) => {
     if (!drag || event.pointerId !== drag.id) return;
-    const swipe = classifySwipe({
-      dx: event.clientX - drag.x,
-      dy: event.clientY - drag.y,
-      dt: event.timeStamp - drag.t,
-    });
+    const { dx, dy } = toPhotoFrame(event.clientX - drag.x, event.clientY - drag.y, rotated());
+    const swipe = classifySwipe({ dx, dy, dt: event.timeStamp - drag.t });
     drag = null;
     resetFrame();
     if (swipe === 'next') move(1);
@@ -372,21 +569,33 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
   const onClose = () => dialog.close();
   const onShare = () => void shareCurrent();
 
-  dialog.addEventListener('keydown', onKey);
-  dialog.addEventListener('close', onClosed);
-  el.prev?.addEventListener('click', onPrev);
-  el.next?.addEventListener('click', onNext);
-  el.close?.addEventListener('click', onClose);
-  el.share?.addEventListener('click', onShare);
-  el.stage?.addEventListener('pointerdown', onPointerDown);
-  el.stage?.addEventListener('pointermove', onPointerMove);
-  el.stage?.addEventListener('pointerup', onPointerUp);
-  el.stage?.addEventListener('pointercancel', onPointerCancel);
+  const listeners: [EventTarget | null, string, EventListener][] = [
+    [dialog, 'keydown', onKey as EventListener],
+    [dialog, 'close', onClosed],
+    [el.prev, 'click', onPrev],
+    [el.next, 'click', onNext],
+    [el.close, 'click', onClose],
+    [el.share, 'click', onShare],
+    [el.toggle, 'click', toggleInfo],
+    [el.rotate, 'click', toggleRotate],
+    [el.stage, 'pointerdown', onPointerDown as EventListener],
+    [el.stage, 'pointermove', onPointerMove as EventListener],
+    [el.stage, 'pointerup', onPointerUp as EventListener],
+    [el.stage, 'pointercancel', onPointerCancel],
+    [win, 'resize', onResize],
+  ];
+  for (const [target, type, fn] of listeners) target?.addEventListener(type, fn);
 
   const sync = (href: string) => {
-    const index = indexOfFile(files, photoParam(href));
-    if (index !== null) {
-      if (!dialog.open) open(index);
+    const key = photoParam(href);
+    if (!dialog.open) entries = collect();
+    let index = key ? entries.findIndex((entry) => keyOf(entry.photo) === key) : -1;
+    if (key && index === -1 && dialog.open) {
+      entries = collect();
+      index = entries.findIndex((entry) => keyOf(entry.photo) === key);
+    }
+    if (index !== -1) {
+      if (!dialog.open) openAt(index);
       else show(index);
     } else if (dialog.open) {
       closingFromHistory = true;
@@ -418,19 +627,13 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
       return current;
     },
     destroy() {
-      dialog.removeEventListener('keydown', onKey);
-      dialog.removeEventListener('close', onClosed);
-      el.prev?.removeEventListener('click', onPrev);
-      el.next?.removeEventListener('click', onNext);
-      el.close?.removeEventListener('click', onClose);
-      el.share?.removeEventListener('click', onShare);
-      el.stage?.removeEventListener('pointerdown', onPointerDown);
-      el.stage?.removeEventListener('pointermove', onPointerMove);
-      el.stage?.removeEventListener('pointerup', onPointerUp);
-      el.stage?.removeEventListener('pointercancel', onPointerCancel);
+      for (const [target, type, fn] of listeners) target?.removeEventListener(type, fn);
       clearTimeout(statusTimer);
+      if (locked) orientation?.unlock();
+      locked = false;
       // Leaving the page (a router swap): close without touching history.
       if (dialog.open) dialog.close();
+      dialog.classList.remove('is-rotated');
       loadToken++;
     },
   };

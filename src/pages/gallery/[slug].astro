@@ -161,6 +161,8 @@ const tapLink =
       class="flex flex-col gap-y-12 md:gap-y-24"
       data-gallery-photos
       data-slug={entry.slug}
+      data-title={entry.title}
+      data-meta={[date.label, place].filter(Boolean).join(' · ')}
       data-artist={artist?.slug}
     >
       {rows.map((row) => (

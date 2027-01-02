@@ -7,8 +7,12 @@ import {
   containedWidth,
   counterText,
   indexOfFile,
+  parsePrefs,
+  photoKey,
   shortcutFor,
+  shouldRotate,
   stepIndex,
+  toPhotoFrame,
 } from '../../src/lib/photo-view';
 
 const PAGE = 'https://portfolio.paulkallarackel.com/gallery/2026-11-29-concert-elmiene/';
@@ -137,5 +141,50 @@ describe('cameraLine', () => {
     expect(cameraLine({ lens: '24-200mm' })).toBe('24-200mm');
     expect(cameraLine({ iso: 100 })).toBeUndefined();
     expect(cameraLine(undefined)).toBeUndefined();
+  });
+});
+
+describe('photoKey', () => {
+  it('is the file on a gig page and gig/file on a page of many gigs', () => {
+    expect(photoKey({ slug: 'gig-a', file: 'DSC1' }, false)).toBe('DSC1');
+    expect(photoKey({ slug: 'gig-a', file: 'DSC1' }, true)).toBe('gig-a/DSC1');
+  });
+});
+
+describe('shouldRotate', () => {
+  const portrait = { width: 393, height: 852 };
+  const landscape = { width: 1440, height: 900 };
+  it('turns only a landscape photo on a portrait screen, with rotation on', () => {
+    expect(shouldRotate(portrait, { width: 2400, height: 1600 }, true)).toBe(true);
+    expect(shouldRotate(portrait, { width: 1600, height: 2400 }, true)).toBe(false);
+    expect(shouldRotate(portrait, { width: 2000, height: 2000 }, true)).toBe(false);
+    expect(shouldRotate(landscape, { width: 2400, height: 1600 }, true)).toBe(false);
+    expect(shouldRotate(portrait, { width: 2400, height: 1600 }, false)).toBe(false);
+  });
+});
+
+describe('toPhotoFrame', () => {
+  it('leaves an upright photo alone', () => {
+    expect(toPhotoFrame(10, 20, false)).toEqual({ dx: 10, dy: 20 });
+  });
+  it('maps screen movement into a photo turned a quarter clockwise', () => {
+    // Toward the top of the screen is the photo's left, so a swipe there is "next".
+    expect(toPhotoFrame(0, -150, true)).toEqual({ dx: -150, dy: -0 });
+    // Toward the screen's left edge is the photo's bottom: swipe down to close.
+    expect(toPhotoFrame(-150, 0, true)).toEqual({ dx: 0, dy: 150 });
+    expect(classifySwipe({ ...toPhotoFrame(0, -150, true), dt: 300 })).toBe('next');
+    expect(classifySwipe({ ...toPhotoFrame(-150, 0, true), dt: 300 })).toBe('close');
+  });
+});
+
+describe('parsePrefs', () => {
+  it('defaults to rotating, with the info card following the screen', () => {
+    expect(parsePrefs(null)).toEqual({ rotate: true });
+    expect(parsePrefs('not json')).toEqual({ rotate: true });
+    expect(parsePrefs('[1]')).toEqual({ rotate: true });
+  });
+  it('reads stored choices and ignores malformed values', () => {
+    expect(parsePrefs('{"rotate":false,"info":true}')).toEqual({ rotate: false, info: true });
+    expect(parsePrefs('{"rotate":"no","info":"yes"}')).toEqual({ rotate: true });
   });
 });

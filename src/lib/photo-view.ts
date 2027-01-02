@@ -83,6 +83,11 @@ export interface PhotoData {
   caption?: string;
   /** The compact settings line under the grid photo. */
   specsLine?: string;
+  /** The gig the photo belongs to (`data-photo-gig`, on /gallery); else its R2 folder is the gig. */
+  gig?: string;
+  /** The gig's title and "date · venue" line, when the link carries them (`data-photo-title`, `-meta`). */
+  title?: string;
+  meta?: string;
 }
 
 function parseSpecs(value: string | undefined): Specs | undefined {
@@ -118,6 +123,9 @@ export function readPhotoLink(link: HTMLAnchorElement): PhotoData | null {
     placeholder: link.querySelector('img[data-placeholder]')?.getAttribute('src') || undefined,
     caption: text('[data-photo-caption]'),
     specsLine: text('[data-photo-specs-line]'),
+    gig: d.photoGig || undefined,
+    title: d.photoTitle || undefined,
+    meta: d.photoMeta || undefined,
   };
   const present = Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined));
   return {
@@ -172,5 +180,56 @@ export function shortcutFor(
       return 'help';
     default:
       return null;
+  }
+}
+
+/**
+ * The `?photo=` value for a photo. On a gig page (one R2 folder) it's the file name; on a page that
+ * mixes gigs (/gallery's all-photos grid) it's `<gig>/<file>`, since file names repeat across gigs.
+ */
+export function photoKey(photo: Pick<PhotoData, 'slug' | 'file'>, qualified: boolean): string {
+  return qualified ? `${photo.slug}/${photo.file}` : photo.file;
+}
+
+/**
+ * Whether to turn a photo sideways: a landscape photo on a portrait screen, with rotation on. The
+ * photo then fills the screen as if the phone were held sideways.
+ */
+export function shouldRotate(
+  viewport: { width: number; height: number },
+  photo: { width: number; height: number },
+  enabled: boolean,
+): boolean {
+  return enabled && viewport.height > viewport.width && photo.width > photo.height;
+}
+
+/**
+ * A screen movement in the photo's own frame. The rotated photo is turned 90° clockwise, so its
+ * left-to-right runs down the screen and its top-to-bottom runs right to left: a visitor holding the
+ * phone sideways swipes "left" by moving toward the top of the screen.
+ */
+export function toPhotoFrame(dx: number, dy: number, rotated: boolean): { dx: number; dy: number } {
+  return rotated ? { dx: dy, dy: -dx } : { dx, dy };
+}
+
+/** The view's remembered choices for this visit. */
+export interface ViewPrefs {
+  /** Turn landscape photos sideways on a portrait screen. */
+  rotate: boolean;
+  /** The info card is open; undefined until the visitor chooses (then it follows the screen size). */
+  info?: boolean;
+}
+
+export const PREFS_KEY = 'portfolio:photo-view';
+
+/** Reads the stored choices; anything missing or malformed falls back to the defaults. */
+export function parsePrefs(raw: string | null): ViewPrefs {
+  try {
+    const value: unknown = raw ? JSON.parse(raw) : null;
+    if (typeof value !== 'object' || value === null) return { rotate: true };
+    const { rotate, info } = value as Record<string, unknown>;
+    return { rotate: rotate !== false, ...(typeof info === 'boolean' ? { info } : {}) };
+  } catch {
+    return { rotate: true };
   }
 }

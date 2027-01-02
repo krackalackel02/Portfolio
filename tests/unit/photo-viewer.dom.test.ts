@@ -50,8 +50,19 @@ afterEach(() => {
   stop = undefined;
   document.body.innerHTML = '';
   history.replaceState(null, '', '/');
+  setViewport(1024, 768);
   vi.restoreAllMocks();
 });
+
+function memory(initial: Record<string, string> = {}) {
+  const data = new Map(Object.entries(initial));
+  return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+}
+
+function setViewport(width: number, height: number) {
+  Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: height, configurable: true });
+}
 
 async function setup(options: { url?: string; deps?: ViewerDeps; music?: boolean } = {}) {
   history.replaceState({ index: 3 }, '', options.url ?? PAGE);
@@ -61,12 +72,20 @@ async function setup(options: { url?: string; deps?: ViewerDeps; music?: boolean
     ),
   );
   const viewer = await container.renderToString(PhotoViewer);
-  document.body.innerHTML = `<main><div data-gallery-photos data-slug="${SLUG}">${photos.join('')}</div>${viewer}</main>${
+  document.body.innerHTML = `<main><div data-gallery-photos data-slug="${SLUG}" data-title="Lumen Kid" data-meta="29 November 2026 · Melkweg, Amsterdam">${photos.join('')}</div>${viewer}</main>${
     options.music === false ? '' : `<script type="application/json" data-music>${JSON.stringify(MUSIC)}</script>`
   }`;
   const root = document.querySelector<HTMLElement>('[data-gallery-photos]')!;
   const dialog = document.querySelector<HTMLDialogElement>('dialog[data-photo-viewer]')!;
-  const deps: ViewerDeps = { share: null, copy: vi.fn(async () => {}), statusMs: 50, ...options.deps };
+  const deps: ViewerDeps = {
+    share: null,
+    copy: vi.fn(async () => {}),
+    statusMs: 50,
+    storage: memory(),
+    orientation: null,
+    isSmall: () => false,
+    ...options.deps,
+  };
   stop = initPhotoView(root, { load: async () => viewerModule, deps });
   const links = [...root.querySelectorAll<HTMLAnchorElement>('a[data-photo]')];
   const q = (name: string) => dialog.querySelector<HTMLElement>(`[data-pv-${name}]`)!;
@@ -370,6 +389,179 @@ describe('photo view', () => {
     fireEvent.click(links[1]!);
     await settle();
     expect(dialog.open).toBe(false);
+  });
+});
+
+describe('photo view: info card', () => {
+  it('shows the gig title, date and venue, and links to the gig', async () => {
+    const { links, q, settle } = await setup();
+    fireEvent.click(links[0]!);
+    await settle();
+    expect(q('title').textContent).toBe('Lumen Kid');
+    expect(q('meta').textContent).toBe('29 November 2026 · Melkweg, Amsterdam');
+    expect(q('gig').getAttribute('href')).toBe(`/gallery/${SLUG}/`);
+  });
+
+  it('starts open on larger screens and closed on phones, then remembers the choice', async () => {
+    const storage = memory();
+    const small = await setup({ deps: { isSmall: () => true, storage } });
+    fireEvent.click(small.links[0]!);
+    await small.settle();
+    expect(small.q('toggle').getAttribute('aria-expanded')).toBe('false');
+    expect(small.q('info').hidden).toBe(true);
+    fireEvent.click(small.q('toggle'));
+    expect(small.q('toggle').getAttribute('aria-expanded')).toBe('true');
+    expect(small.q('info').hidden).toBe(false);
+    expect(JSON.parse(storage.data.get('portfolio:photo-view')!)).toMatchObject({ info: true });
+    small.dialog.close();
+    await small.settle();
+    stop?.();
+
+    // A new page in the same visit: the stored choice wins over the screen size.
+    const again = await setup({ deps: { isSmall: () => true, storage } });
+    fireEvent.click(again.links[1]!);
+    await again.settle();
+    expect(again.q('toggle').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('starts open on a large screen', async () => {
+    const { links, q, settle } = await setup({ deps: { isSmall: () => false } });
+    fireEvent.click(links[0]!);
+    await settle();
+    expect(q('toggle').getAttribute('aria-expanded')).toBe('true');
+  });
+});
+
+describe('photo view: landscape photos on a portrait screen', () => {
+  const swipe = (stage: HTMLElement, dx: number, dy: number) => {
+    const ev = (type: string, x: number, y: number) =>
+      Object.assign(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true }), {
+        pointerId: 1,
+        pointerType: 'touch',
+      });
+    stage.dispatchEvent(ev('pointerdown', 200, 300));
+    stage.dispatchEvent(ev('pointerup', 200 + dx, 300 + dy));
+  };
+
+  it('turns a landscape photo sideways, offers rotate, and leaves portrait photos upright', async () => {
+    setViewport(393, 852);
+    const storage = memory();
+    const { dialog, links, q, settle } = await setup({ deps: { storage } });
+    fireEvent.click(links[0]!); // 2400×1600
+    await settle();
+    expect(dialog.classList.contains('is-rotated')).toBe(true);
+    expect(q('rotate').hidden).toBe(false);
+    expect(q('rotate').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(q('next')); // 1600×2400
+    expect(dialog.classList.contains('is-rotated')).toBe(false);
+    expect(q('rotate').hidden).toBe(true);
+    fireEvent.click(q('prev'));
+    fireEvent.click(q('rotate'));
+    expect(dialog.classList.contains('is-rotated')).toBe(false);
+    expect(q('rotate').getAttribute('aria-pressed')).toBe('false');
+    expect(JSON.parse(storage.data.get('portfolio:photo-view')!)).toMatchObject({ rotate: false });
+    dialog.close();
+    await settle();
+    expect(dialog.classList.contains('is-rotated')).toBe(false);
+  });
+
+  it('never rotates on a landscape screen', async () => {
+    setViewport(1440, 900);
+    const { dialog, links, q, settle } = await setup();
+    fireEvent.click(links[0]!);
+    await settle();
+    expect(dialog.classList.contains('is-rotated')).toBe(false);
+    expect(q('rotate').hidden).toBe(true);
+  });
+
+  it("swipes in the photo's frame when it is sideways: toward the top of the screen is next", async () => {
+    setViewport(393, 852);
+    const { links, q, settle } = await setup();
+    fireEvent.click(links[0]!);
+    await settle();
+    swipe(q('stage'), 0, -150);
+    expect(q('counter').textContent).toBe('02 / 03');
+  });
+
+  it('uses the orientation lock where it works, instead of the CSS rotation, and unlocks on close', async () => {
+    setViewport(393, 852);
+    const orientation = { lock: vi.fn(async () => true), unlock: vi.fn() };
+    const { dialog, links, q, settle } = await setup({ deps: { orientation } });
+    fireEvent.click(links[0]!);
+    await settle();
+    await settle();
+    expect(orientation.lock).toHaveBeenCalledWith(dialog);
+    expect(dialog.classList.contains('is-rotated')).toBe(false);
+    expect(q('rotate').hidden).toBe(false);
+    fireEvent.click(q('close'));
+    await settle();
+    expect(orientation.unlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the CSS rotation when the lock is refused, and does not keep retrying', async () => {
+    setViewport(393, 852);
+    const orientation = { lock: vi.fn(async () => false), unlock: vi.fn() };
+    const { dialog, links, q, settle } = await setup({ deps: { orientation } });
+    fireEvent.click(links[0]!);
+    await settle();
+    await settle();
+    expect(dialog.classList.contains('is-rotated')).toBe(true);
+    expect(orientation.lock).toHaveBeenCalledTimes(1);
+    void q;
+  });
+});
+
+describe('photo view on a page of many gigs (/gallery)', () => {
+  async function gallery(url = '/gallery/') {
+    history.replaceState({ index: 0 }, '', url);
+    const html = await Promise.all(
+      [
+        { slug: 'gig-a', image: IMAGES[0]! },
+        { slug: 'gig-b', image: IMAGES[0]! }, // same file name, another gig
+        { slug: 'gig-c', image: IMAGES[2]! },
+      ].map(({ slug, image }, index) =>
+        container.renderToString(GalleryPhoto, { props: { slug, image, index, layout: 'content' } }),
+      ),
+    );
+    // #18's grid: each link names its gig; a filter hides entries with [hidden].
+    document.body.innerHTML = `<main><ul data-gallery-photos>${html
+      .map((photo, i) => `<li${i === 1 ? ' hidden' : ''}>${photo}</li>`)
+      .join('')}</ul>${await container.renderToString(PhotoViewer)}</main>`;
+    const root = document.querySelector<HTMLElement>('[data-gallery-photos]')!;
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('a[data-photo]')];
+    links.forEach((link, i) => {
+      link.dataset.photoGig = ['gig-a', 'gig-b', 'gig-c'][i];
+      link.dataset.photoTitle = ['Gig A', 'Gig B', 'Gig C'][i];
+    });
+    stop = initPhotoView(root, {
+      load: async () => viewerModule,
+      deps: { share: null, copy: null, storage: memory(), orientation: null, isSmall: () => false },
+    });
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-photo-viewer]')!;
+    const q = (name: string) => dialog.querySelector<HTMLElement>(`[data-pv-${name}]`)!;
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    return { dialog, links, q, settle };
+  }
+
+  it('moves only through the photos the filter shows, with gig-qualified keys', async () => {
+    const { links, q, settle } = await gallery();
+    fireEvent.click(links[0]!);
+    await settle();
+    expect(q('counter').textContent).toBe('01 / 02');
+    expect(location.search).toBe(`?photo=${encodeURIComponent('gig-a/DSC0001')}`);
+    expect(q('title').textContent).toBe('Gig A');
+    expect(q('gig').getAttribute('href')).toBe('/gallery/gig-a/');
+    fireEvent.click(q('next'));
+    expect(q('counter').textContent).toBe('02 / 02');
+    expect(q('title').textContent).toBe('Gig C');
+    expect(q('gig').getAttribute('href')).toBe('/gallery/gig-c/');
+  });
+
+  it("opens a shared link to one gig's photo when another gig has the same file name", async () => {
+    const { dialog, q, settle } = await gallery(`/gallery/?photo=${encodeURIComponent('gig-c/DSC0003')}`);
+    await settle();
+    expect(dialog.open).toBe(true);
+    expect(q('title').textContent).toBe('Gig C');
   });
 });
 

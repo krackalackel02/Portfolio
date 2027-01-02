@@ -8,6 +8,13 @@ const PATH = `/gallery/${SLUG}/`;
 const photos = (page: Page) => page.locator('[data-gallery-photos] a[data-photo]');
 const viewer = (page: Page) => page.getByRole('dialog');
 
+/** Opens the info card if it started closed (it does on phones). */
+async function expandInfo(page: Page) {
+  const toggle = viewer(page).getByRole('button', { name: 'info' });
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
+
 async function openPhoto(page: Page, index: number) {
   const link = photos(page).nth(index);
   await link.scrollIntoViewIfNeeded();
@@ -30,7 +37,11 @@ test.describe('photo view', () => {
     await expect(dialog.getByRole('button', { name: 'close' })).toBeFocused();
     await expect(dialog.getByRole('button', { name: 'Previous photo' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Next photo' })).toBeVisible();
+    await expandInfo(page);
     await expect(dialog.getByRole('button', { name: 'share' })).toBeVisible();
+    await expect(dialog.locator('[data-pv-title]')).toHaveText('Elmiene');
+    await expect(dialog.locator('[data-pv-meta]')).toHaveText('29 November 2026 · Melkweg, Amsterdam');
+    await expect(dialog.getByRole('link', { name: 'view the gig →' })).toHaveAttribute('href', PATH);
     await expect(dialog.getByRole('link', { name: 'download' })).toHaveAttribute(
       'href',
       (await link.getAttribute('data-photo-download'))!,
@@ -45,7 +56,7 @@ test.describe('photo view', () => {
     await page.goto(PATH);
     await openPhoto(page, 0);
     const dialog = viewer(page);
-    for (const name of ['close', 'Previous photo', 'Next photo', 'share']) {
+    for (const name of ['close', 'Previous photo', 'Next photo', 'info']) {
       const box = (await dialog.getByRole('button', { name }).boundingBox())!;
       expect(box.width, name).toBeGreaterThanOrEqual(44);
       expect(box.height, name).toBeGreaterThanOrEqual(44);
@@ -139,6 +150,7 @@ test.describe('photo view', () => {
     });
     await page.goto(PATH);
     const link = await openPhoto(page, 0);
+    await expandInfo(page);
     await viewer(page).getByRole('button', { name: 'share' }).click();
     await expect(viewer(page).getByRole('status').filter({ hasText: 'Link copied' })).toBeVisible();
     const copied = await page.evaluate(() => (window as unknown as { copied: string[] }).copied);
@@ -183,6 +195,58 @@ test.describe('photo view', () => {
     await expect(page).toHaveURL(new RegExp(`${PATH}$`));
   });
 
+  test('the info card starts closed on phones and open on larger screens, and remembers the choice', async ({
+    page,
+  }) => {
+    await page.goto(PATH);
+    await openPhoto(page, 0);
+    const toggle = viewer(page).getByRole('button', { name: 'info' });
+    const small = page.viewportSize()!.width < 768;
+    await expect(toggle).toHaveAttribute('aria-expanded', String(!small));
+    await expect(viewer(page).locator('[data-pv-info]')).toBeVisible({ visible: !small });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', String(small));
+    await page.keyboard.press('Escape');
+    await openPhoto(page, 1);
+    await expect(toggle).toHaveAttribute('aria-expanded', String(small));
+  });
+
+  test('a landscape photo turns sideways on a portrait screen, and rotate switches it back', async ({ page }) => {
+    // Headless browsers can't lock the orientation; take the CSS rotation path everywhere.
+    await page.addInitScript(() => {
+      if (screen.orientation) Object.defineProperty(screen.orientation, 'lock', { value: undefined });
+    });
+    await page.goto(PATH);
+    await openPhoto(page, 8); // landscape
+    const dialog = viewer(page);
+    const rotate = dialog.getByRole('button', { name: 'rotate' });
+    const viewport = page.viewportSize()!;
+    if (viewport.height <= viewport.width) {
+      await expect(dialog).not.toHaveClass(/is-rotated/);
+      await expect(rotate).toBeHidden();
+      return;
+    }
+    await expect(dialog).toHaveClass(/is-rotated/);
+    await expect(rotate).toHaveAttribute('aria-pressed', 'true');
+    // The frame is the screen turned sideways.
+    const frame = (await dialog.locator('[data-pv-frame]').boundingBox())!;
+    expect(Math.round(frame.width)).toBe(viewport.width);
+    expect(Math.round(frame.height)).toBe(viewport.height);
+    await rotate.click();
+    await expect(dialog).not.toHaveClass(/is-rotated/);
+    await expect(rotate).toHaveAttribute('aria-pressed', 'false');
+    // A portrait photo stays upright and hides the toggle.
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect(rotate).toBeHidden();
+    // The choice lasts the visit.
+    await page.keyboard.press('Escape');
+    await openPhoto(page, 9);
+    await expect(dialog).not.toHaveClass(/is-rotated/);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  });
+
   test('a modified click still opens the raw image (no view)', async ({ page, browserName, isMobile }) => {
     test.skip(isMobile, 'no modifier clicks on phones');
     await page.goto(PATH);
@@ -204,6 +268,7 @@ test.describe('photo view', () => {
       await page.emulateMedia({ colorScheme });
       await page.goto(PATH);
       await openPhoto(page, 0);
+      await expandInfo(page);
       const { violations } = await new AxeBuilder({ page }).analyze();
       const blocking = violations
         .filter((v) => v.impact === 'serious' || v.impact === 'critical')
