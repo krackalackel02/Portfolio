@@ -147,7 +147,8 @@ Markdown with `title` and `description` front matter.
   mood if it matters. One sentence, usually 8 to 20 words.
 - Never use the file name, "photo 3", "image of" or "picture of".
 - Don't repeat the caption. The caption can add what the photo can't show (the song, the moment).
-- Don't name people unless they're the artist on a gig page. Don't guess at things you can't see.
+- Name people only when they're clearly the subject AND the owner has confirmed who they are (the gig's artist,
+  support acts, band members). Never guess a name. Don't guess at things you can't see.
 - `decorative: true` with `alt: ""` is only for photos that add nothing for someone using a screen reader. On a
   photography site that's rare, so use it only when the owner asks.
 

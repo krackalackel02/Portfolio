@@ -1,0 +1,83 @@
+kind: gig
+title: 'EsDeeKid'
+slug: 2026-11-30-concert-esdeekid
+year: 2026
+artist: 'EsDeeKid'
+venue: 'Gashouder'
+city: 'Amsterdam'
+date: '2026-11-30'
+description: 'EsDeeKid at Gashouder, Amsterdam, on the Council House Rat Tour. UK rap, masked, loud and lit from behind.'
+tags: [uk-rap, silhouette, masks, smoke, red-light, green-light]
+images:
+  - file: DSC02597-Edit-2
+    width: 2400
+    height: 1600
+    sizes: [800, 1600, 2400]
+    alt: 'Black-and-white: masked figures in black hoods stand over a packed crowd of raised phones and hands'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '13mm'
+      aperture: 'f/4'
+      shutter: '1/250s'
+      iso: 6400
+  - file: DSC02740
+    width: 2400
+    height: 3599
+    sizes: [800, 1600, 2400]
+    alt: 'EsDeeKid, masked, in a black jacket, raises one arm into a single blue spotlight above the stage'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '72mm'
+      aperture: 'f/4.5'
+      shutter: '1/2000s'
+      iso: 6400
+  - file: DSC02808
+    width: 1600
+    height: 2401
+    sizes: [800, 1600]
+    alt: 'Black-and-white: EsDeeKid, masked and hooded, leans out from a dark edge into bright haze'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '57mm'
+      aperture: 'f/4.5'
+      shutter: '1/2000s'
+      iso: 3200
+  - file: DSC03012
+    width: 2400
+    height: 1600
+    sizes: [800, 1600, 2400]
+    alt: 'EsDeeKid, masked, alone on a high platform, caught where two white spotlights cross in the dark'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '17mm'
+      aperture: 'f/4'
+      shutter: '1/800s'
+      iso: 3200
+  - file: DSC03235-Edit-Edit
+    width: 2400
+    height: 1600
+    sizes: [800, 1600, 2400]
+    alt: 'Four masked figures stand inside glowing green boxes, smoke drifting across the dark stage'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '34mm'
+      aperture: 'f/4'
+      shutter: '1/640s'
+      iso: 1600
+  - file: DSC03919-Edit
+    width: 2400
+    height: 1600
+    sizes: [800, 1600, 2400]
+    alt: 'Three masked figures loom through thick red smoke above the silhouetted heads of the crowd'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '9mm'
+      aperture: 'f/2.8'
+      shutter: '1/13s'
+      iso: 6400
