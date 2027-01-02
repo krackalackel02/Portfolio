@@ -11,12 +11,12 @@ The footer's privacy line reads: "Visits are counted anonymously. No cookies, an
 ```
 browser ──sendBeacon POST /e──▶ analytics Worker ──writeDataPoint──▶ Analytics Engine
  (events, no IDs)                 │ visit ID = HMAC(today's random salt, network | UA | host)
-                                  │ country and city from Cloudflare, device from the UA
+                                  │ country from Cloudflare, device from the UA
                                   └─ KV: today's salt and today's write count (48-hour expiry)
 you ──GET /dashboard (password)──▶ analytics Worker ──SQL API──▶ Analytics Engine
 ```
 
-1. The page script sends events in small batches (at most 20, under 4 KB) with `navigator.sendBeacon`, or `fetch` with `keepalive` when the beacon is refused. It sends 10 seconds after the first queued event, straight away when 20 are queued, and when the tab is hidden or the page closes.
+1. The page script sends events in small batches (at most 20, under 4 KB) with `navigator.sendBeacon`, or `fetch` with `keepalive` when the beacon is refused. It sends 10 seconds after the first queued event, when 20 are queued, and when the tab is hidden, but never more than once every 10 seconds: a send that comes sooner waits until the 10 seconds are up. Only the page closing (`pagehide`) sends straight away. So a page makes at most 6 requests a minute, plus one as it closes, inside the Worker's limit of 10.
 2. The Worker checks the `Origin` against `ALLOWED_ORIGINS` and validates each event against a fixed list. An event with an unknown name, an unknown field or a bad value is skipped; the rest of the batch is kept. A batch with no valid events gets 400.
 3. It drops the batch, still answering 204, if:
    - the browser sends `Sec-GPC: 1` (Global Privacy Control) or `DNT: 1`;
@@ -25,7 +25,7 @@ you ──GET /dashboard (password)──▶ analytics Worker ──SQL API─�
    - today's write cap is reached (see "Abuse limits").
 4. It works out the **network**: the IPv4 address, or the /64 prefix of an IPv6 address (phones rotate the rest). This and the visit ID are the only things the IP is used for, in memory, and it's never written, logged or sent anywhere.
 5. It works out a **visit ID**: `HMAC-SHA256(daily salt, "visit|network|user agent|site host")`, cut to 16 hex characters. The daily salt is 32 random bytes, made by the first request of each UTC day and kept in KV for 48 hours, then deleted by KV's expiry. No fixed secret is involved. Once a day's salt is gone, nobody, including the site owner, can recompute that day's IDs or link a visitor across days.
-6. It adds the country and city from Cloudflare's `request.cf`, and device type, browser and OS from a small built-in user-agent parser (families only, no versions).
+6. It adds the country from Cloudflare's `request.cf` (nothing else from it: no city, region or coordinates), and device type, browser and OS from a small built-in user-agent parser (families only, no versions).
 7. It writes one Analytics Engine data point per event.
 
 If two requests create the day's salt at the same moment, each reads the key back after writing and uses whatever KV holds, so they agree within seconds. If KV can't be reached, that request uses a random salt that exists only in memory (its visit splits, but nothing is weakened).
@@ -55,16 +55,16 @@ So that one script can't use up the account's free quotas:
 | `contact`     | The contact form gets its answer                                   | `status` (`sent` or `error`)                                                                                                                                                          |
 | `outbound`    | A link to another site is clicked                                  | `host` only                                                                                                                                                                           |
 
-Every event also carries the page `path` (no query string or hash) and `age` (milliseconds between the event and the send). The Worker adds the visit ID, the site host, country, city, device type, browser and OS.
+Every event also carries the page `path` (no query string or hash) and `age` (milliseconds between the event and the send). The Worker adds the visit ID, the site host, country, device type, browser and OS.
 
-Switching to another tab sends the queue but doesn't close an open photo, so coming back carries on timing it. Dwell therefore includes time spent in other tabs while the photo was open, up to the one-hour cap.
+Switching to another tab sends the queue (subject to the 10-second spacing) but doesn't close an open photo, so coming back carries on timing it. Dwell therefore includes time spent in other tabs while the photo was open, up to the one-hour cap.
 
 ## What isn't collected
 
 - No IP addresses. Only the network's salted hash is used (as a visit ID input and a rate-limit key), and the salt is deleted after 48 hours.
 - No cookies, `localStorage`, `sessionStorage` or any other identifier in the browser.
 - No full user-agent strings, browser versions, query strings, URL fragments or full referrer URLs (only the referrer's host).
-- No region, continent, timezone, network owner (ISP), latitude, longitude or postcode, even though Cloudflare provides them.
+- No city, region, continent, timezone, network owner (ISP), latitude, longitude or postcode, even though Cloudflare provides them. Location is the country only, and the map plots each country at a fixed point.
 - No contact form contents, names or email addresses.
 - No request logs: the Worker's invocation logs are off, because they would include IP addresses.
 - Nothing from visitors with Global Privacy Control or Do Not Track on.
@@ -108,7 +108,7 @@ One row per event in the `portfolio_analytics` dataset. `analytics/src/datapoint
 | `blob5`   | Detail: referrer host, share method, filter key, music action, contact status or outbound host |
 | `blob6`   | Detail 2: campaign source, filter value or music URI kind                                      |
 | `blob7`   | Country code                                                                                   |
-| `blob8`   | City                                                                                           |
+| `blob8`   | Unused, always empty                                                                           |
 | `blob9`   | Unused, always empty                                                                           |
 | `blob10`  | Unused, always empty                                                                           |
 | `blob11`  | Unused, always empty                                                                           |
@@ -127,21 +127,23 @@ One row per event in the `portfolio_analytics` dataset. `analytics/src/datapoint
 
 `https://stats.paulkallarackel.com/dashboard`. The browser asks for a user name and password: any user name works, and the password is `DASHBOARD_PASSWORD`. **Use at least 20 random characters** (a password manager's generator is ideal). With a shorter or missing password, the dashboard stays switched off (503). It allows 20 requests a minute per network (keyed by a salted hash, like the collector), so passwords can't be guessed quickly.
 
-It shows, for the last 24 hours, 7, 30 or 90 days, and for all sites or just production or dev:
+It shows, for the last 24 hours, 7, 30 or 90 days (a switch at the top), and for all sites or just production or dev:
 
-- visits and pageviews in total and by day;
-- top pages;
-- top photos: opens, median time open, downloads and shares;
-- referrers and campaign sources;
-- countries and cities;
-- devices, browsers and operating systems;
+- headline numbers: visits, pageviews, pages per visit and photo opens;
+- visits over time: visits (area) and pageviews (line) per day on one axis;
+- top pages and referrers (with campaign sources) as horizontal bar charts;
+- devices, browsers and operating systems as donut charts with percentages (the five biggest, the rest as "Other");
+- a world map with one dot per country, sized by visits and labelled with the number, plus an enlarged Europe inset;
+- page flow: a Sankey chart from each visit's entry page through its next pages (up to four) to exit, with the busiest five pages per step and the rest as "Other pages";
+- the most popular photos as a gallery: the ten most opened, each with its thumbnail, opens, median time open, downloads and shares;
 - filters, music, contact sends and outbound links;
-- the most common page-to-page steps, including which page visits start on;
-- recent visits, each with its full ordered path (select an ID to see one visit alone, `?visit=<id>`).
+- recent visits as timelines: each event with its time from the start of the visit (select an ID to see one visit alone, `?visit=<id>`).
 
 A "visit" is one browser on one network on one UTC day. Someone who switches from wifi to mobile data, or visits before and after midnight UTC, counts as two visits. That's the price of not using cookies.
 
-The page is server-rendered HTML with no JavaScript or external assets, a strict Content Security Policy, `no-store` and `noindex`. If the SQL API fails, it shows a fixed message rather than the API's error text. Cloudflare Access was rejected for protecting it, because Zero Trust sign-up can ask for a payment method.
+The page is server-rendered HTML. Every chart is an inline SVG built in the Worker (`analytics/src/charts.ts`, pure functions with unit tests), so there's no JavaScript and no external script, font or stylesheet; hovering a mark shows its value through SVG `<title>`, and every chart has a "Show as a table" fallback with the same numbers. Colours are the dataviz reference palette (validated for colour-blind separation in light and dark), light or dark following the system setting. The only outside resource is photo thumbnails, the 800px WebP from `https://gallery.paulkallarackel.com`, so the Content Security Policy is `default-src 'none'` plus `img-src https://gallery.paulkallarackel.com` and inline styles. It's sent with `no-store` and `noindex`.
+
+The world outline and country points come from [Natural Earth](https://www.naturalearthdata.com/) (public domain): `ne_110m_land` for the outline and the label point of each country in `ne_50m_admin_0_countries`, stored in `analytics/src/world.ts` (about 23 KB). If the SQL API fails, it shows a fixed message rather than the API's error text. Cloudflare Access was rejected for protecting it, because Zero Trust sign-up can ask for a payment method.
 
 ## Attribute contract for the site
 
@@ -152,7 +154,7 @@ Later phases connect the UI with data attributes, so no component imports the an
 <button
   data-analytics="photo_open"
   data-analytics-slug="2026-11-30-concert-lumen-kid"
-  data-analytics-file="DSC02597-Edit.jpg"
+  data-analytics-file="DSC02597-Edit"
 >
   …
 </button>
@@ -175,7 +177,7 @@ document.dispatchEvent(new CustomEvent('analytics', { detail: { name: 'contact',
 
 Rules:
 
-- `slug` is the content slug (lowercase letters, digits and hyphens). `file` is the photo's file name (letters, digits, `.`, `_`, `-`).
+- `slug` is the content slug (lowercase letters, digits and hyphens). `file` is the photo's `file` from the content (the base name, no extension), so the dashboard can show its thumbnail.
 - `filter` keys are lowercase tokens. Values are up to 60 characters: letters, digits, spaces and `. _ - & ' + , ( ) /` (so "Drum & Bass" works).
 - Outbound links need nothing: a click on a link to another host is sent as `outbound` with the host only. A link that has its own `data-analytics` sends only that event, not an extra `outbound`.
 - Pageviews are automatic, including client-side navigations: each `astro:page-load` that follows an `astro:after-swap` counts once. The router's `astro:page-load` on the first load is ignored, because the page load itself was already counted. `tests/e2e/analytics.spec.ts` checks this in a real browser against a mocked collector.

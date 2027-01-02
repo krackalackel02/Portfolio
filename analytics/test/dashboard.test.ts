@@ -22,7 +22,6 @@ function fakeData(sql: string): unknown {
         event: 'pageview',
         path: '/<b>x</b>',
         country: 'GB',
-        city: 'London',
         device: 'desktop',
         browser: 'Firefox',
         os: 'Linux',
@@ -46,7 +45,11 @@ function fakeData(sql: string): unknown {
       { referrer: 'instagram.com', source: 'ig-bio', visits: 4 },
       { referrer: '', source: '', visits: 2 },
     ]);
-  if (sql.includes('AS country')) return data([{ country: 'NL', city: 'Amsterdam', visits: 6 }]);
+  if (sql.includes('AS country'))
+    return data([
+      { country: 'NL', visits: 6 },
+      { country: 'GB', visits: 2 },
+    ]);
   if (sql.includes('AS device')) return data([{ device: 'mobile', browser: 'Safari', os: 'iOS', visits: 7 }]);
   if (sql.includes("IN ('filter'")) return data([{ event: 'music', detail: 'play', detail2: 'track', count: 3 }]);
   if (sql.includes('index1 AS visit, double4'))
@@ -138,15 +141,21 @@ describe('GET /dashboard: content', () => {
       'Devices',
       'Browsers',
       'Operating systems',
-      'Countries and cities',
+      'Visits by country',
+      'Where visits come from',
+      'Page flow',
       'Most common page-to-page steps',
+      'Most popular photos',
+      'Visits over time',
       'Recent visits',
       'lumen-kid/a.jpg',
       '6.4 s',
       'instagram.com',
       '(direct)',
-      'Amsterdam',
+      'Netherlands',
+      'United Kingdom',
       'Safari',
+      'https://gallery.paulkallarackel.com/lumen-kid/a-800.webp',
       '(entry)',
       'open lumen-kid/a.jpg',
     ]) {
@@ -155,7 +164,9 @@ describe('GET /dashboard: content', () => {
     expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(html).not.toContain('<b>x</b>');
     expect(html).not.toContain('<script');
-    expect(html).toContain('<option value="30" selected>');
+    expect(html).toContain('href="/dashboard?days=30" aria-current="page"');
+    expect(html).not.toMatch(/\bcity\b/i);
+    expect(res.headers.get('Content-Security-Policy')).toContain('img-src https://gallery.paulkallarackel.com;');
     expect(f).toHaveBeenCalledTimes(11);
     for (const call of f.mock.calls) expect(String((call[1] as RequestInit).body)).toContain("INTERVAL '30' DAY");
   });
