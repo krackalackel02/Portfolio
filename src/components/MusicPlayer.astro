@@ -54,8 +54,11 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
     data-playing="false"
     transition:persist="music-player"
   >
-    {/* The expanded card: track info and links, then the embed. Empty (and borderless) when collapsed. */}
-    <div class="music-card">
+    {/*
+     * One hairline box. Collapsed it's just the bar; expanded, the track, links and embed sit above the
+     * bar, which becomes the box's bottom row. Visible labels are short; each is part of its accessible name.
+     */}
+    <div class="music-box">
       {/* Hidden until player.ts shows it, so without JS only the fallback link appears. */}
       <div id="music-player-panel" class="music-panel" data-music-panel hidden>
         <div class="music-head">
@@ -65,47 +68,53 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
             </span>
             <span class="music-artist" data-music-artist />
           </p>
-          <button type="button" class="music-control" data-music-collapse hidden>
-            {STRINGS.collapse}
+          <button type="button" class="music-control" data-music-collapse aria-label={STRINGS.collapse} hidden>
+            hide
           </button>
         </div>
         <div class="music-actions">
-          <button type="button" class="music-control" data-music-next hidden disabled>
-            {STRINGS.next}
+          <button type="button" class="music-control" data-music-next aria-label={STRINGS.next} hidden disabled>
+            next
           </button>
-          <a class="music-control" data-music-link href={baseUrl} target="_blank" rel="noopener noreferrer">
-            {STRINGS.openInSpotify}
+          <a
+            class="music-control"
+            data-music-link
+            href={baseUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={STRINGS.openInSpotify}
+          >
+            spotify <span aria-hidden="true">↗</span>
           </a>
         </div>
         <p class="music-note">{STRINGS.previewNote}</p>
       </div>
       {/* Outside the panel: the panel uses `hidden` (display: none), and the iframe must stay mounted. */}
       <div class="music-frame" data-music-frame />
-    </div>
 
-    {/* The bar: always visible. The toggle's visible word ("music") is part of its accessible name. */}
-    <div class="music-bar">
-      <button
-        type="button"
-        class="music-toggle"
-        data-music-toggle
-        aria-controls="music-player-panel"
-        aria-expanded={expanded ? 'true' : 'false'}
-        aria-label={expanded ? STRINGS.toggleExpanded : STRINGS.toggleCollapsed}
-        hidden
-      >
-        <Icon name="note" size={16} />
-        <span>music</span>
-        {/* Shown while music plays; still (not animated) under reduced motion. */}
-        <span class="music-indicator" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </span>
-      </button>
-      <button type="button" class="music-play" data-music-play hidden>
-        {STRINGS.play}
-      </button>
+      <div class="music-bar">
+        <button
+          type="button"
+          class="music-toggle"
+          data-music-toggle
+          aria-controls="music-player-panel"
+          aria-expanded={expanded ? 'true' : 'false'}
+          aria-label={expanded ? STRINGS.toggleExpanded : STRINGS.toggleCollapsed}
+          hidden
+        >
+          <Icon name="note" size={16} />
+          <span>music</span>
+          {/* Shown while music plays; still (not animated) under reduced motion. */}
+          <span class="music-indicator" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+        </button>
+        <button type="button" class="music-play" data-music-play hidden>
+          {STRINGS.play}
+        </button>
+      </div>
     </div>
 
     <a class="music-fallback" data-music-fallback href={baseUrl} target="_blank" rel="noopener noreferrer">
@@ -120,7 +129,7 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
 <style>
   /*
    * Fixed bottom-right, clear of notches and rounded corners (viewport-fit=cover). Quiet and editorial:
-   * paper, ink, one hairline, Geist Mono, no accent colour. Nothing animates except the playing
+   * one hairline box on paper, Geist Mono, no accent colour. Nothing animates except the playing
    * indicator, which stands still under reduced motion.
    */
   .music-player {
@@ -131,38 +140,48 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 0.5rem;
     max-width: calc(100vw - 2 * max(var(--spacing-page), env(safe-area-inset-left)));
     font-size: 0.8125rem;
     line-height: 1.4;
     color: var(--color-ink);
   }
 
-  /* On phones the expanded card is full width minus the page margins. */
+  /* On phones the expanded box is full width minus the page margins. */
   @media (width < 40rem) {
     .music-player[data-view='expanded'] {
       left: max(var(--spacing-page), env(safe-area-inset-left));
     }
+
+    /* A focused form field (the contact form) gets the whole screen: the keyboard is up. */
+    :global(body:has(:is(input, textarea, select):focus)) .music-player {
+      visibility: hidden;
+    }
   }
 
-  .music-card {
+  .music-box,
+  .music-fallback {
+    border: 1px solid var(--color-line);
+    background: var(--color-paper);
+  }
+
+  /* Without JS (and before enhancement) only the fallback link shows: the box has nothing visible. */
+  .music-player:not([data-enhanced]) .music-box {
+    display: none;
+  }
+
+  .music-player[data-view='expanded'] .music-box {
     width: 20rem;
     max-width: 100%;
   }
 
   @media (width < 40rem) {
-    .music-card {
+    .music-player[data-view='expanded'] .music-box {
       width: 100%;
     }
   }
 
-  .music-player[data-view='expanded'] .music-card {
-    border: 1px solid var(--color-ink);
-    background: var(--color-paper);
-  }
-
   .music-panel {
-    padding: 0.25rem 0.75rem 0.5rem;
+    padding: 0.25rem 0.5rem 0.75rem 0.75rem;
   }
 
   .music-head {
@@ -176,6 +195,7 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
     display: flex;
     min-width: 0;
     flex-direction: column;
+    padding-block: 0.5rem;
   }
 
   .music-title,
@@ -185,24 +205,23 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
     white-space: nowrap;
   }
 
-  .music-artist {
+  .music-artist,
+  .music-note {
     color: var(--color-muted);
   }
 
   .music-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 1rem;
-    margin-inline: -0.5rem;
+    gap: 0 0.5rem;
+    margin-inline-start: -0.5rem;
   }
 
   .music-note {
-    margin-top: 0.25rem;
     font-size: 0.75rem;
-    color: var(--color-muted);
   }
 
-  /* Text buttons and links: 44px tall targets, lowercase like the site nav. */
+  /* Plain text controls, 44px targets, lowercase like the site nav. Nothing that reads as a form field. */
   .music-control,
   .music-toggle,
   .music-play,
@@ -218,6 +237,12 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
     text-transform: lowercase;
     text-underline-offset: 4px;
     cursor: pointer;
+  }
+
+  .music-toggle,
+  .music-play,
+  .music-fallback {
+    padding-inline: 0.75rem;
   }
 
   .music-control:disabled {
@@ -241,32 +266,13 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
     opacity: 0.6;
   }
 
-  /* The bar and the no-JS link: one hairline box on paper, like a label. */
-  .music-bar,
-  .music-fallback {
-    border: 1px solid var(--color-ink);
-    background: var(--color-paper);
-  }
-
   .music-bar {
     display: flex;
+    justify-content: space-between;
   }
 
-  .music-bar:not(:has(> :not([hidden]))) {
-    display: none;
-  }
-
-  .music-toggle {
-    padding-inline: 0.75rem;
-  }
-
-  .music-play {
-    border-left: 1px solid var(--color-line);
-    padding-inline: 0.75rem;
-  }
-
-  .music-fallback {
-    padding-inline: 0.75rem;
+  .music-player[data-view='expanded'] .music-bar {
+    border-top: 1px solid var(--color-line);
   }
 
   .music-indicator {
@@ -313,6 +319,11 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
     }
   }
 
+  /* The embed sits on the image-block colour, so it reads as part of the page in both themes. */
+  .music-frame {
+    background: var(--color-block);
+  }
+
   .music-frame :global(iframe) {
     display: block;
     width: 100%;
@@ -331,11 +342,12 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
   }
 
   /*
-   * Room under the footer for the fixed bar, so at the bottom of the page the last footer line
-   * (version, privacy note) scrolls clear of it instead of sitting underneath.
+   * Room under the footer for the fixed bar (its height, its offset from the bottom including the
+   * safe area, and a gap), so at the bottom of a page the footer's last line and any submit button
+   * scroll clear of it instead of sitting underneath.
    */
   :global(body:has(> [data-music-player])) {
-    padding-bottom: calc(var(--spacing-tap) + 0.5rem);
+    padding-bottom: calc(var(--spacing-tap) + 2px + max(1rem, env(safe-area-inset-bottom)) + 1rem);
   }
 </style>
 

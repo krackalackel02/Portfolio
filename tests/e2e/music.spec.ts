@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { STRINGS } from '../../src/music/player';
-import { spotifyCalls, stubSpotify } from './support/spotify-stub';
+import { spotifyCalls, spotifyOptions, stubSpotify } from './support/spotify-stub';
 
 // Music player on every page (build spec §8, §11). Spotify is stubbed for every test: the IFrame API is
 // a fake script and any other Spotify request is aborted, so nothing reaches the real network.
@@ -159,19 +159,67 @@ test.describe('music player', () => {
     await expect(page.locator('main#main')).toBeFocused();
   });
 
-  test('stays clear of the footer text at the bottom of the page', async ({ page }) => {
+  test("the footer's last line clears the bar at the bottom of the page", async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const bar = (await player(page).locator('.music-bar').boundingBox())!;
     const items = page.getByRole('contentinfo').locator('a, p');
-    for (let i = 0; i < (await items.count()); i++) {
+    const count = await items.count();
+    expect(count).toBeGreaterThan(0);
+    // Every footer line, the last one included, ends at least 8px above the bar (whose bottom offset
+    // already includes the safe-area inset), wherever it sits horizontally.
+    for (let i = 0; i < count; i++) {
       const box = (await items.nth(i).boundingBox())!;
-      const overlaps =
-        box.x < bar.x + bar.width &&
-        bar.x < box.x + box.width &&
-        box.y < bar.y + bar.height &&
-        bar.y < box.y + box.height;
-      expect(overlaps, `footer item ${i} is under the player`).toBe(false);
+      expect(box.y + box.height, `footer item ${i} bottom vs bar top`).toBeLessThanOrEqual(bar.y - 8);
+    }
+  });
+
+  test('a button at the end of the page scrolls clear of the bar', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => {
+      const button = document.createElement('button');
+      button.textContent = 'Send';
+      button.id = 'submit-probe';
+      document.querySelector('main')!.append(button);
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    });
+    const bar = (await player(page).locator('.music-bar').boundingBox())!;
+    const submit = (await page.locator('#submit-probe').boundingBox())!;
+    expect(submit.y + submit.height).toBeLessThanOrEqual(bar.y);
+  });
+
+  test('hides while a form field is focused on small screens only', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      input.id = 'field-probe';
+      input.setAttribute('aria-label', 'Probe');
+      document.querySelector('main')!.append(input);
+    });
+    const small = page.viewportSize()!.width < 640;
+    await page.locator('#field-probe').focus();
+    if (small) await expect(player(page)).toBeHidden();
+    else await expect(toggle(page)).toBeVisible();
+    await page.locator('#field-probe').blur();
+    await expect(toggle(page)).toBeVisible();
+  });
+
+  test('uses the dark Spotify embed theme in dark mode only', async ({ page }) => {
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/');
+      await clickPage(page);
+      await expect(iframes(page)).toHaveCount(1);
+      const options = (await spotifyOptions(page))!;
+      if (colorScheme === 'dark')
+        expect(options.url).toMatch(/^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]{22}\?theme=0$/);
+      else expect(options.url).toBeUndefined();
+      // The embed container uses the block token.
+      const bg = await player(page)
+        .locator('[data-music-frame]')
+        .evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(bg).toBe(colorScheme === 'dark' ? 'rgb(28, 28, 28)' : 'rgb(242, 241, 238)');
+      await page.evaluate(() => sessionStorage.clear());
     }
   });
 

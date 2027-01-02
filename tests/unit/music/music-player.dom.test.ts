@@ -10,6 +10,7 @@ import {
   STRINGS,
   createMusicPlayer,
   dispatchMusicEvent,
+  embedIsDark,
   initMusicPlayers,
   readConfig,
   readPageMusic,
@@ -156,7 +157,8 @@ describe('MusicPlayer enhanced', () => {
     // Play/pause sits in the always-visible bar, next to the toggle, in both states.
     expect(getByRole(root, 'button', { name: STRINGS.play })).toBe(q(root, 'play'));
     expect(getByRole(panel, 'button', { name: STRINGS.next })).toBeTruthy();
-    expect(getAllByRole(root, 'link').map((a) => a.textContent?.trim())).toEqual([STRINGS.openInSpotify]);
+    expect(getAllByRole(root, 'link').map((a) => a.getAttribute('aria-label'))).toEqual([STRINGS.openInSpotify]);
+    expect(getByRole(root, 'link', { name: STRINGS.openInSpotify }).textContent).toMatch(/^spotify/);
     expect(await axe(document.body, axeOptions)).toHaveNoViolations();
 
     getByRole(panel, 'button', { name: STRINGS.collapse }).focus();
@@ -583,5 +585,20 @@ describe('loadIframeApi', () => {
     const p = loadIframeApi({ win, doc: document, timeoutMs: 100, src: 'https://example.invalid/api.js' });
     vi.advanceTimersByTime(100);
     await expect(p).rejects.toThrow('timed out');
+  });
+});
+
+describe('embedIsDark', () => {
+  afterEach(() => document.documentElement.removeAttribute('data-theme'));
+
+  it('follows data-theme, then the system setting', () => {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    expect(embedIsDark(document)).toBe(true);
+    document.documentElement.setAttribute('data-theme', 'light');
+    expect(embedIsDark(document)).toBe(false);
+    document.documentElement.removeAttribute('data-theme');
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+    expect(embedIsDark(document)).toBe(true);
+    matchMedia.mockRestore();
   });
 });

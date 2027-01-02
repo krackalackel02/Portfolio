@@ -5,13 +5,16 @@ import { IFRAME_API_SRC } from '../../../src/music/spotify';
 export const SPOTIFY_HOST_RE = /^https?:\/\/([a-z0-9-]+\.)*(spotify\.com|scdn\.co)(:\d+)?\//i;
 
 /**
- * Stands in for the embed, so tests and screenshots never load Spotify. A plain grey box, labelled as a
- * placeholder, with a lang and title so axe has nothing to flag inside it.
+ * Stands in for the embed, so tests and screenshots never load Spotify. A plain box in the block colours,
+ * labelled as a placeholder, with a lang and title so axe has nothing to flag inside it.
  */
 export const PLACEHOLDER_SRCDOC =
-  '<!doctype html><html lang="en"><head><title>Spotify embed placeholder</title></head>' +
-  '<body style="margin:0;height:80px;display:flex;align-items:center;justify-content:center;' +
-  'background:#e4e3df;color:#333;font:12px ui-monospace,monospace">Spotify embed (placeholder)</body></html>';
+  '<!doctype html><html lang="en"><head><title>Spotify embed placeholder</title>' +
+  '<meta name="color-scheme" content="light dark"><style>' +
+  'body{margin:0;height:80px;display:flex;align-items:center;justify-content:center;' +
+  'background:#f2f1ee;color:#111;font:12px ui-monospace,monospace}' +
+  '@media (prefers-color-scheme:dark){body{background:#1c1c1c;color:#ececec}}' +
+  '</style></head><body>Spotify embed (placeholder)</body></html>';
 
 /**
  * A fake IFrame API script. Like Spotify's, it calls `window.onSpotifyIframeApiReady(api)`, and
@@ -26,6 +29,7 @@ function fakeApiScript(): string {
   const log = (method) => window.__spotifyCalls.push(method);
   const api = {
     createController(element, options, callback) {
+      window.__spotifyOptions = options;
       const iframe = document.createElement('iframe');
       iframe.srcdoc = placeholder;
       element.replaceWith(iframe);
@@ -36,7 +40,7 @@ function fakeApiScript(): string {
         for (const cb of listeners.playback_update) cb({ data: { ...data } });
       };
       callback({
-        loadUri(uri, preferVideo, startAt) { log('loadUri'); data = { ...data, position: (startAt || 0) * 1000 }; },
+        loadUri(uri, preferVideo, startAt, theme) { log(theme ? 'loadUri:' + theme : 'loadUri'); data = { ...data, position: (startAt || 0) * 1000 }; },
         play() { log('play'); emit(false); },
         pause() { log('pause'); emit(true); },
         resume() { log('resume'); emit(false); },
@@ -72,3 +76,7 @@ export async function stubSpotify(page: Page): Promise<Request[]> {
 /** The embed calls the fake API has seen on this page. */
 export const spotifyCalls = (page: Page) =>
   page.evaluate(() => (window as unknown as { __spotifyCalls?: string[] }).__spotifyCalls ?? []);
+
+/** The options the page passed to `createController` (uri, and url when dark). */
+export const spotifyOptions = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __spotifyOptions?: { uri: string; url?: string } }).__spotifyOptions);

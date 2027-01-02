@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createPlayerController, toPlaybackState, wrapController } from '../../../src/music/spotify';
+import { createPlayerController, darkEmbedUrl, toPlaybackState, wrapController } from '../../../src/music/spotify';
 import type { SpotifyEmbedController, SpotifyPlaybackData } from '../../../src/music/spotify';
 
 function embedStub() {
@@ -74,5 +74,33 @@ describe('createPlayerController', () => {
     const c = await p;
     c.play();
     expect(embed.play).toHaveBeenCalled();
+  });
+
+  it('uses the dark embed theme when the site is dark, for the first item and later loads', async () => {
+    const { embed, ready } = embedStub();
+    const api = { createController: vi.fn((_el, _opts, cb) => cb(embed)) };
+    let dark = true;
+    const p = createPlayerController(api, {} as HTMLElement, 'spotify:track:6lo9RZlnRcTkCRulpVcxdu', () => dark);
+    expect(api.createController.mock.calls[0][1]).toEqual({
+      uri: 'spotify:track:6lo9RZlnRcTkCRulpVcxdu',
+      url: 'https://open.spotify.com/track/6lo9RZlnRcTkCRulpVcxdu?theme=0',
+      width: '100%',
+      height: 80,
+    });
+    ready[0]();
+    const c = await p;
+    c.load('spotify:track:2zEbvOblPwsHVgO4SXniae', 3);
+    expect(embed.loadUri).toHaveBeenLastCalledWith('spotify:track:2zEbvOblPwsHVgO4SXniae', false, 3, 'dark');
+    dark = false; // a theme switch applies from the next load
+    c.load('spotify:track:2zEbvOblPwsHVgO4SXniae');
+    expect(embed.loadUri).toHaveBeenLastCalledWith('spotify:track:2zEbvOblPwsHVgO4SXniae', false, undefined);
+  });
+
+  it('passes no url in light mode', () => {
+    const { embed } = embedStub();
+    const api = { createController: vi.fn((_el, _opts, cb) => cb(embed)) };
+    void createPlayerController(api, {} as HTMLElement, 'spotify:track:6lo9RZlnRcTkCRulpVcxdu', () => false);
+    expect(api.createController.mock.calls[0][1]).not.toHaveProperty('url');
+    expect(darkEmbedUrl('nope')).toBeNull();
   });
 });

@@ -32,6 +32,7 @@ import {
 } from './spotify';
 import { getStorage, loadState, saveState, type PlayerState, type StorageLike, type ViewState } from './state';
 import { toSpotifyOpenUrl } from './uri';
+import { DARK_QUERY } from '../lib/theme';
 
 export const MUSIC_EVENT = 'music:event';
 export const PAGE_MUSIC_SELECTOR = 'script[type="application/json"][data-music]';
@@ -83,6 +84,15 @@ export interface PlayerDeps {
    * which reloads the iframe and drops playback.
    */
   supportsMoveBefore?: () => boolean;
+  /** Whether the site is in dark mode, for Spotify's dark embed theme. Defaults to `embedIsDark(doc)`. */
+  isDark?: () => boolean;
+}
+
+/** Dark when `data-theme="dark"`, or when no theme is set and the system prefers dark. */
+export function embedIsDark(doc: Document): boolean {
+  const theme = doc.documentElement.getAttribute('data-theme');
+  if (theme) return theme === 'dark';
+  return doc.defaultView?.matchMedia?.(DARK_QUERY).matches ?? false;
 }
 
 export interface MusicPlayer {
@@ -176,6 +186,7 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
   let lastSave = 0;
   let destroyed = false;
   const supportsMoveBefore = deps.supportsMoveBefore ?? (() => defaultSupportsMoveBefore(doc));
+  const isDark = deps.isDark ?? (() => embedIsDark(doc));
   const cleanups: Array<() => void> = [];
 
   const persist = () => {
@@ -249,7 +260,7 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
           el.frame?.replaceChildren(mount);
           const sel = state.selection;
           if (!sel?.uri) throw new Error('Nothing to play');
-          const created = await createPlayerController(api, mount, sel.uri);
+          const created = await createPlayerController(api, mount, sel.uri, isDark);
           if (destroyed) {
             created.destroy();
             return null;
