@@ -1,11 +1,13 @@
 ---
 /**
- * Music player (build spec §8). Unstyled: the Phase 2 design system styles it. Logic lives in
- * src/music/; this file only renders the markup player.ts enhances. Without JavaScript it's a
+ * Music player (build spec §8). Logic lives in src/music/; this file renders and styles the markup
+ * player.ts enhances: a quiet bar (music toggle + play/pause) bottom-right, and a card above it with
+ * the track, links and the Spotify embed when expanded. Without JavaScript it's a
  * plain "Listen on Spotify" link. Add it once, in the base layout, so `transition:persist` keeps
  * it playing across view-transition navigations.
  */
 import { features } from '../../config/features';
+import Icon from './Icon.astro';
 import { BASE_PLAYLIST_LABEL, musicEnabled } from '../music/config';
 import { STRINGS } from '../music/player';
 import type { MusicSource, Trigger } from '../music/select';
@@ -52,52 +54,272 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
     data-playing="false"
     transition:persist="music-player"
   >
-    <button
-      type="button"
-      data-music-toggle
-      aria-controls="music-player-panel"
-      aria-expanded={expanded ? 'true' : 'false'}
-      aria-label={expanded ? STRINGS.toggleExpanded : STRINGS.toggleCollapsed}
-      hidden
-    >
-      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="24" height="24">
-        <circle cx="12" cy="12" r="11" fill="currentColor" />
-      </svg>
-      {/* Animated "playing" indicator; Phase 2 styles it and turns it off under reduced motion. */}
-      <span class="music-indicator" aria-hidden="true" />
-    </button>
-
-    {/* Hidden until player.ts shows it, so without JS only the fallback link appears. */}
-    <div id="music-player-panel" data-music-panel hidden>
-      <p>
-        <span data-music-title>{baseLabel}</span>
-        <span data-music-artist />
-      </p>
-      <button type="button" data-music-play hidden>
-        {STRINGS.play}
-      </button>
-      <button type="button" data-music-next hidden disabled>
-        {STRINGS.next}
-      </button>
-      <button type="button" data-music-collapse hidden>
-        {STRINGS.collapse}
-      </button>
-      <a data-music-link href={baseUrl} target="_blank" rel="noopener noreferrer">
-        {STRINGS.openInSpotify}
-      </a>
-      <p>{STRINGS.previewNote}</p>
+    {/* The expanded card: track info and links, then the embed. Empty (and borderless) when collapsed. */}
+    <div class="music-card">
+      {/* Hidden until player.ts shows it, so without JS only the fallback link appears. */}
+      <div id="music-player-panel" class="music-panel" data-music-panel hidden>
+        <div class="music-head">
+          <p class="music-now">
+            <span class="music-title" data-music-title>
+              {baseLabel}
+            </span>
+            <span class="music-artist" data-music-artist />
+          </p>
+          <button type="button" class="music-control" data-music-collapse hidden>
+            {STRINGS.collapse}
+          </button>
+        </div>
+        <div class="music-actions">
+          <button type="button" class="music-control" data-music-next hidden disabled>
+            {STRINGS.next}
+          </button>
+          <a class="music-control" data-music-link href={baseUrl} target="_blank" rel="noopener noreferrer">
+            {STRINGS.openInSpotify}
+          </a>
+        </div>
+        <p class="music-note">{STRINGS.previewNote}</p>
+      </div>
+      {/* Outside the panel: the panel uses `hidden` (display: none), and the iframe must stay mounted. */}
+      <div class="music-frame" data-music-frame />
     </div>
 
-    <a data-music-fallback href={baseUrl} target="_blank" rel="noopener noreferrer">
+    {/* The bar: always visible. The toggle's visible word ("music") is part of its accessible name. */}
+    <div class="music-bar">
+      <button
+        type="button"
+        class="music-toggle"
+        data-music-toggle
+        aria-controls="music-player-panel"
+        aria-expanded={expanded ? 'true' : 'false'}
+        aria-label={expanded ? STRINGS.toggleExpanded : STRINGS.toggleCollapsed}
+        hidden
+      >
+        <Icon name="note" size={16} />
+        <span>music</span>
+        {/* Shown while music plays; still (not animated) under reduced motion. */}
+        <span class="music-indicator" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+      </button>
+      <button type="button" class="music-play" data-music-play hidden>
+        {STRINGS.play}
+      </button>
+    </div>
+
+    <a class="music-fallback" data-music-fallback href={baseUrl} target="_blank" rel="noopener noreferrer">
+      <Icon name="note" size={16} />
       {STRINGS.fallback}
     </a>
 
-    <div class="music-frame" data-music-frame />
     <p class="sr-only" data-music-status aria-live="polite" />
   </aside>
 )}
 
 <style>
+  /*
+   * Fixed bottom-right, clear of notches and rounded corners (viewport-fit=cover). Quiet and editorial:
+   * paper, ink, one hairline, Geist Mono, no accent colour. Nothing animates except the playing
+   * indicator, which stands still under reduced motion.
+   */
+  .music-player {
+    position: fixed;
+    right: max(var(--spacing-page), env(safe-area-inset-right));
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.5rem;
+    max-width: calc(100vw - 2 * max(var(--spacing-page), env(safe-area-inset-left)));
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: var(--color-ink);
+  }
+
+  /* On phones the expanded card is full width minus the page margins. */
+  @media (width < 40rem) {
+    .music-player[data-view='expanded'] {
+      left: max(var(--spacing-page), env(safe-area-inset-left));
+    }
+  }
+
+  .music-card {
+    width: 20rem;
+    max-width: 100%;
+  }
+
+  @media (width < 40rem) {
+    .music-card {
+      width: 100%;
+    }
+  }
+
+  .music-player[data-view='expanded'] .music-card {
+    border: 1px solid var(--color-ink);
+    background: var(--color-paper);
+  }
+
+  .music-panel {
+    padding: 0.25rem 0.75rem 0.5rem;
+  }
+
+  .music-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .music-now {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+  }
+
+  .music-title,
+  .music-artist {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .music-artist {
+    color: var(--color-muted);
+  }
+
+  .music-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+    margin-inline: -0.5rem;
+  }
+
+  .music-note {
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    color: var(--color-muted);
+  }
+
+  /* Text buttons and links: 44px tall targets, lowercase like the site nav. */
+  .music-control,
+  .music-toggle,
+  .music-play,
+  .music-fallback {
+    display: inline-flex;
+    min-height: var(--spacing-tap);
+    min-width: var(--spacing-tap);
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding-inline: 0.5rem;
+    text-transform: lowercase;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+
+  .music-control:disabled {
+    color: var(--color-muted);
+    cursor: default;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .music-control:not(:disabled):hover,
+    .music-toggle:hover span:not(.music-indicator),
+    .music-play:hover,
+    .music-fallback:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .music-control:not(:disabled):active,
+  .music-toggle:active,
+  .music-play:active,
+  .music-fallback:active {
+    opacity: 0.6;
+  }
+
+  /* The bar and the no-JS link: one hairline box on paper, like a label. */
+  .music-bar,
+  .music-fallback {
+    border: 1px solid var(--color-ink);
+    background: var(--color-paper);
+  }
+
+  .music-bar {
+    display: flex;
+  }
+
+  .music-bar:not(:has(> :not([hidden]))) {
+    display: none;
+  }
+
+  .music-toggle {
+    padding-inline: 0.75rem;
+  }
+
+  .music-play {
+    border-left: 1px solid var(--color-line);
+    padding-inline: 0.75rem;
+  }
+
+  .music-fallback {
+    padding-inline: 0.75rem;
+  }
+
+  .music-indicator {
+    display: none;
+    height: 0.75rem;
+    align-items: flex-end;
+    gap: 2px;
+  }
+
+  .music-player[data-playing='true'] .music-indicator {
+    display: inline-flex;
+  }
+
+  .music-indicator > span {
+    width: 2px;
+    height: 100%;
+    background: currentColor;
+    transform-origin: bottom;
+    animation: music-level 1.2s var(--ease-gentle) infinite alternate;
+  }
+
+  .music-indicator > span:nth-child(2) {
+    animation-delay: -0.4s;
+  }
+
+  .music-indicator > span:nth-child(3) {
+    animation-delay: -0.8s;
+  }
+
+  @keyframes music-level {
+    from {
+      transform: scaleY(0.3);
+    }
+
+    to {
+      transform: scaleY(1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .music-indicator > span {
+      animation: none;
+      transform: scaleY(0.6);
+    }
+  }
+
+  .music-frame :global(iframe) {
+    display: block;
+    width: 100%;
+    height: 80px;
+    border: 0;
+  }
+
   /* The iframe stays mounted in both states (never display: none); collapsed clips it away. */
   .music-player[data-view='collapsed'] .music-frame {
     position: absolute;
@@ -106,6 +328,14 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  /*
+   * Room under the footer for the fixed bar, so at the bottom of the page the last footer line
+   * (version, privacy note) scrolls clear of it instead of sitting underneath.
+   */
+  :global(body:has(> [data-music-player])) {
+    padding-bottom: calc(var(--spacing-tap) + 0.5rem);
   }
 </style>
 

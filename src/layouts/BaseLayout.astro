@@ -5,8 +5,10 @@ import { isEnabled } from '../../config/features';
 import { VIEWPORT } from '../lib/head';
 import { THEME_COLOR, THEME_INIT_SCRIPT } from '../lib/theme';
 import { pageTitle } from '../lib/title';
+import { ClientRouter } from 'astro:transitions';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
+import MusicPlayer from '../components/MusicPlayer.astro';
 
 interface Props {
   /** Page name, rendered as `<title>` "<Page> · Paul Kallarackel". Omit on the home page. */
@@ -22,7 +24,7 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" transition:animate="none">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content={VIEWPORT} />
@@ -36,7 +38,13 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
     <title>{pageTitle(title)}</title>
     <link rel="preload" href={fontUrl} as="font" type="font/woff2" crossorigin />
     <style is:inline set:html={fontFace}></style>
-    {/* Phase 4 adds canonical and Open Graph here, the analytics stream adds <Analytics />, and Phase 7 adds <ClientRouter />. CSP: allow the inline theme script and font style by hash, never unsafe-inline (see DECISIONS.md). */}
+    {/*
+     * View transitions only keep the music player playing between pages, so there's no page animation:
+     * `transition:animate="none"` on <html>, and `swap` so browsers without the View Transitions API
+     * also swap pages in place (and the player persists there too).
+     */}
+    <ClientRouter fallback="swap" />
+    {/* Phase 4 adds canonical and Open Graph here, and the analytics stream adds <Analytics />. CSP: allow the inline theme script and font style by hash, never unsafe-inline (see DECISIONS.md). */}
   </head>
   <body class="flex min-h-svh flex-col bg-paper font-mono text-ink">
     <a
@@ -50,10 +58,11 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
       <slot />
     </main>
     <Footer />
-    {/*
-     * MUSIC PLAYER MOUNT POINT (Phase 7). Mount <MusicPlayer transition:persist /> here, as the last
-     * child of <body>, outside <main>, so it's fixed bottom-right and persists across view-transition
-     * navigations. Not imported yet on purpose.
-     */}
+    {/* Last child of <body>, outside <main>: fixed bottom-right, and `transition:persist` keeps it playing. */}
+    <MusicPlayer />
+    <script>
+      import { initRouterFocus } from '../lib/router-focus';
+      initRouterFocus();
+    </script>
   </body>
 </html>

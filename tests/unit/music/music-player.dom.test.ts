@@ -153,11 +153,13 @@ describe('MusicPlayer enhanced', () => {
     const panel = q(root, 'panel');
     expect(panel.hidden).toBe(false);
     expect(panel.textContent).toContain(STRINGS.previewNote);
-    expect(getByRole(panel, 'button', { name: STRINGS.play })).toBeTruthy();
+    // Play/pause sits in the always-visible bar, next to the toggle, in both states.
+    expect(getByRole(root, 'button', { name: STRINGS.play })).toBe(q(root, 'play'));
+    expect(getByRole(panel, 'button', { name: STRINGS.next })).toBeTruthy();
     expect(getAllByRole(root, 'link').map((a) => a.textContent?.trim())).toEqual([STRINGS.openInSpotify]);
     expect(await axe(document.body, axeOptions)).toHaveNoViolations();
 
-    getByRole(panel, 'button', { name: STRINGS.play }).focus();
+    getByRole(panel, 'button', { name: STRINGS.collapse }).focus();
     root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     expect(q(root, 'frame').inert).toBe(true);
