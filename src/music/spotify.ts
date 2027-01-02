@@ -7,8 +7,6 @@
  * player (and its tests, through ./testing.ts) never depends on Spotify's shapes.
  */
 
-import { toSpotifyOpenUrl } from './uri';
-
 export const IFRAME_API_SRC = 'https://open.spotify.com/embed/iframe-api/v1';
 
 /** `playback_update` payload from the embed. Times are milliseconds. */
@@ -21,8 +19,7 @@ export interface SpotifyPlaybackData {
 
 /** The embed controller Spotify hands to `createController`'s callback. */
 export interface SpotifyEmbedController {
-  /** `theme: 'dark'` switches the embed to its dark theme for the loaded item. */
-  loadUri(uri: string, preferVideo?: boolean, startAt?: number, theme?: 'dark'): void;
+  loadUri(uri: string, preferVideo?: boolean, startAt?: number): void;
   play(): void;
   pause(): void;
   resume(): void;
@@ -36,8 +33,12 @@ export interface SpotifyEmbedController {
 
 export interface SpotifyCreateOptions {
   uri: string;
-  /** A full open.spotify.com URL; takes precedence over `uri`. Used to carry `?theme=0` (dark). */
-  url?: string;
+  /**
+   * Spotify's dark embed theme. Not in the public docs, but read by the IFrame API itself: it adds
+   * `theme=0` to every embed URL the controller builds, for the first item and every `loadUri`. Fixed
+   * for the controller's lifetime (see DECISIONS.md, "Dark embed").
+   */
+  theme?: 'dark';
   width?: number | string;
   height?: number | string;
 }
@@ -127,28 +128,15 @@ export function toPlaybackState(data: SpotifyPlaybackData): PlaybackState {
   };
 }
 
-/**
- * Whether the embed should use Spotify's dark theme, read each time it's created or loads a track.
- * The IFrame API can't switch theme on a loaded item, so a theme change applies from the next track.
- */
-export type DarkQuery = () => boolean;
-
-/** The first item's URL with Spotify's dark embed theme (`?theme=0`), or null for a bad URI. */
-export function darkEmbedUrl(uri: string): string | null {
-  const url = toSpotifyOpenUrl(uri);
-  return url ? `${url}?theme=0` : null;
-}
-
 /** Wraps a Spotify embed controller. */
-export function wrapController(embed: SpotifyEmbedController, isDark: DarkQuery = () => false): PlayerController {
+export function wrapController(embed: SpotifyEmbedController): PlayerController {
   const listeners = new Set<(state: PlaybackState) => void>();
   embed.addListener('playback_update', (e) => {
     const state = toPlaybackState(e.data);
     for (const cb of listeners) cb(state);
   });
   return {
-    load: (uri, startAt) =>
-      isDark() ? embed.loadUri(uri, false, startAt, 'dark') : embed.loadUri(uri, false, startAt),
+    load: (uri, startAt) => embed.loadUri(uri, false, startAt),
     play: () => embed.play(),
     pause: () => embed.pause(),
     onUpdate(cb) {
@@ -169,12 +157,12 @@ export function createPlayerController(
   api: SpotifyIframeApi,
   element: HTMLElement,
   uri: string,
-  isDark: DarkQuery = () => false,
+  options: { dark?: boolean } = {},
 ): Promise<PlayerController> {
-  const url = isDark() ? darkEmbedUrl(uri) : null;
   return new Promise((resolve) => {
-    api.createController(element, { uri, ...(url ? { url } : {}), width: '100%', height: 80 }, (embed) => {
-      embed.addListener('ready', () => resolve(wrapController(embed, isDark)));
+    const theme = options.dark ? { theme: 'dark' as const } : {};
+    api.createController(element, { uri, ...theme, width: '100%', height: 80 }, (embed) => {
+      embed.addListener('ready', () => resolve(wrapController(embed)));
     });
   });
 }

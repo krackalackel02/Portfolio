@@ -27,6 +27,15 @@ function fakeApiScript(): string {
   const placeholder = ${JSON.stringify(PLACEHOLDER_SRCDOC)};
   window.__spotifyCalls = window.__spotifyCalls || [];
   const log = (method) => window.__spotifyCalls.push(method);
+  // Like Safari after an iframe reload: once a page swap has happened, play() is refused until the
+  // visitor clicks or presses a key again. (Browsers with moveBefore() never reload the embed.)
+  let swappedAt = 0;
+  let gestureAt = 0;
+  document.addEventListener('astro:after-swap', () => { swappedAt = performance.now(); });
+  for (const type of ['pointerdown', 'keydown']) {
+    document.addEventListener(type, () => { gestureAt = performance.now(); }, true);
+  }
+  const mayPlay = () => !swappedAt || gestureAt > swappedAt;
   const api = {
     createController(element, options, callback) {
       window.__spotifyOptions = options;
@@ -40,10 +49,10 @@ function fakeApiScript(): string {
         for (const cb of listeners.playback_update) cb({ data: { ...data } });
       };
       callback({
-        loadUri(uri, preferVideo, startAt, theme) { log(theme ? 'loadUri:' + theme : 'loadUri'); data = { ...data, position: (startAt || 0) * 1000 }; },
-        play() { log('play'); emit(false); },
+        loadUri(uri, preferVideo, startAt) { log('loadUri'); data = { ...data, position: (startAt || 0) * 1000 }; },
+        play() { log('play'); if (mayPlay()) emit(false); else log('refused'); },
         pause() { log('pause'); emit(true); },
-        resume() { log('resume'); emit(false); },
+        resume() { log('resume'); if (mayPlay()) emit(false); },
         togglePlay() { emit(!data.isPaused); },
         seek() {},
         destroy() { log('destroy'); iframe.remove(); },
@@ -77,6 +86,6 @@ export async function stubSpotify(page: Page): Promise<Request[]> {
 export const spotifyCalls = (page: Page) =>
   page.evaluate(() => (window as unknown as { __spotifyCalls?: string[] }).__spotifyCalls ?? []);
 
-/** The options the page passed to `createController` (uri, and url when dark). */
+/** The options the page passed to the last `createController` (uri, and theme when dark). */
 export const spotifyOptions = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __spotifyOptions?: { uri: string; url?: string } }).__spotifyOptions);
+  page.evaluate(() => (window as unknown as { __spotifyOptions?: { uri: string; theme?: string } }).__spotifyOptions);

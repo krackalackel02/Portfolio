@@ -56,6 +56,27 @@ export const STRINGS = {
     artist ? `Now playing: ${title} by ${artist}` : `Now playing: ${title}`,
 } as const;
 
+/** Input types that don't bring up a keyboard, so they don't hide the player. */
+const NON_TEXT_INPUTS = new Set([
+  'checkbox',
+  'radio',
+  'submit',
+  'button',
+  'reset',
+  'image',
+  'range',
+  'color',
+  'file',
+  'hidden',
+]);
+
+/** True for a field that takes typing (and on phones brings up the keyboard): text inputs, textarea, select. */
+export function isTextEntry(target: EventTarget | null): boolean {
+  if (typeof Element === 'undefined' || !(target instanceof Element)) return false;
+  if (target.matches('textarea, select')) return true;
+  return target instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(target.type);
+}
+
 /** Sends a music event (a page with an artist's music opened, a photo opened) to the player. */
 export function dispatchMusicEvent(target: EventTarget, event: Exclude<MusicEvent, { type: 'visit' }>): void {
   target.dispatchEvent(new CustomEvent(MUSIC_EVENT, { detail: event }));
@@ -260,7 +281,7 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
           el.frame?.replaceChildren(mount);
           const sel = state.selection;
           if (!sel?.uri) throw new Error('Nothing to play');
-          const created = await createPlayerController(api, mount, sel.uri, isDark);
+          const created = await createPlayerController(api, mount, sel.uri, { dark: isDark() });
           if (destroyed) {
             created.destroy();
             return null;
@@ -425,9 +446,25 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     const music = readPageMusic(doc);
     if (music) handle({ type: 'page', ...music });
   };
-  // Without moveBefore(), the swap re-inserted the player and the iframe reloaded: the old
-  // controller is stale. Recreate it at the stored selection and position, and resume if music
-  // was playing (the browser may refuse; then it shows the paused state).
+  // When music that should be playing has stopped through no choice of the visitor (the browser
+  // refused to resume it), the next click or Enter anywhere starts it again, as on the first page.
+  let disarmResume: () => void = () => {};
+  function armResume() {
+    disarmResume();
+    disarmResume = armAutostart({
+      target: doc,
+      ignore: (event) => event.target instanceof Node && root.contains(event.target),
+      onActivate: () => {
+        if (!playing && !state.pausedByUser) void start();
+      },
+    });
+  }
+  cleanups.push(() => disarmResume());
+
+  // Without moveBefore() (Safari, Firefox), the swap re-inserted the player and the iframe reloaded:
+  // the old controller is stale. Recreate it at the stored selection and position, and try to resume
+  // if music was playing. Safari usually refuses play() here (no user gesture since the iframe
+  // reloaded), so the player shows "play" and the next click or Enter anywhere resumes it.
   const onAfterSwap = () => {
     if (supportsMoveBefore() || !controller) return;
     const resume = playing && !state.pausedByUser;
@@ -436,11 +473,36 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     controllerPromise = null;
     playing = false;
     renderPlayback();
+    if (resume) armResume();
     void ensureController().then((c) => {
       if (c && resume) void start();
     });
   };
   const onPageHide = () => persist();
+  // Back/forward cache: the page comes back frozen, and the browser has stopped the embed's audio
+  // without a playback update. Show the paused state, and resume on the next gesture if it was playing.
+  const onPageShow = (e: PageTransitionEvent) => {
+    if (!e.persisted || !playing) return;
+    playing = false;
+    renderPlayback();
+    if (!state.pausedByUser) armResume();
+  };
+  // Small screens hide the player while a text field has focus (the keyboard is up); see the CSS.
+  const onFocusIn = (e: FocusEvent) => {
+    if (isTextEntry(e.target)) root.dataset.formFocus = 'true';
+    else delete root.dataset.formFocus;
+  };
+  const onFocusOut = (e: FocusEvent) => {
+    if (!isTextEntry(e.relatedTarget)) delete root.dataset.formFocus;
+  };
+  doc.addEventListener('focusin', onFocusIn);
+  doc.addEventListener('focusout', onFocusOut);
+  doc.defaultView?.addEventListener('pageshow', onPageShow);
+  cleanups.push(() => {
+    doc.removeEventListener('focusin', onFocusIn);
+    doc.removeEventListener('focusout', onFocusOut);
+    doc.defaultView?.removeEventListener('pageshow', onPageShow);
+  });
   doc.addEventListener(MUSIC_EVENT, onMusicEvent);
   doc.addEventListener('astro:page-load', onPageLoad);
   doc.addEventListener('astro:after-swap', onAfterSwap);

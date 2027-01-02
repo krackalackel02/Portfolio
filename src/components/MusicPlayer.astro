@@ -152,8 +152,11 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
       left: max(var(--spacing-page), env(safe-area-inset-left));
     }
 
-    /* A focused form field (the contact form) gets the whole screen: the keyboard is up. */
-    :global(body:has(:is(input, textarea, select):focus)) .music-player {
+    /*
+     * While a text field has focus (the contact form), the keyboard is up: give it the whole screen.
+     * player.ts sets data-form-focus from focusin/focusout, so this works without :has().
+     */
+    .music-player[data-form-focus] {
       visibility: hidden;
     }
   }
@@ -339,15 +342,6 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-
-  /*
-   * Room under the footer for the fixed bar (its height, its offset from the bottom including the
-   * safe area, and a gap), so at the bottom of a page the footer's last line and any submit button
-   * scroll clear of it instead of sitting underneath.
-   */
-  :global(body:has(> [data-music-player])) {
-    padding-bottom: calc(var(--spacing-tap) + 2px + max(1rem, env(safe-area-inset-bottom)) + 1rem);
   }
 </style>
 

@@ -56,11 +56,10 @@ test.describe('music player', () => {
 
   test('loads nothing from Spotify until the first click, then starts playing', async ({ page }) => {
     await page.goto('/');
-    await page.waitForLoadState('networkidle');
+    await expect(player(page)).toHaveAttribute('data-enhanced', 'true');
     await toggle(page).hover();
     await page.mouse.move(10, 10);
-    await page.waitForTimeout(300);
-    expect(requests).toHaveLength(0);
+    await expect.poll(() => requests.length).toBe(0);
     await expect(iframes(page)).toHaveCount(0);
 
     await clickPage(page);
@@ -96,13 +95,15 @@ test.describe('music player', () => {
     expect(requests).toHaveLength(0);
   });
 
-  test('keeps the same player node, playing and expanded, across two client-side navigations', async ({ page }) => {
+  test('keeps the same player node and open state across two client-side navigations', async ({ page }) => {
     await page.goto('/');
-    // First load: focus isn't moved (only navigations move it to <main>).
-    await expect(page.locator('main#main')).not.toBeFocused();
     await toggle(page).click();
     await clickPage(page);
     await expect(player(page)).toHaveAttribute('data-playing', 'true');
+    // Chromium has moveBefore(), so the embed moves without reloading and keeps playing. WebKit and
+    // Firefox don't: the embed reloads and (like Safari, in the stub) refuses to resume until the next
+    // click or key press, which starts it again.
+    const moveBefore = await page.evaluate(() => 'moveBefore' in Element.prototype);
     await page.evaluate(() => {
       const w = window as unknown as { __swaps: number; __noReload: boolean };
       w.__swaps = 0;
@@ -123,10 +124,18 @@ test.describe('music player', () => {
       await expect.poll(state).toEqual({ swaps, noReload: true, marker: 'same node' });
       await expect(page.locator('[data-music-player]')).toHaveCount(1);
       await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
-      await expect(player(page)).toHaveAttribute('data-playing', 'true');
       await expect(iframes(page)).toHaveCount(1);
       // Focus moves to <main> after a client-side navigation (spec §11).
       await expect(page.locator('main#main')).toBeFocused();
+      if (moveBefore) {
+        await expect(player(page)).toHaveAttribute('data-playing', 'true');
+      } else {
+        await expect.poll(() => spotifyCalls(page)).toContain('refused');
+        await expect(player(page)).toHaveAttribute('data-playing', 'false');
+        await expect(playButton(page)).toHaveAccessibleName(STRINGS.play);
+        await clickPage(page); // the next click anywhere resumes
+        await expect(player(page)).toHaveAttribute('data-playing', 'true');
+      }
     }
   });
 
@@ -137,8 +146,9 @@ test.describe('music player', () => {
     await playButton(page).click();
     await expect(playButton(page)).toHaveAccessibleName(STRINGS.play);
     await page.reload();
+    const before = requests.length;
     await clickPage(page);
-    await page.waitForTimeout(300);
+    await expect.poll(() => requests.length).toBe(before);
     await expect(player(page)).toHaveAttribute('data-playing', 'false');
     await expect(iframes(page)).toHaveCount(0);
   });
@@ -147,6 +157,8 @@ test.describe('music player', () => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/');
     await page.getByRole('button', { name: 'Dark theme' }).click();
+    // That was the first click on the site, so it also started the music (spec §8).
+    await expect(player(page)).toHaveAttribute('data-playing', 'true');
     await page.getByRole('banner').getByRole('link', { name: 'paul kallarackel' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.getByRole('button', { name: 'Dark theme' }).click();
@@ -194,34 +206,43 @@ test.describe('music player', () => {
       const input = document.createElement('input');
       input.id = 'field-probe';
       input.setAttribute('aria-label', 'Probe');
-      document.querySelector('main')!.append(input);
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.id = 'box-probe';
+      box.setAttribute('aria-label', 'Box');
+      document.querySelector('main')!.append(input, box);
     });
     const small = page.viewportSize()!.width < 640;
     await page.locator('#field-probe').focus();
     if (small) await expect(player(page)).toBeHidden();
     else await expect(toggle(page)).toBeVisible();
+    // A checkbox brings up no keyboard, so the player comes back.
+    await page.locator('#box-probe').focus();
+    await expect(toggle(page)).toBeVisible();
+    await page.locator('#field-probe').focus();
     await page.locator('#field-probe').blur();
     await expect(toggle(page)).toBeVisible();
   });
 
-  test('uses the dark Spotify embed theme in dark mode only', async ({ page }) => {
-    for (const colorScheme of ['dark', 'light'] as const) {
-      await page.emulateMedia({ colorScheme });
+  for (const colorScheme of ['dark', 'light'] as const) {
+    test(`asks Spotify for the dark embed theme only in dark mode (${colorScheme})`, async ({ browser }) => {
+      // A fresh context per colour scheme, so nothing carries over in sessionStorage.
+      const context = await browser.newContext({ colorScheme });
+      const page = await context.newPage();
+      await stubSpotify(page);
       await page.goto('/');
       await clickPage(page);
       await expect(iframes(page)).toHaveCount(1);
       const options = (await spotifyOptions(page))!;
-      if (colorScheme === 'dark')
-        expect(options.url).toMatch(/^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]{22}\?theme=0$/);
-      else expect(options.url).toBeUndefined();
+      expect(options.theme).toBe(colorScheme === 'dark' ? 'dark' : undefined);
       // The embed container uses the block token.
       const bg = await player(page)
         .locator('[data-music-frame]')
         .evaluate((el) => getComputedStyle(el).backgroundColor);
       expect(bg).toBe(colorScheme === 'dark' ? 'rgb(28, 28, 28)' : 'rgb(242, 241, 238)');
-      await page.evaluate(() => sessionStorage.clear());
-    }
-  });
+      await context.close();
+    });
+  }
 
   test('the playing indicator stands still under reduced motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });

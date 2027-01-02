@@ -11,6 +11,7 @@ import {
   createMusicPlayer,
   dispatchMusicEvent,
   embedIsDark,
+  isTextEntry,
   initMusicPlayers,
   readConfig,
   readPageMusic,
@@ -600,5 +601,74 @@ describe('embedIsDark', () => {
     const matchMedia = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
     expect(embedIsDark(document)).toBe(true);
     matchMedia.mockRestore();
+  });
+});
+
+describe('form focus', () => {
+  it('isTextEntry is true for typing fields only', () => {
+    const el = (html: string) => {
+      const div = document.createElement('div');
+      div.innerHTML = html;
+      return div.firstElementChild;
+    };
+    for (const html of ['<input>', '<input type="email">', '<textarea></textarea>', '<select></select>']) {
+      expect(isTextEntry(el(html)), html).toBe(true);
+    }
+    for (const html of [
+      '<input type="checkbox">',
+      '<input type="radio">',
+      '<input type="submit">',
+      '<button></button>',
+    ]) {
+      expect(isTextEntry(el(html)), html).toBe(false);
+    }
+    expect(isTextEntry(null)).toBe(false);
+  });
+
+  it('marks the player while a text field has focus, and clears it after', async () => {
+    const { root } = await setup();
+    const input = document.createElement('input');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    document.body.append(input, box);
+    input.focus();
+    expect(root.dataset.formFocus).toBe('true');
+    box.focus();
+    expect(root.dataset.formFocus).toBeUndefined();
+    input.focus();
+    input.blur();
+    expect(root.dataset.formFocus).toBeUndefined();
+  });
+});
+
+describe('resume after a swap that reloaded the embed', () => {
+  it('shows the paused state and resumes on the next gesture when play is refused', async () => {
+    const options = { allowPlay: true };
+    const api = createFakeApi(options); // reads allowPlay when each embed is created
+    const { root, player, refuse } = await setup({ api, supportsMoveBefore: false });
+    clickElsewhere();
+    await flush();
+    expect(player.getState().playing).toBe(true);
+    options.allowPlay = false; // the reloaded embed refuses play() until the next gesture
+    document.dispatchEvent(new Event('astro:after-swap'));
+    await flush();
+    refuse();
+    await flush();
+    expect(player.getState().playing).toBe(false);
+    expect(q(root, 'play').textContent).toBe(STRINGS.play);
+    expect(api.embeds).toHaveLength(2);
+    api.embeds[1].allowPlay = true;
+    clickElsewhere();
+    await flush();
+    expect(player.getState().playing).toBe(true);
+  });
+
+  it('a bfcache restore shows the paused state', async () => {
+    const { root, player } = await setup();
+    clickElsewhere();
+    await flush();
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    expect(player.getState().playing).toBe(false);
+    expect(root.dataset.playing).toBe('false');
   });
 });
