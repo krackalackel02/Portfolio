@@ -195,6 +195,212 @@ test.describe('photo view', () => {
     await expect(page).toHaveURL(new RegExp(`${PATH}$`));
   });
 
+  test.describe('dragging on touch screens', () => {
+    /** A one-finger drag through `points` (offsets from the stage centre), `gap` ms between events. */
+    const drag = (page: Page, points: [number, number][], gap = 16) =>
+      viewer(page)
+        .locator('[data-pv-stage]')
+        .evaluate(
+          async (el, [points, gap]) => {
+            const r = el.getBoundingClientRect();
+            const x = r.left + r.width / 2;
+            const y = r.top + r.height / 2;
+            const fire = (type: string, [dx, dy]: [number, number]) =>
+              el.dispatchEvent(
+                new PointerEvent(type, {
+                  pointerId: 9,
+                  pointerType: 'touch',
+                  isPrimary: true,
+                  clientX: x + dx,
+                  clientY: y + dy,
+                  bubbles: true,
+                }),
+              );
+            const wait = () => new Promise((resolve) => setTimeout(resolve, gap as number));
+            const list = points as [number, number][];
+            fire('pointerdown', [0, 0]);
+            for (const point of list.slice(0, -1)) {
+              await wait();
+              fire('pointermove', point);
+            }
+            await wait();
+            fire('pointerup', list.at(-1)!);
+          },
+          [points, gap] as const,
+        );
+    const frameX = (page: Page) =>
+      viewer(page)
+        .locator('[data-pv-frame]')
+        .evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41);
+
+    test.beforeEach(({ hasTouch }) => test.skip(!hasTouch, 'touch devices only'));
+
+    test('a short, slow drag springs back to the same photo', async ({ page }) => {
+      await page.goto(PATH);
+      await openPhoto(page, 3);
+      await drag(
+        page,
+        [
+          [-6, 0],
+          [-14, 0],
+          [-20, 0],
+          [-20, 0],
+        ],
+        60,
+      );
+      await expect(viewer(page).locator('[data-pv-counter]')).toHaveText('04 / 16');
+      await expect.poll(() => frameX(page)).toBe(0);
+    });
+
+    test('a full swipe slides out, then the next photo slides in', async ({ page }) => {
+      await page.goto(PATH);
+      await openPhoto(page, 3);
+      const frame = viewer(page).locator('[data-pv-frame]');
+      // The slide is short: record that it happened rather than race it.
+      await frame.evaluate((el) => {
+        new MutationObserver(() => {
+          if (el.classList.contains('is-sliding')) (window as unknown as { slid: boolean }).slid = true;
+        }).observe(el, { attributes: true, attributeFilter: ['class'] });
+      });
+      await drag(page, [
+        [-40, 0],
+        [-150, 0],
+        [-150, 0],
+      ]);
+      await expect(viewer(page).locator('[data-pv-counter]')).toHaveText('05 / 16');
+      expect(await page.evaluate(() => (window as unknown as { slid?: boolean }).slid)).toBe(true);
+      await expect(frame).not.toHaveClass(/is-sliding/);
+      await expect.poll(() => frameX(page)).toBe(0);
+    });
+
+    test('the photo follows the finger once the drag locks sideways', async ({ page }) => {
+      await page.goto(PATH);
+      await openPhoto(page, 3);
+      await viewer(page)
+        .locator('[data-pv-stage]')
+        .evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const at = (type: string, dx: number, dy: number) =>
+            el.dispatchEvent(
+              new PointerEvent(type, {
+                pointerId: 9,
+                pointerType: 'touch',
+                isPrimary: true,
+                clientX: r.left + r.width / 2 + dx,
+                clientY: r.top + r.height / 2 + dy,
+                bubbles: true,
+              }),
+            );
+          at('pointerdown', 0, 0);
+          at('pointermove', -12, 2);
+          at('pointermove', -70, 30);
+        });
+      // Locked to the sideways axis: it follows the finger across and ignores the drift down.
+      await expect.poll(() => frameX(page)).toBeCloseTo(-70, 0);
+      const y = await viewer(page)
+        .locator('[data-pv-frame]')
+        .evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42);
+      expect(y).toBe(0);
+    });
+
+    test('at the first photo a drag rubber-bands instead of wrapping', async ({ page }) => {
+      await page.goto(PATH);
+      await openPhoto(page, 0);
+      const stage = viewer(page).locator('[data-pv-stage]');
+      // Hold the finger 200px to the right and look before letting go.
+      await stage.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const at = (type: string, dx: number) =>
+          el.dispatchEvent(
+            new PointerEvent(type, {
+              pointerId: 9,
+              pointerType: 'touch',
+              isPrimary: true,
+              clientX: r.left + r.width / 2 + dx,
+              clientY: r.top + r.height / 2,
+              bubbles: true,
+            }),
+          );
+        at('pointerdown', 0);
+        at('pointermove', 100);
+        at('pointermove', 200);
+      });
+      const pulled = await frameX(page);
+      expect(pulled).toBeGreaterThan(0);
+      expect(pulled).toBeLessThan(100);
+      // Letting go there springs back: there's no photo before the first.
+      await stage.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        el.dispatchEvent(
+          new PointerEvent('pointerup', {
+            pointerId: 9,
+            pointerType: 'touch',
+            isPrimary: true,
+            clientX: r.left + r.width / 2 + 200,
+            clientY: r.top + r.height / 2,
+            bubbles: true,
+          }),
+        );
+      });
+      await expect(viewer(page).locator('[data-pv-counter]')).toHaveText('01 / 16');
+      await expect.poll(() => frameX(page)).toBe(0);
+    });
+
+    test('with reduced motion a swipe changes the photo at once', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(PATH);
+      await openPhoto(page, 3);
+      await drag(page, [
+        [-80, 0],
+        [-150, 0],
+      ]);
+      await expect(viewer(page).locator('[data-pv-counter]')).toHaveText('05 / 16');
+      await expect(viewer(page).locator('[data-pv-frame]')).not.toHaveClass(/is-sliding/);
+    });
+
+    for (const [label, index] of [
+      ['an upright photo', 3],
+      ['a landscape photo turned sideways', 8],
+    ] as const) {
+      test(`the previous and next buttons are visible, 44px, clear of the card and work, on ${label}`, async ({
+        page,
+      }) => {
+        await page.addInitScript(() => {
+          if (screen.orientation) Object.defineProperty(screen.orientation, 'lock', { value: undefined });
+        });
+        await page.goto(PATH);
+        await openPhoto(page, index);
+        const viewport = page.viewportSize()!;
+        for (const name of ['Previous photo', 'Next photo']) {
+          const button = viewer(page).getByRole('button', { name });
+          await expect(button).toBeVisible();
+          const box = (await button.boundingBox())!;
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.y).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+          expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+          // Nothing (the info card included) covers its centre.
+          const hit = await button.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          });
+          expect(hit).toBe(true);
+        }
+        await expandInfo(page);
+        await viewer(page).getByRole('button', { name: 'Next photo' }).click();
+        await expect(viewer(page).locator('[data-pv-counter]')).toHaveText(
+          `${String(index + 2).padStart(2, '0')} / 16`,
+        );
+        await viewer(page).getByRole('button', { name: 'Previous photo' }).click();
+        await expect(viewer(page).locator('[data-pv-counter]')).toHaveText(
+          `${String(index + 1).padStart(2, '0')} / 16`,
+        );
+      });
+    }
+  });
+
   test('the info card starts closed on phones and open on larger screens, and remembers the choice', async ({
     page,
   }) => {

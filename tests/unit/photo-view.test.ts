@@ -4,6 +4,9 @@ import {
   announceText,
   cameraLine,
   classifySwipe,
+  dragOffset,
+  lockAxis,
+  rubberBand,
   containedWidth,
   counterText,
   indexOfFile,
@@ -78,6 +81,44 @@ describe('isPlainClick', () => {
     expect(isPlainClick({ ...click, ctrlKey: true })).toBe(false);
     expect(isPlainClick({ ...click, shiftKey: true })).toBe(false);
     expect(isPlainClick({ ...click, altKey: true })).toBe(false);
+  });
+});
+
+describe('lockAxis', () => {
+  it('waits for 10px of movement, then locks to the axis moved along more', () => {
+    expect(lockAxis(6, 6)).toBeNull();
+    expect(lockAxis(12, 3)).toBe('x');
+    expect(lockAxis(-3, 12)).toBe('y');
+    expect(lockAxis(-9, -9)).toBe('x');
+  });
+});
+
+describe('rubberBand', () => {
+  it('moves less than the finger, never past the limit, and keeps the direction', () => {
+    expect(rubberBand(0, 60)).toBe(0);
+    expect(rubberBand(50, 60)).toBeGreaterThan(0);
+    expect(rubberBand(50, 60)).toBeLessThan(50);
+    expect(rubberBand(10_000, 60)).toBeLessThan(60);
+    expect(rubberBand(-50, 60)).toBe(-rubberBand(50, 60));
+    expect(rubberBand(50, 0)).toBe(0);
+  });
+});
+
+describe('dragOffset', () => {
+  const both = { hasPrev: true, hasNext: true, size: 400 };
+  it('follows the finger sideways when there is a photo that way', () => {
+    expect(dragOffset('x', -120, 30, both)).toEqual({ x: -120, y: 0 });
+    expect(dragOffset('x', 120, 30, both)).toEqual({ x: 120, y: 0 });
+  });
+  it('rubber-bands past the first and last photo', () => {
+    const first = dragOffset('x', 120, 0, { ...both, hasPrev: false });
+    expect(Math.abs(first.x)).toBeLessThan(60);
+    expect(first.x).toBeGreaterThan(0);
+    expect(dragOffset('x', -120, 0, { ...both, hasNext: false }).x).toBeGreaterThan(-60);
+  });
+  it('follows down toward a close, but not up', () => {
+    expect(dragOffset('y', 20, 150, both)).toEqual({ x: 0, y: 150 });
+    expect(dragOffset('y', 0, -80, both)).toEqual({ x: 0, y: 0 });
   });
 });
 

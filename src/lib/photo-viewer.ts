@@ -33,6 +33,8 @@ import {
   classifySwipe,
   containedWidth,
   counterText,
+  dragOffset,
+  lockAxis,
   parsePrefs,
   photoKey,
   PREFS_KEY,
@@ -75,6 +77,8 @@ export interface ViewerDeps {
   isVisible?: (link: HTMLAnchorElement) => boolean;
   /** How long the share status stays, in ms. */
   statusMs?: number;
+  /** Whether to skip the slide between photos; defaults to `prefers-reduced-motion` (true without matchMedia). */
+  reducedMotion?: () => boolean;
 }
 
 export interface PhotoViewer {
@@ -185,6 +189,8 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
   const isSmall = deps.isSmall ?? (() => !!win.matchMedia?.('(max-width: 47.99rem)').matches);
   const isVisible = deps.isVisible ?? defaultVisible;
   const statusMs = deps.statusMs ?? 4000;
+  const reducedMotion =
+    deps.reducedMotion ?? (() => !win.matchMedia || win.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const shortcuts = dialog.dataset.shortcuts === 'true';
   // A gig page names its one R2 folder on the root; a mixed page (/gallery) doesn't, so keys name the gig.
   const qualified = !root.dataset.slug;
@@ -196,6 +202,7 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     stage: q<HTMLElement>('stage'),
     image: doc.createElement('img'),
     placeholder: doc.createElement('img'),
+    peek: doc.createElement('img'),
     prev: q<HTMLButtonElement>('prev'),
     next: q<HTMLButtonElement>('next'),
     close: q<HTMLButtonElement>('close'),
@@ -224,8 +231,14 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
   el.image.alt = '';
   el.image.decoding = 'async';
   el.image.dataset.pvImage = '';
-  el.placeholder.hidden = el.image.hidden = true;
-  el.frame?.replaceChildren(el.placeholder, el.image);
+  // The neighbouring photo, beside the current one while a sideways drag or slide is under way.
+  el.peek.className = 'pv-image pv-peek';
+  el.peek.alt = '';
+  el.peek.setAttribute('aria-hidden', 'true');
+  el.peek.decoding = 'async';
+  el.peek.dataset.pvPeek = '';
+  el.placeholder.hidden = el.image.hidden = el.peek.hidden = true;
+  el.frame?.replaceChildren(el.placeholder, el.image, el.peek);
 
   let prefs: ViewPrefs = parsePrefs(safeGet());
   let entries: Entry[] = [];
@@ -435,9 +448,14 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     if (index !== -1) openAt(index, history);
   };
 
-  const move = (delta: number) => {
+  const go = (delta: number) => {
     const next = stepIndex(current, delta, entries.length);
     if (next !== null) openAt(next, 'replace');
+  };
+  /** A button or key press: finishes any slide first, then moves at once. */
+  const move = (delta: number) => {
+    if (slideTimer !== undefined) finishSlide();
+    go(delta);
   };
 
   const setStatus = (text: string) => {
@@ -497,6 +515,7 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
   };
 
   const onClosed = () => {
+    if (slideTimer !== undefined) stopSlide();
     clearTimeout(statusTimer);
     if (el.status) el.status.textContent = '';
     if (el.help) el.help.hidden = true;
@@ -523,45 +542,141 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     if (dialog.open) layout();
   };
 
-  // Swipes on touch and pen (pointer events). The frame follows the finger along the swipe's axis,
-  // measured in the photo's own frame, so a sideways photo swipes the way it's held.
-  let drag: { id: number; x: number; y: number; t: number } | null = null;
-  const resetFrame = () => {
+  // Swipes on touch and pen (pointer events), in the photo's own frame, so a sideways photo swipes
+  // the way it's held. After AXIS_LOCK px the drag locks to one axis: sideways the photo follows the
+  // finger (with a rubber band at the first and last photo), down it follows toward a close. On
+  // release it slides to the next or previous photo, closes, or springs back.
+  let drag: { id: number; x: number; y: number; t: number; axis: 'x' | 'y' | null } | null = null;
+  let slideTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The move a slide is about to make, while it's under way. */
+  let pendingMove: number | null = null;
+  const SLIDE_MS = 220;
+  /** The gap between the photo and its neighbour while they move together, in px. */
+  const PEEK_GAP = 24;
+  /** Places the frame; `animate` lets the CSS transition run (a spring back or a slide). */
+  const setFrame = (x: number, y: number, animate: boolean) => {
     if (!el.frame) return;
-    el.frame.classList.remove('is-dragging');
-    el.frame.style.transform = '';
+    el.frame.classList.toggle('is-dragging', !animate);
+    el.frame.style.transform = x || y ? `translate(${x}px, ${y}px)` : '';
+  };
+  const hasStep = (delta: number) => stepIndex(current, delta, entries.length) !== null;
+  /** Best image already loaded for the photo `delta` away: the preloaded fit, else the grid's. */
+  const neighbourSrc = (delta: number): string => {
+    const index = stepIndex(current, delta, entries.length);
+    const entry = index === null ? undefined : entries[index];
+    if (!entry) return '';
+    const pre = preloads.get(keyOf(entry.photo));
+    if (pre?.complete && pre.naturalWidth > 0) return pre.currentSrc || pre.src;
+    const grid = entry.link.querySelector<HTMLImageElement>('img[srcset]');
+    if (grid?.complete && grid.naturalWidth > 0) return grid.currentSrc || grid.src;
+    return entry.photo.placeholder ?? '';
+  };
+  let peekTimer: ReturnType<typeof setTimeout> | undefined;
+  const hidePeek = () => {
+    clearTimeout(peekTimer);
+    el.peek.hidden = true;
+    el.peek.dataset.pvPeek = '';
+  };
+  /** Hides the neighbour once the frame has sprung back (the frame's transition, --duration-base). */
+  const hidePeekSoon = () => {
+    clearTimeout(peekTimer);
+    peekTimer = setTimeout(hidePeek, reducedMotion() ? 0 : 300);
+  };
+  /** Shows the neighbour on the side it would come in from (`delta` 1 = next, on the right). */
+  const showPeek = (delta: number) => {
+    clearTimeout(peekTimer);
+    const src = hasStep(delta) ? neighbourSrc(delta) : '';
+    if (!src || !el.frame) {
+      hidePeek();
+      return;
+    }
+    if (el.peek.getAttribute('src') !== src) el.peek.src = src;
+    el.peek.dataset.pvPeek = String(delta);
+    el.peek.style.translate = `${delta * (el.frame.clientWidth + PEEK_GAP)}px 0`;
+    el.peek.hidden = false;
+  };
+  const stopSlide = () => {
+    clearTimeout(slideTimer);
+    slideTimer = undefined;
+    pendingMove = null;
+    el.frame?.classList.remove('is-sliding');
+    hidePeek();
+    setFrame(0, 0, false);
+  };
+  /** Ends a slide at once and makes its move (at its end, or early for a second swipe, key or button). */
+  const finishSlide = () => {
+    const delta = pendingMove;
+    stopSlide();
+    if (delta !== null) go(delta);
+  };
+  /**
+   * Slides the photo and its neighbour across together, then swaps the neighbour in as the photo,
+   * so there's never a blank between them.
+   */
+  const slide = (delta: 1 | -1) => {
+    const frame = el.frame;
+    const size = frame?.clientWidth ?? 0;
+    if (!frame || !size || reducedMotion()) {
+      hidePeek();
+      setFrame(0, 0, false);
+      go(delta);
+      return;
+    }
+    showPeek(delta);
+    frame.classList.add('is-sliding');
+    setFrame(-delta * (size + PEEK_GAP), 0, true);
+    pendingMove = delta;
+    slideTimer = setTimeout(finishSlide, SLIDE_MS);
   };
   const onPointerDown = (event: PointerEvent) => {
     if (event.pointerType === 'mouse') return;
+    if (slideTimer !== undefined) finishSlide();
     if (drag) {
       // A second finger (a pinch): not a swipe.
       drag = null;
-      resetFrame();
+      hidePeek();
+      setFrame(0, 0, true);
       return;
     }
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, t: event.timeStamp };
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, t: event.timeStamp, axis: null };
     el.stage?.setPointerCapture?.(event.pointerId);
   };
   const onPointerMove = (event: PointerEvent) => {
     if (!drag || event.pointerId !== drag.id || !el.frame) return;
     const { dx, dy } = toPhotoFrame(event.clientX - drag.x, event.clientY - drag.y, rotated());
-    el.frame.classList.add('is-dragging');
-    el.frame.style.transform =
-      Math.abs(dx) >= Math.abs(dy) ? `translateX(${dx}px)` : `translateY(${Math.max(0, dy)}px)`;
+    drag.axis ??= lockAxis(dx, dy);
+    if (!drag.axis) return;
+    const offset = dragOffset(drag.axis, dx, dy, {
+      hasPrev: hasStep(-1),
+      hasNext: hasStep(1),
+      size: el.frame.clientWidth,
+    });
+    setFrame(offset.x, offset.y, false);
+    if (drag.axis === 'x' && dx) showPeek(dx < 0 ? 1 : -1);
   };
   const onPointerUp = (event: PointerEvent) => {
     if (!drag || event.pointerId !== drag.id) return;
     const { dx, dy } = toPhotoFrame(event.clientX - drag.x, event.clientY - drag.y, rotated());
-    const swipe = classifySwipe({ dx, dy, dt: event.timeStamp - drag.t });
+    const axis = drag.axis ?? lockAxis(dx, dy);
+    const dt = event.timeStamp - drag.t;
     drag = null;
-    resetFrame();
-    if (swipe === 'next') move(1);
-    else if (swipe === 'prev') move(-1);
-    else if (swipe === 'close') dialog.close();
+    const swipe =
+      axis === 'x' ? classifySwipe({ dx, dy: 0, dt }) : axis === 'y' ? classifySwipe({ dx: 0, dy, dt }) : null;
+    if (swipe === 'next' && hasStep(1)) slide(1);
+    else if (swipe === 'prev' && hasStep(-1)) slide(-1);
+    else if (swipe === 'close') {
+      setFrame(0, 0, false);
+      dialog.close();
+    } else {
+      // Too short or slow, or past the ends: spring back.
+      hidePeekSoon();
+      setFrame(0, 0, true);
+    }
   };
   const onPointerCancel = () => {
     drag = null;
-    resetFrame();
+    hidePeekSoon();
+    setFrame(0, 0, true);
   };
 
   const onPrev = () => move(-1);
