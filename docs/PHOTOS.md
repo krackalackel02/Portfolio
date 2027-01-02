@@ -51,7 +51,10 @@ For each JPEG it uploads to `r2:portfolio-images/<slug>/`:
 | `<file>.jpg`              | The export itself, served with `Content-Disposition: attachment` (download) |
 | `<file>.meta.json`        | Width, height, sizes and camera settings (never GPS), for step 3            |
 
-A photo narrower than 800px gets a single WebP at its own width. Uploads use `rclone copy --ignore-existing` and never
+A photo narrower than 800px gets a single WebP at its own width. Every file is uploaded with
+`Cache-Control: public, max-age=2592000` (30 days), so browsers keep photos instead of downloading them again. Photos
+uploaded before this was added don't have the header. The simplest fix is a Cloudflare Cache Rule on the gallery domain;
+there is also an opt-in `sync.py set-cache-headers` command (see `SKILL.md`). Uploads use `rclone copy --ignore-existing` and never
 mirror or delete, so nothing in the bucket is overwritten or removed. See the skill's `SKILL.md` for setup and the
 `--replace` option for re-edited photos.
 

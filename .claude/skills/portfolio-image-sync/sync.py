@@ -12,6 +12,9 @@ Usage:
   sync.py apply --all [--replace ...]
   sync.py set-slug "<event folder>" <slug>
   sync.py adopt                         record photos already in R2 as done
+  sync.py set-cache-headers [--only SLUG[,SLUG...]] [--dry-run | --apply]
+                                        add the cache header to photos already in R2
+                                        (dry run unless --apply; needs the owner's OK)
 
 State (hash cache, ledger, slug map, converted files) lives outside the repo in
 ~/Library/Application Support/portfolio-image-sync/.
@@ -260,12 +263,44 @@ def convert(item):
     return out, meta, gps
 
 
+# 30 days. Not "immutable": --replace re-uploads under the same file name.
+CACHE_CONTROL = "public, max-age=2592000"
+
+
 def upload(out, slug, overwrite):
     extra = [] if overwrite else ["--ignore-existing"]
-    run(["rclone", "copy", str(out), f"{REMOTE}/{slug}", "--include", "*.webp", *extra])
+    cache = ["--header-upload", f"Cache-Control: {CACHE_CONTROL}"]
+    run(["rclone", "copy", str(out), f"{REMOTE}/{slug}", "--include", "*.webp", *cache, *extra])
     run(["rclone", "copy", str(out), f"{REMOTE}/{slug}", "--include", "*.jpg",
-         "--header-upload", "Content-Disposition: attachment", *extra])
-    run(["rclone", "copy", str(out), f"{REMOTE}/{slug}", "--include", "*.meta.json", *extra])
+         "--header-upload", "Content-Disposition: attachment", *cache, *extra])
+    run(["rclone", "copy", str(out), f"{REMOTE}/{slug}", "--include", "*.meta.json", *cache, *extra])
+
+
+def cache_header_cmds(slugs=None, apply=False):
+    """rclone commands that add Cache-Control to objects already in R2, in place.
+
+    Each photo file is server-side copied onto itself: R2 rewrites the object's metadata
+    without the bytes passing through this machine. `copy` never deletes anything.
+    - the second remote name ("r2,no_check_bucket=true:") stops rclone treating source and
+      destination as the same file and skipping it; --server-side-across-configs keeps the
+      copy server-side between the two names.
+    - --ignore-times forces the copy even though the file is unchanged.
+    - --metadata keeps the existing Content-Type, Content-Disposition and mtime;
+      --metadata-set adds Cache-Control.
+    Without apply, rclone runs with --dry-run and only lists what it would do.
+    """
+    remote, bucket = REMOTE.split(":", 1)
+    paths = [f"/{s}" for s in sorted(slugs)] if slugs else [""]
+    cmds = []
+    for path in paths:
+        cmd = ["rclone", "copy", f"{REMOTE}{path}", f"{remote},no_check_bucket=true:{bucket}{path}",
+               "--server-side-across-configs", "--ignore-times", "--metadata",
+               "--metadata-set", f"cache-control={CACHE_CONTROL}",
+               "--include", "*.webp", "--include", "*.jpg", "--include", "*.meta.json", "-v"]
+        if not apply:
+            cmd.append("--dry-run")
+        cmds.append(cmd)
+    return cmds
 
 
 def print_plan(plan, missing, rclone):
@@ -307,8 +342,24 @@ def parse_only(argv):
     return {v.strip() for group in vals for v in group.split(",") if v.strip()}
 
 
+def set_cache_headers(argv):
+    apply = "--apply" in argv and "--dry-run" not in argv  # dry run is the default and wins
+    if not have_rclone():
+        sys.exit("rclone with an 'r2' remote is required. See SKILL.md, Setup.")
+    print("APPLY: changing live objects in R2." if apply else
+          "DRY RUN: nothing in R2 changes. Rerun with --apply, only with the owner's OK.")
+    for cmd in cache_header_cmds(parse_only(argv), apply=apply):
+        print("$ " + " ".join(f'"{a}"' if any(ch in a for ch in ' ,*') else a for a in cmd), flush=True)
+        r = subprocess.run(cmd)
+        if r.returncode != 0:
+            sys.exit(r.returncode)
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else "plan"
+    if cmd == "set-cache-headers":
+        set_cache_headers(argv)  # R2 only: no Drive needed
+        return
     if not PHOTOGRAPHY.is_dir():
         sys.exit(f"Photography folder not found: {PHOTOGRAPHY}. Is Google Drive running?")
     cache = load("hashcache.json", {})

@@ -32,6 +32,8 @@ Everything goes through [sync.py](sync.py) (Python 3 stdlib, plus `sips`, `cwebp
   - `<file>-800/1600/2400.webp`: only sizes ≤ the original width
   - `<file>-placeholder.webp`: 24px wide
   - `<file>.meta.json`: width, height, sizes, source folder and camera specs. It never includes GPS. This is the only thing passed to `portfolio-content`.
+- **Browser caching.** Every file is uploaded with `Cache-Control: public, max-age=2592000` (30 days), so visitors
+  don't re-download photos. It isn't `immutable`, because `--replace` re-uploads under the same name.
 - **Never overwrites.** Uploads use `rclone copy --ignore-existing`, never `sync`. A re-edited photo is only
   replaced with an explicit `--replace <slug>/<file>`.
 - **No repeated work.** State lives in `~/Library/Application Support/portfolio-image-sync/`:
@@ -72,6 +74,23 @@ Everything goes through [sync.py](sync.py) (Python 3 stdlib, plus `sips`, `cwebp
 - Create the remote without keys: `rclone config create r2 s3 provider=Cloudflare endpoint=https://<account-id>.r2.cloudflarestorage.com acl=private no_check_bucket=true`.
 - The user creates an R2 Account API token with **Object Read & Write on `portfolio-images` only** (dashboard → R2 → Manage API tokens). Then they add the keys **in their own Terminal**, never through `!`, so the secret stays out of the chat: `rclone config update r2 access_key_id=... secret_access_key=...`.
 - Check it with `rclone lsf r2:portfolio-images`.
+
+## Adding the cache header to photos uploaded before it existed (owner's OK first)
+
+Photos uploaded before the cache header was added don't have it. Uploading again won't fix them, because uploads skip
+files already in R2. Two ways to fix it:
+
+1. **Preferred: a Cloudflare Cache Rule** on the gallery domain (edge and browser TTL 30 days). It covers old and new
+   photos without touching the bucket. The owner sets it up when the custom domain is attached.
+2. **`sync.py set-cache-headers`** rewrites the header on objects already in R2, in place:
+   ```bash
+   python3 .claude/skills/portfolio-image-sync/sync.py set-cache-headers [--only <slug>[,<slug>...]]   # dry run: lists files
+   python3 .claude/skills/portfolio-image-sync/sync.py set-cache-headers --apply [--only <slug>]       # changes live objects
+   ```
+   It is a dry run unless `--apply` is given, and `--dry-run` always wins. Each file is server-side copied onto itself
+   with `rclone copy` (never `sync`), so nothing is downloaded, re-uploaded or deleted, and the existing Content-Type and
+   Content-Disposition are kept. **Never run `--apply` without the owner's explicit OK**, because it changes live data.
+   Try it on one slug first and check with `rclone lsjson -M r2:portfolio-images/<slug>`.
 
 ## Don'ts
 
