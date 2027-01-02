@@ -1,6 +1,7 @@
 ---
 import { getEntry } from 'astro:content';
 import { isEnabled } from '../../config/features';
+import { adminEnabled } from '../admin/config';
 import { analyticsEnabled } from '../lib/analytics-flag';
 import { INSTAGRAM_URL, SITE_NAV, ariaCurrent, enabledNav } from '../lib/nav';
 import { DEFAULT_COPYRIGHT } from '../lib/title';
@@ -17,6 +18,8 @@ interface Props {
   licensing?: boolean;
   /** Show the Events link. Defaults to the `events` flag. */
   events?: boolean;
+  /** Show the admin link. Defaults to adminEnabled(): on only when /admin/ is built. */
+  admin?: boolean;
   /** Passed to VersionLabel; defaults to the `versionLabel` flag. */
   versionLabel?: boolean;
 }
@@ -27,6 +30,7 @@ const {
   analytics = analyticsEnabled(),
   licensing = isEnabled('licensing'),
   events = isEnabled('events'),
+  admin = adminEnabled(),
   versionLabel,
 } = Astro.props;
 
@@ -56,6 +60,14 @@ const linkClass =
           Instagram
         </a>
       </li>
+      {/* Only when /admin/ is built, so the shipped site never links to a missing page. The page is noindex. */}
+      {admin && (
+        <li>
+          <a href="/admin/" rel="nofollow" aria-current={ariaCurrent('/admin/', pathname)} class={linkClass}>
+            admin
+          </a>
+        </li>
+      )}
     </ul>
   </nav>
   {/* Plain link to the top: works without JS, and stands in for the floating button, which hides while the footer is on screen. */}

@@ -1,5 +1,5 @@
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { getAllByRole, getByRole, queryByRole, within } from '@testing-library/dom';
 import BaseLayout from '../../src/layouts/BaseLayout.astro';
@@ -8,6 +8,7 @@ import Footer from '../../src/components/Footer.astro';
 import ThemeToggle from '../../src/components/ThemeToggle.astro';
 import Wordmark from '../../src/components/Wordmark.astro';
 import { INSTAGRAM_URL } from '../../src/lib/nav';
+import { TEST_ADMIN_ENV } from '../../src/admin/config';
 import { THEME_INIT_SCRIPT } from '../../src/lib/theme';
 import { VIEWPORT } from '../../src/lib/head';
 
@@ -230,6 +231,39 @@ describe('Footer', () => {
     expect(el.textContent).not.toContain('Visits are counted anonymously');
     expect(queryByRole(el, 'link', { name: 'Licensing' })).toBeNull();
     expect(el.querySelector('[data-testid="app-version"]')).toBeNull();
+  });
+
+  describe('admin link', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('is absent when the admin panel is off, the shipped default', async () => {
+      for (const el of [await footer(), await footer({ admin: false })]) {
+        expect(queryByRole(el, 'link', { name: 'admin' })).toBeNull();
+        expect(el.querySelector('a[href^="/admin"]')).toBeNull();
+      }
+    });
+
+    it('comes last in the footer nav, nofollow, when the admin panel is on', async () => {
+      const el = await footer({ admin: true });
+      const links = within(getByRole(el, 'navigation', { name: 'Footer' })).getAllByRole('link');
+      const last = links.at(-1);
+      expect(last?.textContent?.trim()).toBe('admin');
+      expect(last?.getAttribute('href')).toBe('/admin/');
+      expect(last?.getAttribute('rel')).toBe('nofollow');
+      expect(last?.className).toBe(links[0]?.className);
+    });
+
+    it('follows adminEnabled() by default, so the admin test build shows it', async () => {
+      vi.stubEnv(TEST_ADMIN_ENV, 'true');
+      expect(getByRole(await footer(), 'link', { name: 'admin' }).getAttribute('href')).toBe('/admin/');
+    });
+
+    it('is marked current on the admin page', async () => {
+      const el = await footer({ admin: true, pathname: '/admin/' });
+      expect(getByRole(el, 'link', { name: 'admin' }).getAttribute('aria-current')).toBe('page');
+    });
   });
 
   it('has no axe violations', async () => {

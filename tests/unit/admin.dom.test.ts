@@ -82,7 +82,9 @@ describe('AdminPage', () => {
       'ratings',
     ]);
     expect(doc.querySelector('[data-admin-shell]')?.hasAttribute('hidden')).toBe(true);
-    expect(doc.querySelector('a[href^="/admin"]')).toBeNull();
+    // Not in the header nav; the footer's admin link is the only one (DECISIONS.md).
+    expect(doc.querySelector('header a[href^="/admin"]')).toBeNull();
+    expect([...doc.querySelectorAll('a[href^="/admin"]')].map((a) => a.closest('footer') !== null)).toEqual([true]);
     expect(await axe(doc.documentElement, axeOptions)).toHaveNoViolations();
   });
 
