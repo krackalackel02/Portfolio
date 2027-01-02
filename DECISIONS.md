@@ -348,6 +348,10 @@ The photo list is `[data-gallery-photos]`, with `data-slug` and, for gigs, `data
 
 `/gallery/artists/<slug>/` shows the artist's name, a breadcrumb ("gallery / artists / 1 gig"), and their gigs through `GalleryIndex filters={false}`. It also carries the artist's `data-music` JSON. `/gallery/artists/` is a plain list of artists with gig counts. Gig pages and artist pages both emit `{"artist": "<slug>", "title": "<name>", "music"?: {…}}` through `musicJson()`, which escapes `<`, `>` and `&` so a title can't end the script early. `music` is left out when the artist file has none.
 
+### Artist links
+
+Artist files take an optional `links` block: `instagram` (a profile on instagram.com), `website` (any https URL) and `spotify` (an `open.spotify.com/artist/<id>` page). Each is checked for the right host and page type (`artistLinksSchema`). They show on the artist page under the name, and next to each name (headliner and support) on gig pages, through `ArtistLinks.astro` and `artistLinks()` in `src/lib/artist-links.ts`. The visible text is short ("instagram", "website", "spotify") and the accessible name names the artist ("Elmiene on Instagram"), so the links stay clear when a headliner and a support act sit side by side. They open in the same tab with `rel="noopener"`. Only official accounts are listed, each confirmed from the artist's own site, label, agency or a maintained music database; the sources are in PR #19. A support act's artist file may hold just `name` and `links`. TikTok, X and YouTube were left out to keep the row short; they can be added to the schema later.
+
 ### Shared pieces
 
 `countLabel(n, one, many)` (`src/lib/count.ts`) words every count: the cover photo count, the /gallery status, the artist breadcrumb and the artists list. `Breadcrumb.astro` is the meta line on gallery pages: an `<ol>` in `<nav aria-label="Breadcrumb">`, whose last item has `aria-current="page"`. `trimDescription` and `checkDescription` count code points, so an emoji is never split.
