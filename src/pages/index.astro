@@ -66,9 +66,9 @@ const entrance = isEnabled('heroEntrance');
 <script>
   import { gsap } from 'gsap';
   import { initHeroEntrance, sessionStore } from '../lib/hero-entrance';
+  import { onPage } from '../lib/lifecycle';
 
-  // Once #14 merges, move this to onPage() in src/lib/lifecycle.ts, keeping the cleanup it returns, so it
-  // re-runs after view-transition navigations.
-  const hero = document.querySelector('[data-hero]');
-  if (hero) initHeroEntrance(hero, gsap, sessionStore());
+  // Runs on each visit to the home page, including after a view-transition navigation; the returned
+  // cleanup (GSAP's matchMedia revert) runs before the page is swapped out.
+  onPage('[data-hero]', (hero) => initHeroEntrance(hero, gsap, sessionStore()));
 </script>

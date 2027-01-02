@@ -240,7 +240,7 @@ The crop point is `85% 40%`. At 320–430px that keeps the two masked figures on
 
 The text sits on two black gradients: one over the lower photo, and one on the text block itself. It also has a soft text shadow. Measured against the brightest 2% of pixels behind each line of text (with the shadow off), contrast is at least 8.2:1 from 320×568 to 1440×900, and 9.4:1 on a landscape phone. It's white in both themes.
 
-The entrance (text only, never the photo, so LCP isn't delayed) runs once per session inside `gsap.matchMedia('(prefers-reduced-motion: no-preference)')`. When the page lifecycle helper (`onPage()` in `src/lib/lifecycle.ts`, #14) lands, the script moves to it and keeps the cleanup `initHeroEntrance` returns.
+The entrance (text only, never the photo, so LCP isn't delayed) runs once per session inside `gsap.matchMedia('(prefers-reduced-motion: no-preference)')`. The script runs through `onPage('[data-hero]', …)` from `src/lib/lifecycle.ts`, so it runs again after a view-transition navigation, and GSAP's `matchMedia` revert runs before the page is swapped out.
 
 ### SEO
 
