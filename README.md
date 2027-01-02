@@ -10,7 +10,7 @@ significant choices are recorded in [`DECISIONS.md`](DECISIONS.md).
 
 ## Requirements
 
-- Node.js 22.23.4 or later (`engines` in `package.json`; CI uses the current LTS)
+- Node.js 22 (`engines` in `package.json` is `22.x`, so Vercel builds on Node 22 too)
 - npm
 - Python 3 (for the project skills and their tests)
 
