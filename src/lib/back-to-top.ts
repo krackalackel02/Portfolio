@@ -68,8 +68,10 @@ export function setUpBackToTop(button: HTMLElement, win: Window = window): () =>
   };
 
   const observers: IntersectionObserver[] = [];
-  if (sentinel && 'IntersectionObserver' in win) {
-    const top = new win.IntersectionObserver(
+  // Missing in very old browsers: then the button just stays hidden, and the footer link is there.
+  const Observer = (win as Window & { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
+  if (sentinel && Observer) {
+    const top = new Observer(
       (entries) => {
         const last = entries[entries.length - 1];
         if (!last) return;
@@ -81,8 +83,8 @@ export function setUpBackToTop(button: HTMLElement, win: Window = window): () =>
     top.observe(sentinel);
     observers.push(top);
   }
-  if (footer && 'IntersectionObserver' in win) {
-    const foot = new win.IntersectionObserver((entries) => {
+  if (footer && Observer) {
+    const foot = new Observer((entries) => {
       const last = entries[entries.length - 1];
       if (!last) return;
       state.footerInView = last.isIntersecting;
