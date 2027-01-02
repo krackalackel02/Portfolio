@@ -104,37 +104,40 @@ The logic is in `src/lib/version.ts`.
   too (the owner changes the ruleset; they only run when their folder exists).
 - Every pull request gets a Vercel preview deploy. Vercel's own deploys for `main` are off (`vercel.json`).
 - Production deploys only from a `vX.Y.Z` tag on `main`: `.github/workflows/deploy.yml` re-runs the full
-  CI, then deploys to Vercel. Only admins (and the release workflow) can create `v*` tags.
+  CI, then deploys to Vercel. Only admins can create `v*` tags (release-please makes them with the owner's token).
 
 ### Releasing
 
 Day to day: **merge the Release PR, and the site deploys.**
 
-**One-time setup (Paul).** Until both of these are on, the Release workflow on `main` fails harmlessly: no PR,
-no tag and no deploy.
+**One-time setup (Paul): the release token.** release-please needs its own token, because pull requests and
+tags made with the default `GITHUB_TOKEN` don't start other workflows: the Release PR would never get its
+required checks, and the tag would never deploy. Until the secret exists, the Release workflow on `main` skips
+with a notice: no PR, no tag and no deploy.
 
-1. Settings → Actions → General → Workflow permissions: tick **"Allow GitHub Actions to create and approve
-   pull requests"**, so release-please can open the Release PR.
-2. Settings → Rules → Rulesets → **"Protect release tags"** → Bypass list → Add bypass → **GitHub Actions**
-   (under Apps) → Always allow, so release-please can create the `v*` tag. Or by CLI, keeping the admin role:
+1. GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new
+   token. Resource owner: you. Repository access: **Only select repositories → Portfolio**.
+2. Repository permissions: **Contents: Read and write** (tags and releases) and **Pull requests: Read and
+   write** (the Release PR and its labels). Metadata: Read-only is added automatically. Nothing else.
+3. Expiration: pick a date (GitHub allows up to a year), and put a reminder in your calendar a week before.
+4. Save it as the repository secret **`RELEASE_PLEASE_TOKEN`** (Settings → Secrets and variables → Actions).
 
-   ```sh
-   gh api -X PUT repos/krackalackel02/Portfolio/rulesets/31062873 --input - <<'JSON'
-   {"bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"},
-                     {"actor_id":15368,"actor_type":"Integration","bypass_mode":"always"}]}
-   JSON
-   ```
+The Release PR and the tag then come from your account, so the PR runs CI like any other PR and the tag passes
+the "Protect release tags" ruleset through the admin-role bypass. No Actions setting or ruleset change is
+needed. **Renewing:** before it expires, regenerate the token (same page, "Regenerate token") and paste the
+new value into the same secret. If it lapses, the Release workflow fails on `main` until it's replaced; nothing
+deploys by accident. Deploying also needs the `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` secrets.
 
 **How a release works:**
 
 1. Merge pull requests into `main` as usual. After each merge, release-please
    (`.github/workflows/release-please.yml`) opens or updates one pull request called
    "chore(main): release X.Y.Z". It bumps `package.json`, `.release-please-manifest.json` and
-   `CHANGELOG.md`, and the workflow starts CI on it.
+   `CHANGELOG.md`. CI runs on it like on any pull request.
 2. When you want the live site updated, merge that Release PR.
-3. release-please creates the `vX.Y.Z` tag and GitHub release, then calls `deploy.yml`. It checks the tag is
-   `vX.Y.Z` and on `main`, runs the full CI on the tagged commit, and deploys that commit to Vercel production.
-   Deploys run one at a time.
+3. release-please creates the `vX.Y.Z` tag and GitHub release. The tag push starts `deploy.yml`, the only deploy
+   path: it checks the tag is `vX.Y.Z` and on `main`, runs the full CI on the tagged commit, and deploys that
+   commit to Vercel production. Deploys run one at a time.
 
 The version comes from commit messages since the last release: `feat:` bumps the minor version, `fix:`,
 `perf:`, `refactor:` and `content:` bump the patch version, and `feat!:` or a `BREAKING CHANGE:` footer bumps
@@ -152,9 +155,8 @@ git commit --allow-empty -m "docs: launch the site" -m "Release-As: 1.0.0"
 Keep the footer in the merge message. The Release PR then says 1.0.0, and merging it is the launch. Later
 releases go back to normal version bumps.
 
-An admin can still deploy by pushing a `vX.Y.Z` tag on `main` by hand; `deploy.yml` runs the same checks.
-There's no `production` environment policy yet. If you add one that limits branches or tags, allow `main`
-as well as `v*` tags, because a deploy started by the Release workflow runs from `main`.
+An admin can also deploy by pushing a `vX.Y.Z` tag on `main` by hand; it's the same `deploy.yml` run with the
+same checks. There's no `production` environment policy yet. If you add one, allow `v*` tags.
 
 ## Reviews
 

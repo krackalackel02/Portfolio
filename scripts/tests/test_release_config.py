@@ -95,22 +95,42 @@ class ReleaseWorkflowTest(unittest.TestCase):
     def test_action_pinned_by_commit(self):
         self.assertRegex(self.release, r"uses: googleapis/release-please-action@[0-9a-f]{40}\b")
 
-    def test_release_calls_deploy_with_the_tag(self):
-        self.assertIn("uses: ./.github/workflows/deploy.yml", self.release)
-        self.assertIn("release_created == 'true'", self.release)
-        self.assertIn("tag: ${{ needs.release-please.outputs.tag_name }}", self.release)
-        self.assertNotIn("secrets: inherit", self.release)
-        for name in ("VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"):
-            self.assertIn(f"{name}: ${{{{ secrets.{name} }}}}", self.release)
+    def test_release_uses_the_owner_token(self):
+        # GITHUB_TOKEN's PRs and tags don't start workflows: the Release PR would never get its required
+        # checks, and the tag would never deploy.
+        self.assertIn("token: ${{ secrets.RELEASE_PLEASE_TOKEN }}", self.release)
+        self.assertNotIn("github.token", self.release)
+        self.assertNotIn("GITHUB_TOKEN }}", self.release)
 
-    def test_deploy_keeps_both_triggers_and_the_main_check(self):
-        self.assertIn("tags: ['v*.*.*']", self.deploy)
-        self.assertRegex(self.deploy, r"workflow_call:\s+inputs:\s+tag:")
+    def test_release_skips_without_the_token(self):
+        self.assertIn("HAS_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN != '' }}", self.release)
+        self.assertIn("if: steps.token.outputs.present == 'true'", self.release)
+        self.assertIn("::notice", self.release)
+
+    def test_release_needs_no_write_permissions(self):
+        # The owner's token does the writing; the workflow's own GITHUB_TOKEN stays read-only.
+        self.assertNotRegex(self.release, r":\s*write\b")
+
+    def test_one_deploy_path(self):
+        # The tag push is the only way into deploy.yml. If the release workflow also called it, a
+        # release made with the owner's token would deploy twice.
+        self.assertNotIn("deploy.yml", self.release.split("\non:", 1)[1])
+        self.assertNotIn("workflow_call", self.deploy)
+        self.assertNotIn("workflow_dispatch", self.deploy)
+        self.assertRegex(self.deploy, r"on:\s+push:\s+tags: \['v\*\.\*\.\*'\]\s+permissions:")
+
+    def test_deploy_checks_the_tag_is_on_main(self):
+        self.assertIn("TAG: ${{ github.ref_name }}", self.deploy)
         self.assertIn("git merge-base --is-ancestor", self.deploy)
         self.assertIn("is not on main; refusing to deploy", self.deploy)
 
+    def test_deploy_uses_node_22(self):
+        # package.json pins engines to 22.x; lts/* would drift to a newer major.
+        self.assertNotIn("lts/*", self.deploy)
+        self.assertRegex(self.deploy, r"node-version(-file)?: ('22'|\.nvmrc)")
+
     def test_ci_tests_the_tag_commit(self):
-        self.assertRegex(self.deploy, r"uses: ./.github/workflows/ci.yml\s+with:\s+ref: \$\{\{ inputs.tag \|\| github.ref \}\}")
+        self.assertRegex(self.deploy, r"uses: ./.github/workflows/ci.yml\s+with:\s+ref: \$\{\{ github.ref \}\}")
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         checkouts = ci.count("uses: actions/checkout@")
         self.assertGreater(checkouts, 0)

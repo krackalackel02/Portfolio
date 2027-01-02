@@ -2,25 +2,13 @@ name: Deploy production
 
 # Production deploys only from a version tag (vX.Y.Z) on main, and only after the full CI passes.
 # Vercel's own Git deploys for main are off (vercel.json); PR preview deploys still happen.
-# Two ways in, same checks:
-# - release-please.yml calls this with the tag it just created (the normal path: merge the Release PR).
-# - an admin pushes a vX.Y.Z tag by hand (tags made by GITHUB_TOKEN never trigger this path).
+# This is the only deploy path. The tag push starts it, whoever made the tag:
+# - release-please, when the Release PR is merged (it uses RELEASE_PLEASE_TOKEN, so its tag push
+#   starts workflows; see release-please.yml), or
+# - an admin pushing a vX.Y.Z tag by hand.
 on:
   push:
     tags: ['v*.*.*']
-  workflow_call:
-    inputs:
-      tag:
-        description: The vX.Y.Z tag to deploy
-        required: true
-        type: string
-    secrets:
-      VERCEL_TOKEN:
-        required: true
-      VERCEL_ORG_ID:
-        required: true
-      VERCEL_PROJECT_ID:
-        required: true
 
 permissions:
   contents: read
@@ -35,7 +23,7 @@ jobs:
           fetch-depth: 0
       - name: Check the tag
         env:
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           set -eu
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$TAG is not a vX.Y.Z tag; refusing to deploy."; exit 1; }
@@ -49,7 +37,7 @@ jobs:
     needs: tag-on-main
     uses: ./.github/workflows/ci.yml
     with:
-      ref: ${{ inputs.tag || github.ref }}
+      ref: ${{ github.ref }}
 
   deploy:
     name: Vercel production
@@ -67,10 +55,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ github.ref }}
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          # Same Node as package.json engines (22.x).
+          node-version: '22'
       # The Vercel CLI reads VERCEL_TOKEN from the environment. Pinned so a CLI release can't change a deploy.
       - run: npm install --global vercel@69.12.0
       - run: vercel pull --yes --environment=production
