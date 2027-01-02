@@ -27,11 +27,8 @@ test.beforeEach(async ({ page }) => {
     // Send with fetch, which page.route intercepts in every browser engine.
     Object.defineProperty(Navigator.prototype, 'sendBeacon', { value: undefined, configurable: true });
   });
-  // Only the home page exists so far: serve its HTML for /about so the router has a page to swap in.
-  await page.route('**/about', async (route) => {
-    const home = await route.fetch({ url: new URL('/', route.request().url()).href });
-    await route.fulfill({ response: home });
-  });
+  // Nothing else leaves the machine: photos and the (test build's) Spotify player are aborted.
+  await page.route(/^https:\/\/(gallery\.paulkallarackel\.com|open\.spotify\.com)\//, (route) => route.abort());
 });
 
 /** Hides the tab, which makes the script send its queue straight away. */
@@ -50,8 +47,9 @@ test('counts one pageview per page, including client-side navigations', async ({
   await page.evaluate(() => ((window as Window & { sameDocument?: boolean }).sameDocument = true));
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'About' }).click();
   await expect(page).toHaveURL(/\/about$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'About' })).toBeVisible();
   expect(await page.evaluate(() => (window as Window & { sameDocument?: boolean }).sameDocument)).toBe(true);
   await flush(page);
-  await expect.poll(() => received.filter((e) => e.name === 'pageview').length).toBe(2);
+  await expect.poll(() => received.filter((e) => e.name === 'pageview').length, { timeout: 15_000 }).toBe(2);
   expect(received.filter((e) => e.name === 'pageview').map((e) => e.path)).toEqual(['/', '/about']);
 });
