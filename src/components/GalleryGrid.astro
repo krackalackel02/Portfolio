@@ -5,15 +5,18 @@
  * Each photo links to its gig page (the no-JavaScript path) and carries the same `data-photo-*` hooks
  * as the gig pages' photos, inside a `[data-gallery-photos]` root, so the maximised view can open it
  * here too. See DECISIONS "Phase 5A" for the contract. Only the first photo gets `priority`. An artist
- * page passes `only` to show just the photos that artist is in.
+ * page passes `only` to show just the photos that artist is in. Clicking a photo opens it in the
+ * maximised view (PhotoViewer, DECISIONS "Phase 6"); each link also carries the card's title, date
+ * and place line and the caption, since the grid doesn't show them.
  */
 import { isEnabled } from '../../config/features';
 import type { Artist, Series } from '../lib/content-schema';
-import { coverDate, galleryFilterOptions, galleryHref, galleryPhotos } from '../lib/gallery';
+import { coverDate, galleryFilterOptions, galleryHref, galleryPhotos, metaLine } from '../lib/gallery';
 import { filterAttrs } from '../lib/gallery-filter';
 import { downloadUrl, largestUrl } from '../lib/images';
 import { toSlug } from '../lib/slugify';
 import GalleryFilters from './GalleryFilters.astro';
+import PhotoViewer from './PhotoViewer.astro';
 import ResponsiveImage from './ResponsiveImage.astro';
 
 export interface Props {
@@ -59,6 +62,9 @@ const download = isEnabled('download');
               data-photo-specs={image.specs ? JSON.stringify(image.specs) : undefined}
               data-photo-gig={entry.slug}
               data-photo-artists={JSON.stringify(names.map(toSlug))}
+              data-photo-title={who}
+              data-photo-meta={metaLine(entry)}
+              data-photo-caption={image.caption}
             >
               <ResponsiveImage
                 slug={entry.slug}
@@ -79,3 +85,12 @@ const download = isEnabled('download');
     })}
   </ul>
 </GalleryFilters>
+
+<PhotoViewer />
+
+<script>
+  import { onPage } from '../lib/lifecycle';
+  import { initPhotoView } from '../lib/photo-view-boot';
+
+  onPage<HTMLElement>('[data-gallery-photos]', (root) => initPhotoView(root));
+</script>

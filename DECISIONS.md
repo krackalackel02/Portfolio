@@ -372,3 +372,45 @@ Owner's request: a floating "back to top" button once you've scrolled down, most
 - **Music player.** With music on (`body.pb-player`), it sits 0.5rem above the player's bar, and it hides while the expanded card is open. It also hides behind an open `<dialog>` and in print.
 - **Click.** It focuses `<main>` with `preventScroll` (no focus ring, since main has no outline), then scrolls to the top: smoothly, or instantly under reduced motion. Focus moves first because the button goes inert as it fades out.
 - **No JS.** The button is rendered `hidden` and `inert`, so without JavaScript only the footer link is there.
+
+## Phase 6: maximised photo view
+
+### How it looks (Paul's brief, 2 January)
+
+Clicking a photo opens it in its full format, whatever crop the grid shows: portraits in portrait, landscapes in landscape. The photo comes to the front and the rest of the site is blurred and dimmed behind it. The dialog's `::backdrop` is paper at 72% with a 20px `backdrop-filter`, and paper at 96% where backdrop-filter isn't supported. The controls float over the photo as small translucent chips: the counter `03 / 24`, "rotate" and close at the top, and previous/next beside the photo from md (in the bottom corners on phones). The camera settings and other details sit in an info card at the bottom.
+
+The view is a native `<dialog data-photo-viewer>` (`PhotoViewer.astro`), opened with `showModal()`, so the browser gives the focus trap, the inert page and Escape. Clicking a photo link (`a[data-photo]`, see "Phase 5B") calls `preventDefault()` and opens it. Modified clicks (Cmd/Ctrl/Shift/middle) still open the raw WebP, and so does any click without JavaScript. The dialog's accessible name is the caption, or else the alt text. A visually hidden live region announces "Photo 3 of 24". Every control is at least 44×44px. The ends don't wrap: the first and last photo's arrow is `aria-disabled` (not `disabled`, which would drop focus out of the dialog).
+
+An earlier version put the blur on the dialog itself, which made the page ghost through behind the photo. The blur now belongs to the backdrop only. Safari before 18 (iOS 17) only knows `-webkit-backdrop-filter`. Vite's CSS minifier dropped that prefix when it had no browser targets, so `astro.config.ts` sets `build.cssTarget` to Vite's own default baseline (Safari 16.4) and the prefix survives. An e2e test checks that the built CSS has both.
+
+### Landscape photos on a portrait phone
+
+A landscape photo on a portrait screen is turned a quarter turn to fill the screen, as if the phone were held sideways. This is a CSS rotation: the frame is sized 100dvh × 100dvw and turned 90°, and the controls stay upright in the safe areas. Swipes are read in the photo's own frame (`toPhotoFrame`), so for someone holding the phone sideways, left and right still move and down still closes. Where the Screen Orientation API can lock landscape (Android Chrome, in fullscreen, on a touch screen), the view tries that first. A refusal, or no answer within a second, is remembered, and the CSS rotation takes over. Closing unlocks and leaves fullscreen. iOS Safari has no lock, so it always uses the rotation. A "rotate" toggle (`aria-pressed`) switches back to the fitted view. It only shows for a landscape photo on a portrait screen, and the choice lasts the visit (sessionStorage `portfolio:photo-view`).
+
+### The info card
+
+The card shows the gig's title and "date · venue", the caption, the settings line (focal · aperture · shutter · iso) and the camera and lens. It also has a "view the gig →" link to `/gallery/<gig>/`, download (only when the photo has `data-photo-download`) and share (Web Share, or it copies the link and says "Link copied"). Its "info" button has `aria-expanded`. It starts closed on phones (below md) and open on larger screens, then follows the visitor's choice for the visit. `i` toggles it too. Gig pages give the title and date · venue on the photo root (`data-title`, `data-meta`). A link can override them per photo with `data-photo-title` and `data-photo-meta`, which /gallery's mixed grid will need.
+
+### Images
+
+The photo shows straight away from what the grid already loaded (`currentSrc`), or else the blurred placeholder. Then the size that fits the screen loads in an off-screen `<img>` with the grid's `srcset` and a `sizes` of the drawn width (`containedWidth`, using the sideways box when rotated). It replaces the first image once decoded. The previous and next photos preload the same way. If the load fails, the grid image stays. The view's `<img>`s are created by the script, so the page's HTML has no unsized images.
+
+### Which photos, and the URL
+
+The photos in the view are the visible `a[data-photo]` links in the root, in page order, read when it opens. On /gallery's all-photos grid (#18) and the artist pages, which share `GalleryGrid.astro`, the grid mounts the same view, and a filter limits previous/next to the filtered set. Each grid link also carries `data-photo-title` (who is in it), `data-photo-meta` (date · place, `metaLine`) and `data-photo-caption`, because the grid shows none of them. The filters keep `?photo=` when they tidy the URL, so `/gallery/?artist=x&photo=<gig>/<file>` opens that photo in the filtered grid. Visibility uses `checkVisibility()`, or an ancestor with `[hidden]` where that's missing. On a gig page the URL is `?photo=<file>`. On a page without `data-slug` on the root (a mix of gigs) it's `?photo=<gig>/<file>`, because file names repeat across gigs. The gig comes from `data-photo-gig`, or else the photo's R2 folder.
+
+Opening from a click pushes an entry. Moving between photos replaces it, and closing goes back (or, for a deep link, replaces the entry with the plain page URL). Both pass the current `history.state` along, so Astro's router keeps its index on these entries and a later Back from another page into `?photo=` still works. Opening a page with `?photo=` opens that photo. An unknown key is ignored.
+
+Back between these entries must not reach the router, which would fetch and swap the same page. A capture listener on window doesn't work: Chromium runs a window's `popstate` listeners in the order they were added, capture or not. So `history-guard.ts` adds one `popstate` listener from a module script in BaseLayout's `<head>`, ahead of `<ClientRouter />` (module scripts run in document order). It dispatches a cancelable `history:claim` event, and stops the popstate when someone cancels it. The view cancels it for moves between its own page's entries. With the router on: Back closes the dialog with no `astro:before-preparation`. Rejected: hash URLs (the spec says `?photo=`), and null-state entries (the router ignores them, which breaks Back into a photo from another page).
+
+### Lazy loading
+
+The page ships only `photo-view-boot.ts` (about 1.7 KB gzipped), plus the 0.3 KB guard on every page. The view itself (`photo-viewer.ts`) loads with `import()` on the first pointerdown or focus on a photo, or at once for a deep link. The init uses `onPage('[data-gallery-photos]', …)`.
+
+### Keys, gestures and music
+
+Keys: ←/→ move, Escape closes, and with `shortcuts` on, `i` toggles the info, `d` downloads, `s` shares and `?` shows the list. Touch and pen swipes use pointer events on the photo (`touch-action: none`): left/right move and down closes, with a distance or flick-velocity threshold (`classifySwipe`). A second finger cancels. Pinch and double-tap zoom are skipped for now: the download gives the full-size file. On close, focus goes to the photo the visitor was last on. That's the opening photo unless they moved. Opening dispatches `photo-open` with the page's `data-music` (`readPageMusic`). It's harmless while music is on hold. The dialog fades in and out (CSS `@starting-style`). Reduced motion sets the durations to 0.
+
+### Left out
+
+There's no backdrop-click close, since the photo fills the stage. The grid's hover specs panel isn't here: the view's info card shows the settings instead.

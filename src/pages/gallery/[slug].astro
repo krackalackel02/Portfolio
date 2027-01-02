@@ -9,10 +9,11 @@ import { getCollection } from 'astro:content';
 import ArtistLinks from '../../components/ArtistLinks.astro';
 import Breadcrumb from '../../components/Breadcrumb.astro';
 import GalleryPhoto from '../../components/GalleryPhoto.astro';
+import PhotoViewer from '../../components/PhotoViewer.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { artistSlug, findArtist, musicForGig } from '../../lib/artists';
 import type { Series } from '../../lib/content-schema';
-import { coverDate, coverImage, galleryHref, lineup, photoArtists, placeLine } from '../../lib/gallery';
+import { coverDate, coverImage, galleryHref, lineup, metaLine, photoArtists, placeLine } from '../../lib/gallery';
 import {
   artistHref,
   aspectRatio,
@@ -160,6 +161,8 @@ const tapLink =
       class="flex flex-col gap-y-12 md:gap-y-24"
       data-gallery-photos
       data-slug={entry.slug}
+      data-title={entry.title}
+      data-meta={metaLine(entry)}
       data-artist={artist?.slug}
     >
       {rows.map((row) => (
@@ -208,6 +211,7 @@ const tapLink =
       </nav>
     )}
   </article>
+  <PhotoViewer />
   {artist && (
     <script
       type="application/json"
@@ -216,6 +220,13 @@ const tapLink =
     />
   )}
 </BaseLayout>
+
+<script>
+  import { onPage } from '../../lib/lifecycle';
+  import { initPhotoView } from '../../lib/photo-view-boot';
+
+  onPage<HTMLElement>('[data-gallery-photos]', (root) => initPhotoView(root));
+</script>
 
 <style>
   /*

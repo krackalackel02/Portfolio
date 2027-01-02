@@ -1,0 +1,314 @@
+---
+/**
+ * The maximised photo view's markup (build spec §7): a closed native `<dialog>`, filled and opened by
+ * src/lib/photo-viewer.ts (loaded on first use by photo-view-boot.ts). Closed, it renders nothing and
+ * isn't in the accessibility tree, so pages without JavaScript are unchanged.
+ *
+ * The photo fills the screen in its own format over the blurred, dimmed page (`::backdrop`). On a
+ * portrait phone a landscape photo turns sideways to fill the screen, with a "rotate" toggle back to
+ * the fitted view. The controls stay upright: the counter, rotate and close at the top, previous/next
+ * at the sides (bottom corners on phones), and an info card at the bottom that opens and closes: the
+ * gig's title, date and venue, the caption, the camera settings, a link to the gig, download and share.
+ * Every control is at least 44×44px.
+ */
+import { isEnabled } from '../../config/features';
+
+const share = isEnabled('sharePhoto');
+const shortcuts = isEnabled('shortcuts');
+const chip = 'pv-chip inline-flex min-h-tap min-w-tap items-center justify-center px-3';
+const link = 'inline-flex min-h-tap items-center underline underline-offset-4 decoration-1 hover:decoration-2';
+const SHORTCUTS = [
+  ['← →', 'previous, next'],
+  ['esc', 'close'],
+  ['i', 'show or hide the info'],
+  ['d', 'download'],
+  ['s', 'share'],
+  ['?', 'show or hide this list'],
+] as const;
+---
+
+<dialog class="photo-viewer text-sm" aria-label="Photo" data-photo-viewer data-shortcuts={String(shortcuts)}>
+  <div class="pv-stage" data-pv-stage>
+    {/* photo-viewer.ts adds the photo and placeholder <img>s, so the page's HTML has no unsized images. */}
+    <div class="pv-frame" data-pv-frame></div>
+  </div>
+
+  <div class="pv-top">
+    <p class:list={[chip, 'pv-counter tabular-nums']} data-pv-counter></p>
+    <div class="flex gap-2">
+      <button type="button" class={chip} aria-pressed="true" hidden data-pv-rotate>
+        rotate
+      </button>
+      <button type="button" class={chip} data-pv-close>
+        close
+      </button>
+    </div>
+  </div>
+
+  <button type="button" class:list={[chip, 'pv-prev text-lg']} data-pv-prev>
+    <span aria-hidden="true">←</span>
+    <span class="sr-only">Previous photo</span>
+  </button>
+  <button type="button" class:list={[chip, 'pv-next text-lg']} data-pv-next>
+    <span aria-hidden="true">→</span>
+    <span class="sr-only">Next photo</span>
+  </button>
+
+  <section class="pv-card" aria-label="Photo details" data-pv-card>
+    <div class="flex items-center justify-between gap-2">
+      <button
+        type="button"
+        class="inline-flex min-h-tap items-center gap-2 px-3"
+        aria-expanded="false"
+        aria-controls="pv-info"
+        data-pv-toggle
+      >
+        info
+        <span class="pv-caret" aria-hidden="true">
+          ▴
+        </span>
+      </button>
+      <span class="pv-status px-3 text-muted" role="status" data-pv-status></span>
+    </div>
+    <div id="pv-info" class="flex flex-col gap-0.5 px-3 pb-2 leading-relaxed" hidden data-pv-info>
+      <p hidden data-pv-title></p>
+      <p class="text-muted" hidden data-pv-meta></p>
+      <p class="pt-1" hidden data-pv-caption></p>
+      <p class="pt-1 text-muted" hidden data-pv-specs></p>
+      <p class="text-muted" hidden data-pv-camera></p>
+      <div class="flex flex-wrap items-center gap-x-4 pt-1">
+        <a class={link} data-pv-gig>
+          view the gig →
+        </a>
+        {isEnabled('download') && (
+          <a class={link} download hidden data-pv-download>
+            download
+          </a>
+        )}
+        {share && (
+          <button type="button" class={link} data-pv-share>
+            share
+          </button>
+        )}
+      </div>
+    </div>
+  </section>
+
+  <p class="sr-only" role="status" data-pv-live></p>
+
+  {shortcuts && (
+    <div class="pv-help pv-glass p-4" hidden data-pv-help>
+      <p class="mb-2">keyboard shortcuts</p>
+      <dl class="grid grid-cols-[4rem_1fr] gap-x-4 gap-y-1">
+        {SHORTCUTS.map(([key, action]) => (
+          <>
+            <dt>
+              <kbd>{key}</kbd>
+            </dt>
+            <dd class="text-muted">{action}</dd>
+          </>
+        ))}
+      </dl>
+    </div>
+  )}
+</dialog>
+
+<style>
+  /* No page scroll behind the open view. */
+  :global(html:has(dialog[data-photo-viewer][open])) {
+    overflow: hidden;
+  }
+
+  .photo-viewer {
+    --pv-edge-top: max(0.5rem, env(safe-area-inset-top));
+    --pv-edge-right: max(0.5rem, env(safe-area-inset-right));
+    --pv-edge-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    --pv-edge-left: max(0.5rem, env(safe-area-inset-left));
+    --pv-bar: calc(var(--spacing-tap) + 0.5rem);
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-ink);
+    overflow: hidden;
+    overscroll-behavior: contain;
+    /* Fade in and out. Reduced motion sets the durations to 0 (global.css). */
+    opacity: 0;
+    transition:
+      opacity var(--duration-base) var(--ease-gentle),
+      display var(--duration-base) allow-discrete,
+      overlay var(--duration-base) allow-discrete;
+  }
+  .photo-viewer[open] {
+    display: block;
+    opacity: 1;
+  }
+  @starting-style {
+    .photo-viewer[open] {
+      opacity: 0;
+    }
+  }
+
+  /* The page behind: dimmed and blurred (spec §7, §12: blur only on the overlay and panels). */
+  .photo-viewer::backdrop {
+    background: color-mix(in srgb, var(--color-paper, #fff) 72%, transparent);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+
+  /* Controls and the card: translucent paper with the same blur, so they read over any photo. */
+  .pv-chip,
+  .pv-card,
+  .pv-glass {
+    background: color-mix(in srgb, var(--color-paper) 88%, transparent);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .photo-viewer::backdrop {
+      background: color-mix(in srgb, var(--color-paper, #fff) 96%, transparent);
+    }
+    .pv-chip,
+    .pv-card,
+    .pv-glass {
+      background: var(--color-paper);
+    }
+  }
+
+  .pv-top {
+    position: absolute;
+    top: var(--pv-edge-top);
+    left: var(--pv-edge-left);
+    right: var(--pv-edge-right);
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    pointer-events: none;
+  }
+  .pv-top > * {
+    pointer-events: auto;
+  }
+  .pv-prev,
+  .pv-next {
+    position: absolute;
+    bottom: var(--pv-edge-bottom);
+  }
+  .pv-prev {
+    left: var(--pv-edge-left);
+  }
+  .pv-next {
+    right: var(--pv-edge-right);
+  }
+  .pv-prev[aria-disabled='true'],
+  .pv-next[aria-disabled='true'] {
+    color: var(--color-muted);
+    cursor: default;
+  }
+
+  /* Bottom centre, between the arrows on phones; it grows upward when open. */
+  .pv-card {
+    position: absolute;
+    bottom: var(--pv-edge-bottom);
+    left: 50%;
+    translate: -50% 0;
+    width: min(26rem, calc(100% - var(--pv-edge-left) - var(--pv-edge-right) - 2 * (var(--spacing-tap) + 0.5rem)));
+    max-height: 60%;
+    overflow-y: auto;
+    border: 1px solid var(--color-line);
+  }
+  .pv-card [data-pv-toggle][aria-expanded='true'] .pv-caret {
+    rotate: 180deg;
+  }
+  .pv-status:empty {
+    display: none;
+  }
+
+  /* The photo: fitted between the top bar and the bottom row, never cropped. */
+  .pv-stage {
+    position: absolute;
+    top: calc(var(--pv-edge-top) + var(--pv-bar));
+    right: var(--pv-edge-right);
+    bottom: calc(var(--pv-edge-bottom) + var(--pv-bar));
+    left: var(--pv-edge-left);
+    /* Swipes are ours (pointer events), not the browser's scroll or zoom. */
+    touch-action: none;
+  }
+  @media (width >= 48rem) {
+    .pv-prev,
+    .pv-next {
+      bottom: auto;
+      top: 50%;
+      translate: 0 -50%;
+    }
+    .pv-stage {
+      left: calc(var(--pv-edge-left) + var(--pv-bar));
+      right: calc(var(--pv-edge-right) + var(--pv-bar));
+    }
+  }
+  .pv-frame {
+    position: absolute;
+    inset: 0;
+    transition: transform var(--duration-base) var(--ease-gentle);
+  }
+  .pv-frame.is-dragging {
+    transition: none;
+  }
+  @starting-style {
+    .photo-viewer[open] .pv-frame {
+      transform: scale(0.98);
+    }
+  }
+
+  /*
+   * A landscape photo on a portrait screen: the stage takes the whole screen and the frame, sized to
+   * the screen turned sideways, rotates a quarter turn so the photo fills it. The controls stay upright.
+   */
+  .photo-viewer.is-rotated .pv-stage {
+    inset: 0;
+  }
+  .photo-viewer.is-rotated .pv-frame {
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    height: 100dvw;
+    translate: -50% -50%;
+    rotate: 90deg;
+  }
+
+  .pv-frame :global(.pv-image),
+  .pv-frame :global(.pv-placeholder) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+  .pv-frame :global(.pv-placeholder) {
+    filter: blur(24px);
+  }
+  .pv-frame :global(img[hidden]) {
+    display: none;
+  }
+
+  .pv-help {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--pv-edge-top) + var(--pv-bar));
+    translate: -50% 0;
+    width: min(22rem, calc(100% - 2rem));
+  }
+  .pv-help[hidden] {
+    display: none;
+  }
+</style>

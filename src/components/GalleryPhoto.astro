@@ -3,10 +3,10 @@
  * One photo on a series or gig page (build spec §7): a `<figure>` with the photo as a link, and a
  * caption and compact specs line when there are any.
  *
- * Without JavaScript the link opens the largest WebP in the same tab. The maximised view (a later
- * stream) hooks onto the `data-photo-*` attributes on the link, calls preventDefault and opens the
- * modal instead. The hooks are the same as the /gallery grid's (DECISIONS "Phase 5A"), so one
- * maximised view serves both.
+ * Without JavaScript the link opens the largest WebP in the same tab. The maximised view
+ * (PhotoViewer.astro, src/lib/photo-viewer.ts) reads the `data-photo-*` attributes on the link, calls
+ * preventDefault and opens the dialog instead. The hooks match the /gallery grid's
+ * (DECISIONS "Phase 5A"), so one view serves both; see "Phase 6" for the view itself.
  */
 import { isEnabled } from '../../config/features';
 import type { Image } from '../lib/content-schema';
