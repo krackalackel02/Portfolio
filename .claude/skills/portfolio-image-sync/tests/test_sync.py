@@ -247,20 +247,104 @@ class TestCommands(TempDirs):
 
 
 class TestUpload(unittest.TestCase):
-    def test_upload_never_syncs_and_sets_headers(self):
+    CACHE = ["--header-upload", "Cache-Control: public, max-age=2592000"]
+
+    def test_upload_exact_rclone_args(self):
         with mock.patch.object(sync, "run") as run:
             sync.upload(Path("/out"), "x", overwrite=False)
-        cmds = [c.args[0] for c in run.call_args_list]
-        self.assertTrue(all(c[:2] == ["rclone", "copy"] for c in cmds))
-        self.assertTrue(all("--ignore-existing" in c for c in cmds))
-        jpg = next(c for c in cmds if "*.jpg" in c)
-        self.assertIn("Content-Disposition: attachment", jpg)
-        self.assertTrue(any("*.meta.json" in c for c in cmds))
+        self.assertEqual([c.args[0] for c in run.call_args_list], [
+            ["rclone", "copy", "/out", "r2:portfolio-images/x", "--include", "*.webp",
+             *self.CACHE, "--ignore-existing"],
+            ["rclone", "copy", "/out", "r2:portfolio-images/x", "--include", "*.jpg",
+             "--header-upload", "Content-Disposition: attachment", *self.CACHE, "--ignore-existing"],
+            ["rclone", "copy", "/out", "r2:portfolio-images/x", "--include", "*.meta.json",
+             *self.CACHE, "--ignore-existing"],
+        ])
 
     def test_upload_overwrite_drops_ignore_existing(self):
         with mock.patch.object(sync, "run") as run:
             sync.upload(Path("/out"), "x", overwrite=True)
-        self.assertTrue(all("--ignore-existing" not in c.args[0] for c in run.call_args_list))
+        cmds = [c.args[0] for c in run.call_args_list]
+        self.assertTrue(all("--ignore-existing" not in c for c in cmds))
+        self.assertTrue(all(c[-2:] == self.CACHE for c in cmds))
+
+    def test_cache_header_is_never_immutable(self):
+        self.assertNotIn("immutable", sync.CACHE_CONTROL)
+
+
+class TestSetCacheHeaders(unittest.TestCase):
+    ARGS = ["--server-side-across-configs", "--ignore-times", "--metadata",
+            "--metadata-set", "cache-control=public, max-age=2592000",
+            "--include", "*.webp", "--include", "*.jpg", "--include", "*.meta.json", "-v"]
+
+    def test_whole_bucket_dry_run_by_default(self):
+        self.assertEqual(sync.cache_header_cmds(), [
+            ["rclone", "copy", "r2:portfolio-images", "r2,no_check_bucket=true:portfolio-images",
+             *self.ARGS, "--dry-run"]])
+
+    def test_only_slugs_and_apply(self):
+        self.assertEqual(sync.cache_header_cmds({"b", "a"}, apply=True), [
+            ["rclone", "copy", "r2:portfolio-images/a", "r2,no_check_bucket=true:portfolio-images/a", *self.ARGS],
+            ["rclone", "copy", "r2:portfolio-images/b", "r2,no_check_bucket=true:portfolio-images/b", *self.ARGS]])
+
+    def test_never_syncs_or_moves(self):
+        for cmd in sync.cache_header_cmds({"a"}, apply=True):
+            self.assertEqual(cmd[:2], ["rclone", "copy"])
+            self.assertFalse({"sync", "move", "moveto", "delete", "purge"} & set(cmd))
+
+    def run_main(self, *args):
+        buf = io.StringIO()
+        with redirect_stdout(buf), mock.patch.object(sync, "have_rclone", return_value=True), \
+             mock.patch.object(sync.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+            sync.main(["sync.py", "set-cache-headers", *args])
+        return buf.getvalue(), [c.args[0] for c in run.call_args_list]
+
+    def test_command_defaults_to_dry_run_and_needs_no_drive(self):
+        with mock.patch.object(sync, "PHOTOGRAPHY", Path("/nonexistent")):
+            out, cmds = self.run_main()
+        self.assertIn("DRY RUN", out)
+        self.assertEqual(len(cmds), 1)
+        self.assertEqual(cmds[0][-1], "--dry-run")
+
+    def test_apply_runs_for_real_but_dry_run_wins(self):
+        _, cmds = self.run_main("--apply", "--only", "x")
+        self.assertNotIn("--dry-run", cmds[0])
+        self.assertEqual(cmds[0][2], "r2:portfolio-images/x")
+        _, cmds = self.run_main("--apply", "--dry-run")
+        self.assertIn("--dry-run", cmds[0])
+
+    def test_requires_rclone(self):
+        with mock.patch.object(sync, "have_rclone", return_value=False), self.assertRaises(SystemExit):
+            sync.main(["sync.py", "set-cache-headers"])
+
+    def test_only_two_slugs_gives_two_commands(self):
+        _, cmds = self.run_main("--only", "a,b")
+        self.assertEqual([c[2] for c in cmds], ["r2:portfolio-images/a", "r2:portfolio-images/b"])
+        self.assertTrue(all(c[-1] == "--dry-run" for c in cmds))
+
+    def test_rclone_failure_stops_later_slugs(self):
+        with redirect_stdout(io.StringIO()), mock.patch.object(sync, "have_rclone", return_value=True), \
+             mock.patch.object(sync.subprocess, "run", return_value=mock.Mock(returncode=3)) as run, \
+             self.assertRaises(SystemExit) as e:
+            sync.main(["sync.py", "set-cache-headers", "--only", "a,b"])
+        self.assertEqual(e.exception.code, 3)
+        self.assertEqual(run.call_count, 1)
+
+    def test_bad_only_is_refused_not_widened_to_whole_bucket(self):
+        bad = [["--only", ""], ["--only"], ["--only", "--apply"], ["--apply", "--only", ""],
+               ["--only", "a,"], ["--only", ",a"], ["--only", "-a"], ["--only", "a/b"], ["--only", ".."],
+               ["--only", "../x"], ["--only", "a..b"], ["--only", "A"], ["--only", "a", "--only"]]
+        for args in bad:
+            with self.subTest(args=args), redirect_stdout(io.StringIO()), \
+                 mock.patch.object(sync, "have_rclone", return_value=True), \
+                 mock.patch.object(sync.subprocess, "run") as run, self.assertRaises(SystemExit):
+                sync.main(["sync.py", "set-cache-headers", *args])
+            self.assertEqual(run.call_count, 0)
+
+    def test_cache_header_cmds_never_widens_empty_or_bad_slugs(self):
+        for slugs in (set(), {""}, {"-x"}, {"a/b"}, {".."}):
+            with self.subTest(slugs=slugs), self.assertRaises(ValueError):
+                sync.cache_header_cmds(slugs)
 
 
 @unittest.skipUnless(shutil.which("sips") and shutil.which("cwebp"), "needs macOS sips and cwebp")

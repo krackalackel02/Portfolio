@@ -12,6 +12,9 @@ Usage:
   sync.py apply --all [--replace ...]
   sync.py set-slug "<event folder>" <slug>
   sync.py adopt                         record photos already in R2 as done
+  sync.py set-cache-headers [--only SLUG[,SLUG...]] [--dry-run | --apply]
+                                        add the cache header to photos already in R2
+                                        (dry run unless --apply; needs the owner's OK)
 
 State (hash cache, ledger, slug map, converted files) lives outside the repo in
 ~/Library/Application Support/portfolio-image-sync/.
@@ -45,6 +48,7 @@ PHOTOGRAPHY = find_photography_dir()
 STATE = Path(os.environ.get("PORTFOLIO_SYNC_STATE_DIR") or
              Path.home() / "Library/Application Support/portfolio-image-sync")
 REMOTE = "r2:portfolio-images"
+SLUG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 GALLERY = "https://gallery.paulkallarackel.com"
 SIZES = [800, 1600, 2400]
 PLACEHOLDER_WIDTH = 24
@@ -260,12 +264,46 @@ def convert(item):
     return out, meta, gps
 
 
+# 30 days. Not "immutable": --replace re-uploads under the same file name.
+CACHE_CONTROL = "public, max-age=2592000"
+
+
 def upload(out, slug, overwrite):
     extra = [] if overwrite else ["--ignore-existing"]
-    run(["rclone", "copy", str(out), f"{REMOTE}/{slug}", "--include", "*.webp", *extra])
+    cache = ["--header-upload", f"Cache-Control: {CACHE_CONTROL}"]
+    run(["rclone", "copy", str(out), f"{REMOTE}/{slug}", "--include", "*.webp", *cache, *extra])
     run(["rclone", "copy", str(out), f"{REMOTE}/{slug}", "--include", "*.jpg",
-         "--header-upload", "Content-Disposition: attachment", *extra])
-    run(["rclone", "copy", str(out), f"{REMOTE}/{slug}", "--include", "*.meta.json", *extra])
+         "--header-upload", "Content-Disposition: attachment", *cache, *extra])
+    run(["rclone", "copy", str(out), f"{REMOTE}/{slug}", "--include", "*.meta.json", *cache, *extra])
+
+
+def cache_header_cmds(slugs=None, apply=False):
+    """rclone commands that add Cache-Control to objects already in R2, in place.
+
+    Each photo file is server-side copied onto itself: R2 rewrites the object's metadata
+    without the bytes passing through this machine. `copy` never deletes anything.
+    - the second remote name ("r2,no_check_bucket=true:") stops rclone treating source and
+      destination as the same file and skipping it; --server-side-across-configs keeps the
+      copy server-side between the two names.
+    - --ignore-times forces the copy even though the file is unchanged.
+    - --metadata keeps the existing Content-Type, Content-Disposition and mtime;
+      --metadata-set adds Cache-Control.
+    Without apply, rclone runs with --dry-run and only lists what it would do.
+    """
+    remote, bucket = REMOTE.split(":", 1)
+    if slugs is not None and (not slugs or not all(SLUG_RE.fullmatch(s) for s in slugs)):
+        raise ValueError(f"bad slugs: {sorted(slugs)}")  # never fall back to the whole bucket
+    paths = [""] if slugs is None else [f"/{s}" for s in sorted(slugs)]
+    cmds = []
+    for path in paths:
+        cmd = ["rclone", "copy", f"{REMOTE}{path}", f"{remote},no_check_bucket=true:{bucket}{path}",
+               "--server-side-across-configs", "--ignore-times", "--metadata",
+               "--metadata-set", f"cache-control={CACHE_CONTROL}",
+               "--include", "*.webp", "--include", "*.jpg", "--include", "*.meta.json", "-v"]
+        if not apply:
+            cmd.append("--dry-run")
+        cmds.append(cmd)
+    return cmds
 
 
 def print_plan(plan, missing, rclone):
@@ -307,15 +345,52 @@ def parse_only(argv):
     return {v.strip() for group in vals for v in group.split(",") if v.strip()}
 
 
+def strict_only(argv):
+    """Like parse_only, but refuses anything that could silently widen to the whole bucket:
+    a trailing --only, an empty value, a flag as the value, or a value that isn't a plain slug
+    (leading '-', '/', '..'). None only when --only isn't given at all."""
+    if "--only" not in argv:
+        return None
+    slugs = set()
+    for i, a in enumerate(argv):
+        if a != "--only":
+            continue
+        if i + 1 >= len(argv) or argv[i + 1].startswith("-"):
+            sys.exit("--only needs a value: --only SLUG[,SLUG...]")
+        parts = [v.strip() for v in argv[i + 1].split(",")]
+        for v in parts:
+            if not SLUG_RE.fullmatch(v):
+                sys.exit(f"--only: {v!r} is not a slug (lowercase letters, digits and hyphens).")
+        slugs.update(parts)
+    return slugs
+
+
+def set_cache_headers(argv):
+    apply = "--apply" in argv and "--dry-run" not in argv  # dry run is the default and wins
+    only = strict_only(argv)
+    if not have_rclone():
+        sys.exit("rclone with an 'r2' remote is required. See SKILL.md, Setup.")
+    print("APPLY: changing live objects in R2." if apply else
+          "DRY RUN: nothing in R2 changes. Rerun with --apply, only with the owner's OK.")
+    for cmd in cache_header_cmds(only, apply=apply):
+        print("$ " + " ".join(f'"{a}"' if any(ch in a for ch in ' ,*') else a for a in cmd), flush=True)
+        r = subprocess.run(cmd)
+        if r.returncode != 0:
+            sys.exit(r.returncode)
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else "plan"
+    if cmd == "set-cache-headers":
+        set_cache_headers(argv)  # R2 only: no Drive needed
+        return
     if not PHOTOGRAPHY.is_dir():
         sys.exit(f"Photography folder not found: {PHOTOGRAPHY}. Is Google Drive running?")
     cache = load("hashcache.json", {})
 
     if cmd == "set-slug":
         folder, slug = argv[2], argv[3]
-        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
+        if not SLUG_RE.fullmatch(slug):
             sys.exit("Slug must be lowercase letters, digits and hyphens.")
         slugs = load("slugs.json", {})
         if slug in slugs.values() and slugs.get(folder) != slug:
