@@ -98,29 +98,48 @@ export interface TrackerOptions {
 
 export interface Tracker {
   track(name: EventName, props?: Props): void;
-  /** Sends what's queued. An open photo stays open (the visitor may come back to the tab). */
+  /**
+   * Sends what's queued, unless a batch went out less than FLUSH_DELAY_MS ago: then it goes when that
+   * time is up. An open photo stays open (the visitor may come back to the tab).
+   */
   flush(): void;
-  /** Closes an open photo, then sends everything: the page is going away. */
+  /** Closes an open photo, then sends everything now: the page is going away. */
   end(): void;
 }
 
 /**
- * Queues events and sends them in batches: after FLUSH_DELAY_MS, when MAX_BATCH is reached, or on
- * flush(). Tracks photo dwell: photo_open starts a timer, photo_close (or leaving the page) ends it.
+ * Queues events and sends them in batches, at most one send per FLUSH_DELAY_MS: after the delay, when
+ * MAX_BATCH is reached, or on flush(). Only end() (the page closing) sends straight away, so a page
+ * makes at most 6 requests a minute plus one as it closes, inside the Worker's 10 a minute.
+ * Tracks photo dwell: photo_open starts a timer, photo_close (or leaving the page) ends it.
  */
 export function createTracker(o: TrackerOptions): Tracker {
   const schedule = o.schedule ?? ((fn, ms) => setTimeout(fn, ms));
   const queue: Queued[] = [];
   let timer = false;
+  let lastSent = -Infinity;
   let open: { slug: string | number; file: string | number; at: number } | null = null;
 
-  const flush = () => {
-    timer = false;
+  const sendAll = () => {
     const at = o.now();
+    if (queue.length) lastSent = at;
     while (queue.length) {
       const events = queue.splice(0, MAX_BATCH).map(({ t, ...e }) => ({ ...e, age: Math.max(0, Math.round(at - t)) }));
       o.send(JSON.stringify({ events }));
     }
+  };
+
+  /** Sends now if the last send was long enough ago, otherwise once it is. */
+  const flush = () => {
+    if (!queue.length) return;
+    const wait = lastSent + FLUSH_DELAY_MS - o.now();
+    if (wait <= 0) return sendAll();
+    if (timer) return;
+    timer = true;
+    schedule(() => {
+      timer = false;
+      flush();
+    }, wait);
   };
 
   const track = (name: EventName, props: Props = {}) => {
@@ -137,7 +156,10 @@ export function createTracker(o: TrackerOptions): Tracker {
     if (queue.length >= MAX_BATCH) flush();
     else if (!timer) {
       timer = true;
-      schedule(flush, FLUSH_DELAY_MS);
+      schedule(() => {
+        timer = false;
+        flush();
+      }, FLUSH_DELAY_MS);
     }
   };
 
@@ -146,7 +168,7 @@ export function createTracker(o: TrackerOptions): Tracker {
     flush,
     end() {
       if (open) track('photo_close');
-      flush();
+      sendAll();
     },
   };
 }

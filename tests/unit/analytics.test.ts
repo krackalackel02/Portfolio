@@ -223,3 +223,42 @@ describe('analyticsEnabled', () => {
     expect(analyticsEnabled({ analytics: { enabled: false } }, undefined)).toBe(false);
   });
 });
+
+describe('send throttle', () => {
+  it('holds a flush that comes less than FLUSH_DELAY_MS after a send, and sends it when the time is up', () => {
+    const { tracker, sent, timers, advance } = manualTracker();
+    tracker.track('pageview');
+    tracker.flush(); // first send: nothing sent before, so it goes at once
+    expect(sent).toHaveLength(1);
+    advance(2000);
+    tracker.track('filter', { key: 'artist', value: 'Lumen Kid' });
+    tracker.flush(); // tab hidden 2 s later: held
+    tracker.flush();
+    expect(sent).toHaveLength(1);
+    advance(FLUSH_DELAY_MS - 2000);
+    for (const fn of timers.splice(0)) fn();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.events.map((e) => e.name)).toEqual(['filter']);
+  });
+
+  it('never sends twice within FLUSH_DELAY_MS except on end()', () => {
+    const { tracker, sent, timers, advance } = manualTracker();
+    for (let i = 0; i < MAX_BATCH; i++) tracker.track('share', { slug: 's', file: 'a.jpg', method: 'copy' });
+    expect(sent).toHaveLength(1);
+    advance(1000);
+    for (let i = 0; i < MAX_BATCH; i++) tracker.track('share', { slug: 's', file: 'b.jpg', method: 'copy' });
+    tracker.flush();
+    for (const fn of timers.splice(0)) fn(); // an early timer re-checks and waits again
+    expect(sent).toHaveLength(1);
+    tracker.end();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.events).toHaveLength(MAX_BATCH);
+  });
+
+  it('flush with nothing queued does nothing', () => {
+    const { tracker, sent, timers } = manualTracker();
+    tracker.flush();
+    expect(sent).toHaveLength(0);
+    expect(timers).toHaveLength(0);
+  });
+});
