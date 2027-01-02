@@ -96,3 +96,71 @@ Series, gigs, events and artists have optional `tags`, stored lowercase, de-dupl
 ### YAML in tests goes through Astro's public API
 
 Tests parse fixtures with `parseYamlFile()` in `config/content-loaders.ts`, which runs Astro's public `file()` loader from `astro/loaders` with a minimal context, so dates and other YAML types come out exactly as in the build. Importing `@astrojs/internal-helpers/yaml` or `yaml` directly was rejected because neither is a declared dependency (both only arrive through Astro), and adding one needs approval. Running the whole content layer per test was rejected as slow. The same function reads gig artists for the artist-file check.
+
+## Phase 2: design system
+
+### Font: Geist Mono, one face for everything
+
+The wordmark, nav and body text all use Geist Mono (`@fontsource-variable/geist-mono`, OFL). It's a clean, evenly spaced variable monospace (weights 100–900 in one file) that reads as editorial rather than "code" at large sizes, and stays legible for short prose and captions. One face keeps the page sparse and means a single ~23 KB download. Only the latin subset is declared, with `font-display: swap`, and that one file is preloaded. The `@font-face` rule is inlined in `BaseLayout.astro`, not `global.css`, so the preload and the rule share the same hashed URL. JetBrains Mono and IBM Plex Mono were rejected as more "developer" in tone (Plex also has no variable package), and a second text face was rejected as unnecessary weight for a site that is mostly images.
+
+### Colour tokens
+
+Light: paper `#ffffff`, ink `#111111` (18.9:1), muted `#666666` (5.7:1), image block `#f2f1ee`, hairline `#e6e6e6`. Dark: paper `#111111`, ink `#ececec` (16.0:1), muted `#9e9e9e` (7.1:1), block `#1c1c1c`, hairline `#2a2a2a`. There's no accent colour: the photos supply the colour. Muted text also passes AA on the image block in both themes (5.1:1 light, 6.4:1 dark), and `tests/unit/tokens.test.ts` checks every pair so a later tweak can't quietly break contrast. Radii are left at 0 by convention (square images and blocks); Tailwind's default radius scale stays available for the round music button in Phase 7.
+
+### Theme mechanism
+
+An inline script in `<head>` (`THEME_INIT_SCRIPT` in `src/lib/theme.ts`) reads `localStorage.theme` in try/catch, falls back to `prefers-color-scheme`, and sets `data-theme` on `<html>` before the body is parsed, so there's no flash. The CSS overrides the colour variables for `[data-theme='dark']`, and for `prefers-color-scheme: dark` when no `data-theme` is set (JavaScript off, or the `themeToggle` flag off, in which case the script isn't emitted and the site simply follows the system). The toggle is a real button with a fixed name ("Dark theme") and `aria-pressed`; its `title` names the next mode ("Switch to light theme"). A changing name combined with `aria-pressed` was rejected because screen readers would announce contradictory states. The icon is chosen by CSS from `data-theme`, so it's right from first paint, and the toggle is hidden without JavaScript. The head script and the toggle also set both `theme-color` metas to the resolved theme's paper colour (`THEME_COLOR`), so the browser UI matches a stored choice that differs from the system; the media-query pair stays as the no-JavaScript default. The toggle's script (`src/lib/theme-toggle.ts`) is already safe for Phase 7's `ClientRouter`: clicks are delegated from the document, and the theme is re-applied on `astro:after-swap`, because a swap resets `<html>`'s attributes. The toggle lives in the header (spec §10 and the owner's brief); spec §7 also lists it in the footer, but one control is simpler than two kept in sync.
+
+### Navigation: two header links, the rest in the footer
+
+Spec §7 lists four nav items (About me, Events, Gallery, Contact); the owner's brief asks for a header with two text links (About, Gallery) and two icons (Instagram, theme). The header follows the brief; Events and Contact sit in the footer nav with Licensing and Instagram, so all four spec items are on every page. `src/lib/nav.ts` keeps the spec's list and order with a `header` flag per item, and links are labelled "about"/"gallery" in lowercase to match the wordmark. This is a deviation from §7 the owner should confirm.
+
+### Mobile nav: inline, no menu button
+
+With only two links and two icons, the nav fits inline down to 320px. Below the `lg` breakpoint (1024px) the header is stacked: the wordmark row, then the nav at full width with links left and icons right. From `lg` up it's one row. The layout is set by the breakpoint, not by where flexbox happens to wrap, so it doesn't jump around between widths; Playwright checks it at 320, 640, 768, 820, 1023, 1024 and 1440px. Every control is at least 44×44px. A menu button was rejected because it would hide just two links behind an extra tap and needs JavaScript; inline works with JavaScript off.
+
+### Titles and voice
+
+Every `<title>` is `<Page> · Paul Kallarackel`, and the home page is `Paul Kallarackel · Concert photography` (owner's choice). `BaseLayout` takes the page name as `title` and builds the full title with `pageTitle()` in `src/lib/title.ts`, so pages can't drift from the pattern. Site copy is written in the first person. The footer privacy line is "Visits are counted anonymously. No cookies, and your IP address is never stored.", matching the owner's choice of first-party, cookie-free analytics (added by a separate stream); the layout adds no analytics script itself.
+
+### Cascade layers
+
+Every rule the dark theme or reduced motion overrides lives in `@layer theme` in `global.css`, with the overrides in the same layer (higher specificity) or in `base` (a later layer). An unlayered rule beats every layered rule whatever its specificity, so an unlayered `:root` block had stopped dark mode setting `color-scheme: dark` and reduced motion zeroing `--duration-*`. `tests/unit/tokens.test.ts` fails if a `:root` rule appears outside a layer, and Playwright checks both computed values.
+
+### Safe areas
+
+The viewport is `width=device-width, initial-scale=1, viewport-fit=cover` (`src/lib/head.ts`), with zoom never disabled. The header, main and footer pad with `px-page-safe`, `pt-page-safe` and `pb-page-safe`, which use `max(var(--spacing-page), env(safe-area-inset-*))`, so content clears the notch and rounded corners in landscape. The focused skip link is offset the same way. Leaving `viewport-fit` at its default was rejected, because the fixed music button (Phase 7) needs the insets anyway.
+
+### Analytics: first-party, not Cloudflare Web Analytics
+
+Spec §10 named Cloudflare Web Analytics. The owner has since chosen a first-party, cookie-free setup built by a separate stream, which adds an `<Analytics />` component to the layout later. The footer's privacy line reflects that choice, and Phase 2 adds no analytics script.
+
+### Content Security Policy
+
+When a CSP is added (Phase 10 or 12), the two inline blocks in `BaseLayout.astro`, the theme init script and the `@font-face` style, are allowed by their SHA-256 hashes in `script-src` and `style-src`, never by `'unsafe-inline'`. Both are build-time constants, so their hashes are stable per build and can be computed from `THEME_INIT_SCRIPT` and the font rule.
+
+## Phase 7: music player core
+
+**Base music: shuffled tracks from Spotify's "lofi beats".** The owner asked for "any lofi beats playlist", then for the site-wide music to shuffle rather than play a playlist in order. `features.music.base` holds 25 tracks (URI, title, artist) taken from Spotify's own editorial "lofi beats" playlist (`spotify:playlist:37i9dQZF1DWWQRwui0ExPn`), with the playlist kept as the fallback when `tracks` is empty. The list came from the first 25 entries of the public embed page (`https://open.spotify.com/embed/playlist/37i9dQZF1DWWQRwui0ExPn`, its embedded `__NEXT_DATA__` JSON), with no API key. Verified on 2027-01-02: the playlist's oEmbed returned `"title":"lofi beats"`, and the track oEmbed for 4 of the tracks (derby, Reminisce, apricity, cooked) returned matching titles. Spotify's playlist changes over time; the copied list doesn't, so refresh it by hand if tracks disappear.
+
+**Song lists are per artist.** Artists' `music` (tracks, or a playlist) lives in `content/artists/<slug>.yaml`, so every gig by an artist shares one list. Opening a photo switches to its artist's music unless a track by that artist is already playing. If the artist has no tracks, the player uses their playlist, and if they have neither, the base music.
+
+**Matches the content schema.** The player's `MusicSource` and `MusicTrack` have the same shape as `Music` in `src/lib/content-schema.ts`, with `title` and `artist` optional. `parseMusic` returns an artist file's `music` unchanged, and a type-level and unit test check this. A track with no title shows its artist, or the artist's name. The player only accepts real 22-character Spotify IDs. The schema accepts any length, so a shorter made-up ID passes validation, is skipped by the player, and it falls back to the base music.
+
+**Rotation.** The player starts a list (an artist's, or the base) on a random track, then plays the rest in a shuffled order, one after another, wrapping around. Because it's a fixed order with unique URIs, nothing repeats back-to-back. Next follows the same order. A track counts as finished when the embed's `playback_update` goes from playing to paused at the track's end. It also counts when it pauses at 30 seconds, where signed-out visitors' previews stop, or when it resets to 0 straight after the end. A pause mid-track isn't an end, and neither is a pause the visitor asked for. A single-track list just stops. The logic is pure (`src/music/rotation.ts`: `shuffleOrder`, `nextInRotation`, `trackAfter`, `isTrackEnd`) and tested with the fake controller.
+
+**Modules in `src/music/`, side effects injected.** Track choice, rotation, URI validation, stored state, the autostart policy and the Spotify IFrame API wrapper are separate modules. `player.ts` wires them to the markup, with storage, the API loader, randomness and the document passed in. Tests use the in-memory storage and fake IFrame API in `src/music/testing.ts`, so no test touches the network. Music from the page or from events is validated (`parseMusic`), so malformed data falls back to the base music.
+
+**Limits of the IFrame API.** It can't list a playlist's tracks (that needs the signed-in Web API), so a fallback playlist plays from the embed's own start, and Next is disabled for it. It has no volume or mute control, so the stored "mute state" is `pausedByUser`: once the visitor presses Pause, nothing autostarts on later pages. Stored state is version 2. It dropped v1's unused `wasPlaying` and keys selections by artist; v1 data keeps its view and pause state, and its selection is dropped.
+
+**Playback across navigation depends on the browser.** `transition:persist` keeps the player element. In browsers with `Element.prototype.moveBefore()`, the iframe moves without reloading and music carries on. Elsewhere Astro falls back to `replaceWith()`, which reloads the iframe. On `astro:after-swap` the player detects this and recreates the embed at the saved track and position. It resumes only if music was playing and the visitor hadn't paused, and the browser may still refuse, which leaves the paused state. A Playwright check comes with the layout integration.
+
+**Autostart ignores the player's own controls.** The first click or Enter anywhere starts music, except inside the player: expanding it doesn't start music, and the play button starts it itself. A refused play resolves to the paused state after a timeout and never throws. "Now playing" is announced once per track, and only once it's actually playing.
+
+**Flag check: `musicEnabled()`.** `music` is a settings group, so `isEnabled('music')` doesn't type-check. `src/music/config.ts` exports `musicEnabled()`, which reads `features.music.enabled`, and `MusicPlayer.astro` uses it as the `enabled` default.
+
+**Integration contract.**
+
+- Put the player in the base layout once; `transition:persist="music-player"` is already on its root.
+- Gig and artist pages add `<script type="application/json" data-music>{"artist": "<slug>", "title": "<name>", "music": {...}}</script>`. It's read on load and on each `astro:page-load`, and `gig` is accepted in place of `artist`.
+- The maximised view calls `dispatchMusicEvent(document, { type: 'photo-open', artist, title, music })` with the photo's artist's music.

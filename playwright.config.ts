@@ -23,7 +23,10 @@ export default defineConfig({
     timeout: 120_000,
   },
   projects: [
+    // Smallest supported width (320×568, first-gen iPhone SE) and a landscape phone for safe areas.
+    { name: '320x568', use: { ...devices['iPhone SE'] } },
     { name: 'iphone-se', use: { ...devices['iPhone SE (3rd gen)'] } },
+    { name: 'iphone-15-landscape', use: { ...devices['iPhone 15 landscape'] } },
     { name: 'iphone-15', use: { ...devices['iPhone 15'] } },
     { name: 'iphone-15-pro-max', use: { ...devices['iPhone 15 Pro Max'] } },
     { name: 'pixel-8', use: { ...devices['Pixel 8'] } },

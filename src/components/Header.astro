@@ -1,0 +1,47 @@
+---
+import { INSTAGRAM_URL, SITE_NAV, ariaCurrent } from '../lib/nav';
+import Icon from './Icon.astro';
+import ThemeToggle from './ThemeToggle.astro';
+import Wordmark from './Wordmark.astro';
+
+interface Props {
+  /** Defaults to the current URL's path. */
+  pathname?: string;
+  /** Passed to ThemeToggle; defaults to the `themeToggle` flag. */
+  themeToggle?: boolean;
+}
+
+const { pathname = Astro.url.pathname, themeToggle } = Astro.props;
+const items = SITE_NAV.filter((item) => item.header);
+---
+
+{/* Stacked below lg (wordmark row, then the nav full width: links left, icons right); one row from lg up. */}
+<header class="flex flex-col gap-2 px-page-safe pt-page-safe pb-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+  <Wordmark pathname={pathname} />
+  <nav aria-label="Main" class="-mx-2 flex items-center justify-between gap-2 lg:justify-end">
+    <ul class="flex items-center gap-2">
+      {items.map((item) => (
+        <li>
+          <a
+            href={item.href}
+            aria-current={ariaCurrent(item.href, pathname)}
+            class="inline-flex min-h-tap items-center px-2 text-sm text-ink lowercase underline-offset-4 active:opacity-60 hover:underline aria-[current]:underline"
+          >
+            {item.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+    <div class="flex items-center gap-1">
+      <a
+        href={INSTAGRAM_URL}
+        rel="me"
+        class="inline-flex size-tap items-center justify-center text-ink active:opacity-60"
+        aria-label="Instagram (kalla.snaps)"
+      >
+        <Icon name="instagram" />
+      </a>
+      <ThemeToggle enabled={themeToggle} />
+    </div>
+  </nav>
+</header>

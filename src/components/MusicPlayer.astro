@@ -1,0 +1,115 @@
+---
+/**
+ * Music player (build spec §8). Unstyled: the Phase 2 design system styles it. Logic lives in
+ * src/music/; this file only renders the markup player.ts enhances. Without JavaScript it's a
+ * plain "Listen on Spotify" link. Add it once, in the base layout, so `transition:persist` keeps
+ * it playing across view-transition navigations.
+ */
+import { features } from '../../config/features';
+import { BASE_PLAYLIST_LABEL, musicEnabled } from '../music/config';
+import { STRINGS } from '../music/player';
+import type { MusicSource, Trigger } from '../music/select';
+import type { ViewState } from '../music/state';
+import { toSpotifyOpenUrl } from '../music/uri';
+
+interface Props {
+  /** Defaults to `features.music.enabled`. Renders nothing when false. */
+  enabled?: boolean;
+  /** The site-wide song list: tracks to shuffle, with a playlist as fallback. */
+  base?: MusicSource;
+  /** Title shown while the fallback playlist is loaded (the API's track info is never shown). */
+  baseLabel?: string;
+  defaultView?: ViewState;
+  trigger?: Trigger;
+  autostart?: boolean;
+}
+
+const {
+  enabled = musicEnabled(),
+  base = features.music.base,
+  baseLabel = BASE_PLAYLIST_LABEL,
+  defaultView = features.music.defaultState,
+  trigger = features.music.trigger,
+  autostart = features.music.autostartOnFirstClick,
+} = Astro.props;
+
+const expanded = defaultView === 'expanded';
+const baseUri = base.playlist ?? base.tracks?.[0]?.uri ?? '';
+const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
+---
+
+{enabled && (
+  <aside
+    aria-label="Music"
+    class="music-player"
+    data-music-player
+    data-base={JSON.stringify(base)}
+    data-base-label={baseLabel}
+    data-default-view={defaultView}
+    data-view={defaultView}
+    data-trigger={trigger}
+    data-autostart={String(autostart)}
+    data-playing="false"
+    transition:persist="music-player"
+  >
+    <button
+      type="button"
+      data-music-toggle
+      aria-controls="music-player-panel"
+      aria-expanded={expanded ? 'true' : 'false'}
+      aria-label={expanded ? STRINGS.toggleExpanded : STRINGS.toggleCollapsed}
+      hidden
+    >
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="24" height="24">
+        <circle cx="12" cy="12" r="11" fill="currentColor" />
+      </svg>
+      {/* Animated "playing" indicator; Phase 2 styles it and turns it off under reduced motion. */}
+      <span class="music-indicator" aria-hidden="true" />
+    </button>
+
+    {/* Hidden until player.ts shows it, so without JS only the fallback link appears. */}
+    <div id="music-player-panel" data-music-panel hidden>
+      <p>
+        <span data-music-title>{baseLabel}</span>
+        <span data-music-artist />
+      </p>
+      <button type="button" data-music-play hidden>
+        {STRINGS.play}
+      </button>
+      <button type="button" data-music-next hidden disabled>
+        {STRINGS.next}
+      </button>
+      <button type="button" data-music-collapse hidden>
+        {STRINGS.collapse}
+      </button>
+      <a data-music-link href={baseUrl} target="_blank" rel="noopener noreferrer">
+        {STRINGS.openInSpotify}
+      </a>
+      <p>{STRINGS.previewNote}</p>
+    </div>
+
+    <a data-music-fallback href={baseUrl} target="_blank" rel="noopener noreferrer">
+      {STRINGS.fallback}
+    </a>
+
+    <div class="music-frame" data-music-frame />
+    <p class="sr-only" data-music-status aria-live="polite" />
+  </aside>
+)}
+
+<style>
+  /* The iframe stays mounted in both states (never display: none); collapsed clips it away. */
+  .music-player[data-view='collapsed'] .music-frame {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>
+
+<script>
+  import { initMusicPlayers } from '../music/player';
+  initMusicPlayers();
+</script>
