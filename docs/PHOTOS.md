@@ -89,12 +89,29 @@ match fails `astro build` with the file, field and reason.
 | `location`    | series: yes, gig: optional | e.g. `Zeeland, NL`                                                              |
 | `artist`      | gig only, required         | Also makes the artist page `/gallery/artists/<artist-slug>`                     |
 | `support`     | gig only, optional         | Support acts, e.g. `['Opening Act']`. Each gets a `/gallery` artist filter      |
+| `band`        | gig only, optional         | Musicians with the headliner, each `name` and optional `role`. See below        |
 | `venue`       | gig only, optional         |                                                                                 |
 | `city`        | gig only, optional         | Used as the gig's place in filters (else `location`, else `venue`)              |
 | `date`        | gig: yes, series: optional | `"YYYY-MM-DD"`, quoted, no time                                                 |
 | `images`      | yes, at least one          | In display order. Only listed photos are published                              |
 
-Keep `images:` as the last field, with `cover` (and any other top-level field) above it. `portfolio-content` (`content.py merge_yaml`) adds new photos by appending them to the end of the file, so a field written below `images:` would end up between photos.
+Keep `images:` as the last field, with `cover`, `support`, `band` (and any other top-level field) above it. `portfolio-content` (`content.py merge_yaml`) adds new photos by appending them to the end of the file, so a field written below `images:` would end up between photos.
+
+`support` and `band` add people to a gig without changing whose gig it is. Support acts show as "support" on the gig
+page; band members as "with Sam Example and Alex Sample (backing vocals)", grouped by `role`:
+
+```yaml
+support: ['Opening Act']
+band:
+  - name: 'Sam Example'
+    role: 'backing vocals'
+```
+
+Everyone named in `artist`, `support`, `band` or a photo's `artists` gets an artist page (`/gallery/artists/<slug>`)
+and a `/gallery` artist filter. The page lists their gigs (with "support" or the band role) and shows only the photos
+they are in, so tag each photo they appear in with `artists`, listing everyone in it, the headliner included. The gig
+stays keyed to its headliner (`artist`): its title, folder, music and previous/next links never use the others. No
+artist file is needed for them; add `content/artists/<slug>.yaml` only for a display name, music or links.
 
 Each entry in `images`:
 
@@ -123,11 +140,12 @@ One file per artist, only when needed. The file name must be the artist slug of 
 accents dropped: `Lumen Kid` → `lumen-kid.yaml`). A gig whose `artist` has the same slug uses it. A gig with no
 artist file still works.
 
-| Field   | Required | Notes                                                                                        |
-| ------- | -------- | -------------------------------------------------------------------------------------------- |
-| `name`  | yes      | Display name on the artist page. Needs at least one latin letter or digit                    |
-| `tags`  | no       | As for series                                                                                |
-| `music` | no       | `tracks:` (each `uri: spotify:track:…`, optional `title`, `artist`) and optional `playlist:` |
+| Field   | Required | Notes                                                                                             |
+| ------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `name`  | yes      | Display name on the artist page. Needs at least one latin letter or digit                         |
+| `tags`  | no       | As for series                                                                                     |
+| `music` | no       | `tracks:` (each `uri: spotify:track:…`, optional `title`, `artist`) and optional `playlist:`      |
+| `links` | no       | Official accounts: `instagram`, `website` (https), `spotify` (an `open.spotify.com/artist/` page) |
 
 The tracks play on every gig by that artist. Spotify IDs are exactly 22 letters and digits: copy them from
 the track's "Share → Copy Song Link" URL (`https://open.spotify.com/track/<id>`). For example:
@@ -142,7 +160,17 @@ music:
   playlist: spotify:playlist:37i9dQZF1DWWQRwui0ExPn # used if tracks is empty
 ```
 
-An artist file that no gig uses is a build warning, not an error.
+`links` show under the name on the artist page and next to the name on gig pages. Only add accounts you have
+confirmed are the artist's own, e.g. linked from their website, label or agency:
+
+```yaml
+links:
+  instagram: 'https://www.instagram.com/lumenkid/'
+  website: 'https://lumenkid.example/'
+  spotify: 'https://open.spotify.com/artist/0123456789abcdefghijkl'
+```
+
+An artist file that nobody on a gig or in a photo uses is a build warning, not an error.
 
 ### `content/events/<name>.yaml`
 

@@ -3,6 +3,7 @@ import {
   artistHref,
   artistPageTitle,
   aspectRatio,
+  bandGroups,
   gigPageTitle,
   isLandscape,
   musicJson,
@@ -156,5 +157,15 @@ describe('neighbourLabel', () => {
     expect(neighbourLabel('newer', fromSeries.next!)).toBe('newer gig');
     const fromGig = prevNext(GALLERY_ENTRIES, '2026-11-30-concert-lumen-kid');
     expect(neighbourLabel('older', fromGig.prev!)).toBe('older series');
+  });
+});
+
+describe('bandGroups', () => {
+  it('groups band members by role, in lineup order', () => {
+    const a = { name: 'A', role: 'backing vocals' };
+    const b = { name: 'B' };
+    const c = { name: 'C', role: 'backing vocals' };
+    expect(bandGroups([a, b, c])).toEqual([{ role: 'backing vocals', members: [a, c] }, { members: [b] }]);
+    expect(bandGroups([])).toEqual([]);
   });
 });

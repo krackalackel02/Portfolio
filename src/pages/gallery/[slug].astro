@@ -1,7 +1,7 @@
 ---
 /**
  * A series or gig page (build spec §7): a meta line that doubles as the breadcrumb, the title,
- * description, artist, support and tags, then the photos in an editorial rhythm (photoRows: landscapes
+ * description, artist, support, band and tags, then the photos in an editorial rhythm (photoRows: landscapes
  * full width, portraits in pairs at their natural aspect ratio, never cropped), then previous and next.
  * Gig pages carry the artist's music for the player (DECISIONS "Phase 7: Integration contract").
  */
@@ -10,12 +10,13 @@ import ArtistLinks from '../../components/ArtistLinks.astro';
 import Breadcrumb from '../../components/Breadcrumb.astro';
 import GalleryPhoto from '../../components/GalleryPhoto.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { artistSlug, findArtist, gigArtists, musicForGig } from '../../lib/artists';
+import { artistSlug, findArtist, musicForGig } from '../../lib/artists';
 import type { Series } from '../../lib/content-schema';
-import { coverDate, coverImage, galleryHref, placeLine } from '../../lib/gallery';
+import { coverDate, coverImage, galleryHref, lineup, photoArtists, placeLine } from '../../lib/gallery';
 import {
   artistHref,
   aspectRatio,
+  bandGroups,
   gigPageTitle,
   musicJson,
   neighbourLabel,
@@ -51,14 +52,17 @@ const artist = isGig
     }
   : undefined;
 const music = isGig ? musicForGig(entry, artists) : undefined;
-// Support acts are extra links only: the gig stays keyed to its headliner (title, music, prev/next).
-const support = gigArtists(entry)
-  .filter((act) => act.role === 'support')
-  .map((act) => ({
-    ...act,
-    name: findArtist(artists, act.slug)?.name ?? act.name,
-    links: findArtist(artists, act.slug)?.links,
+// Support acts and the band are extra links only: the gig stays keyed to its headliner (title,
+// music, prev/next).
+const others = lineup(entry)
+  .filter((member) => member.billing !== 'headliner')
+  .map((member) => ({
+    ...member,
+    name: findArtist(artists, member.slug)?.name ?? member.name,
+    links: findArtist(artists, member.slug)?.links,
   }));
+const support = others.filter((member) => member.billing === 'support');
+const band = bandGroups(others.filter((member) => member.billing === 'band'));
 
 const tapLink =
   'inline-flex min-h-tap min-w-tap items-center px-2 underline underline-offset-4 decoration-1 hover:decoration-2';
@@ -75,12 +79,13 @@ const tapLink =
       <Breadcrumb
         items={[
           { label: 'gallery', href: '/gallery/' },
+          { label: 'gigs', href: '/gallery/gigs/' },
           { label: date.label, datetime: date.datetime, detail: place },
         ]}
       />
       <h1 class="text-2xl">{entry.title}</h1>
       <p class="leading-relaxed">{entry.description}</p>
-      {(artist || support.length > 0 || entry.tags.length > 0) && (
+      {(artist || support.length > 0 || band.length > 0 || entry.tags.length > 0) && (
         <dl class="grid grid-cols-[5rem_1fr] items-start text-sm">
           {artist && (
             <>
@@ -107,6 +112,27 @@ const tapLink =
                     </li>
                   ))}
                 </ul>
+              </dd>
+            </>
+          )}
+          {band.length > 0 && (
+            <>
+              <dt class="flex min-h-tap items-center text-muted">with</dt>
+              <dd data-gig-band>
+                {band.map((group) => (
+                  <p class="-ml-2 flex flex-wrap items-center">
+                    {group.members.map((member, i) => (
+                      <>
+                        {i > 0 && <span class="text-muted">{i === group.members.length - 1 ? 'and' : ','}</span>}
+                        <a href={artistHref(member.slug)} class={tapLink}>
+                          {member.name}
+                        </a>
+                        <ArtistLinks name={member.name} links={member.links} />
+                      </>
+                    ))}
+                    {group.role && <span class="px-2 text-muted">({group.role})</span>}
+                  </p>
+                ))}
               </dd>
             </>
           )}
@@ -142,7 +168,14 @@ const tapLink =
           style={`--row-ratio:${row.items.reduce((sum, item) => sum + aspectRatio(item.image), 0)}`}
         >
           {row.items.map(({ image, index }) => (
-            <GalleryPhoto slug={entry.slug} image={image} index={index} row={row.kind} priority={index === 0} />
+            <GalleryPhoto
+              slug={entry.slug}
+              image={image}
+              index={index}
+              artists={photoArtists(entry, image)}
+              row={row.kind}
+              priority={index === 0}
+            />
           ))}
         </div>
       ))}

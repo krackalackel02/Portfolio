@@ -1,50 +1,61 @@
 ---
 /**
- * An artist page, /gallery/artists/<artist>/ (build spec §7, DECISIONS "Artist pages"): every gig by
- * the artist, newest first, as cover cards (GalleryIndex without filters), plus the artist's music
- * for the player. The slug is artistSlug(name).
+ * An artist page, /gallery/artists/<artist>/ (build spec §7, DECISIONS "Artist pages"): the gigs they
+ * were on (headliner, support or band, see artistPages), then only the photos they are in, in the same
+ * grid and with the same maximised-view hooks as /gallery (GalleryGrid without filters). Carries the
+ * artist's music for the player. The slug is artistSlug(name).
  */
 import { getCollection } from 'astro:content';
 import ArtistLinks from '../../../components/ArtistLinks.astro';
 import Breadcrumb from '../../../components/Breadcrumb.astro';
-import GalleryIndex from '../../../components/GalleryIndex.astro';
+import GalleryGrid from '../../../components/GalleryGrid.astro';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
-import { findArtist, groupGigsByArtist } from '../../../lib/artists';
+import { artistPages, billingNote, type ArtistGig } from '../../../lib/artist-pages';
+import { findArtist } from '../../../lib/artists';
 import type { ArtistLinks as Links, Music, Series } from '../../../lib/content-schema';
-import { coverImage } from '../../../lib/gallery';
 import { countLabel } from '../../../lib/count';
+import { coverDate, coverImage, galleryHref } from '../../../lib/gallery';
 import { artistPageTitle, musicJson } from '../../../lib/gig-page';
 import { ogImage, trimDescription } from '../../../lib/seo';
 
 export async function getStaticPaths() {
   const entries = (await getCollection('series')).map((entry) => entry.data);
   const artists = (await getCollection('artists')).map((entry) => entry.data);
-  return groupGigsByArtist(entries, artists).map((group) => ({
-    params: { artist: group.slug },
-    props: { ...group, music: findArtist(artists, group.slug)?.music, links: findArtist(artists, group.slug)?.links },
-  }));
+  return artistPages(entries, artists).map(({ slug, name, gigs, photos }) => {
+    const file = findArtist(artists, slug);
+    return {
+      params: { artist: slug },
+      props: { slug, name, gigs, photoCount: photos.length, cover: photos[0], music: file?.music, links: file?.links },
+    };
+  });
 }
 
 interface Props {
   slug: string;
   name: string;
-  gigs: Series[];
-  /** Slugs of the gigs where this artist was a support act. */
-  supported: Set<string>;
+  gigs: ArtistGig<Series>[];
+  photoCount: number;
+  /** Their first photo, for the share image. */
+  cover?: { entry: Series; image: Series['images'][number] };
   music?: Music;
   links?: Links;
 }
 
-const { slug, name, gigs, supported, music, links } = Astro.props;
-const notes = Object.fromEntries([...supported].map((gig) => [gig, 'support']));
-const count = countLabel(gigs.length, 'gig', 'gigs');
-const description = trimDescription(`My photos of ${name} live, from ${count}, newest first.`);
+const { slug, name, gigs, photoCount, cover, music, links } = Astro.props;
+const gigCount = countLabel(gigs.length, 'gig', 'gigs');
+const photos = countLabel(photoCount, 'photo', 'photos');
+const description = trimDescription(
+  photoCount > 0
+    ? `My photos of ${name} live: ${photos} from ${gigCount}, newest first.`
+    : `${name} live, from ${gigCount}. No photos of them tagged yet.`,
+);
+const share = cover ?? { entry: gigs[0].entry, image: coverImage(gigs[0].entry) };
 ---
 
 <BaseLayout
   title={artistPageTitle(name)}
   description={description}
-  image={ogImage({ slug: gigs[0].slug, ...coverImage(gigs[0]) })}
+  image={ogImage({ slug: share.entry.slug, ...share.image })}
   images
 >
   <div class="flex flex-col gap-8 pt-8 pb-16">
@@ -53,13 +64,41 @@ const description = trimDescription(`My photos of ${name} live, from ${count}, n
         items={[
           { label: 'gallery', href: '/gallery/' },
           { label: 'artists', href: '/gallery/artists/' },
-          { label: count },
+          { label: photoCount > 0 ? photos : gigCount },
         ]}
       />
       <h1 class="text-2xl">{name}</h1>
       <ArtistLinks name={name} links={links} class="-ml-2 text-sm" />
+      <ul class="flex flex-col text-sm" data-artist-gigs>
+        {gigs.map((gig) => {
+          const date = coverDate(gig.entry);
+          const note = billingNote(gig);
+          return (
+            <li class="flex flex-wrap items-center gap-x-2">
+              <a
+                href={galleryHref(gig.entry.slug)}
+                class="-ml-2 inline-flex min-h-tap items-center px-2 underline underline-offset-4 decoration-1 hover:decoration-2"
+              >
+                {gig.entry.title}
+              </a>
+              <time datetime={date.datetime} class="text-muted">
+                {date.label}
+              </time>
+              {note && (
+                <span class="text-muted" data-artist-gig-note>
+                  · {note}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </header>
-    <GalleryIndex entries={gigs} filters={false} notes={notes} />
+    {photoCount > 0 ? (
+      <GalleryGrid entries={gigs.map((gig) => gig.entry)} filters={false} only={slug} />
+    ) : (
+      <p class="text-muted">No photos of {name} tagged yet.</p>
+    )}
   </div>
   <script type="application/json" data-music set:html={musicJson({ artist: slug, title: name, music })} />
 </BaseLayout>

@@ -12,17 +12,26 @@ const GIGS = readdirSync(SERIES_DIR)
     const field = (key: string) => yaml.match(new RegExp(`^${key}:\\s*'?(.*?)'?\\s*$`, 'm'))?.[1];
     // `support: ['A', 'B']` on one line, as the content files write it.
     const support = [...(field('support') ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    // `band:` members as `  - name: 'A'`, and photos' `    artists: ['A', 'B']`.
+    const band = [...yaml.matchAll(/^ {2}- name: '([^']+)'$/gm)].map((m) => m[1]);
+    const tagged = [...yaml.matchAll(/^ {4}artists: \[(.*)\]$/gm)].flatMap((m) =>
+      [...m[1].matchAll(/'([^']+)'/g)].map((n) => n[1]),
+    );
     return {
       slug: f.replace(/\.yaml$/, ''),
       title: field('title')!,
       artist: field('artist'),
       support,
+      band,
+      tagged,
       date: field('date')!,
     };
   })
   .sort((a, b) => b.date.localeCompare(a.date)); // newest first, like /gallery
-// Headliners and support acts: both get artist pages.
-const NAMES = [...new Set(GIGS.flatMap((g) => [...(g.artist ? [g.artist] : []), ...g.support]))];
+// Headliners, support acts, band members and anyone tagged in a photo: all get artist pages.
+const NAMES = [
+  ...new Set(GIGS.flatMap((g) => [...(g.artist ? [g.artist] : []), ...g.support, ...g.band, ...g.tagged])),
+];
 const ARTISTS = [...new Set(NAMES.map(toSlug))];
 const ROUTES = [
   ...GIGS.map((g) => `/gallery/${g.slug}/`),
@@ -80,15 +89,18 @@ test.describe('gig page', () => {
   const elmiene = GIGS.find((g) => g.slug === '2026-11-29-concert-elmiene')!;
   const path = `/gallery/${elmiene.slug}/`;
 
-  test('the meta line is a breadcrumb back to the gallery, with the date and place', async ({ page }) => {
+  test('the meta line is a breadcrumb back through the gigs to the gallery, with the date and place', async ({
+    page,
+  }) => {
     await page.goto(path);
     const crumb = page.getByRole('navigation', { name: 'Breadcrumb' });
-    await expect(crumb).toHaveText(/gallery\s*\/\s*29 November 2026 · Melkweg, Amsterdam/);
+    await expect(crumb).toHaveText(/gallery\s*\/\s*gigs\s*\/\s*29 November 2026 · Melkweg, Amsterdam/);
     await expect(crumb.getByRole('link', { name: 'gallery' })).toHaveAttribute('href', '/gallery/');
+    await expect(crumb.getByRole('link', { name: 'gigs' })).toHaveAttribute('href', '/gallery/gigs/');
     await expect(crumb.locator('time')).toHaveAttribute('datetime', '2026-11-29');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Elmiene');
     // An ordered list whose last item is the current page.
-    await expect(crumb.locator('ol > li')).toHaveCount(2);
+    await expect(crumb.locator('ol > li')).toHaveCount(3);
     await expect(crumb.locator('ol > li').last()).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveTitle('Elmiene, 29 November 2026 · Paul Kallarackel');
   });
@@ -115,6 +127,10 @@ test.describe('gig page', () => {
       const link = links.nth(i);
       await expect(link).toHaveAttribute('data-photo-index', String(i));
       await expect(link).toHaveAttribute('data-photo-slug', elmiene.slug);
+      // The same hooks as the /gallery grid, so one maximised view serves both.
+      await expect(link).toHaveAttribute('data-photo-gig', elmiene.slug);
+      const artists = JSON.parse((await link.getAttribute('data-photo-artists'))!);
+      expect(Array.isArray(artists) && artists.length > 0).toBe(true);
       const file = await link.getAttribute('data-photo-file');
       expect(file).toMatch(/^[A-Za-z0-9_-]+$/);
       await expect(link).toHaveAttribute('href', new RegExp(`/${elmiene.slug}/${file}-(2400|1600)\\.webp$`));
@@ -213,12 +229,17 @@ test.describe('music JSON', () => {
 });
 
 test.describe('artist page', () => {
-  test("lists the artist's gigs as covers, without filters", async ({ page }) => {
+  test('lists the gigs, then only the photos the artist is in, without filters', async ({ page }) => {
     await page.goto('/gallery/artists/elmiene/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Elmiene');
-    await expect(page.locator('[data-gallery-entry]')).toHaveCount(1);
+    // 16 photos at the gig, less Jahson Paynter's 2 and the backing singers' 1 without Elmiene.
+    const photos = page.locator('[data-gallery-photos] a[data-photo]');
+    await expect(photos).toHaveCount(13);
+    for (const link of await photos.all()) {
+      expect(JSON.parse((await link.getAttribute('data-photo-artists'))!)).toContain('elmiene');
+    }
     await expect(page.locator('[data-gallery-controls]')).toHaveCount(0);
-    await page.getByRole('link', { name: 'Elmiene', exact: true }).last().click();
+    await page.locator('[data-artist-gigs]').getByRole('link', { name: 'Elmiene', exact: true }).click();
     await expect(page).toHaveURL(/\/gallery\/2026-11-29-concert-elmiene\/$/);
   });
 
@@ -289,32 +310,60 @@ test.describe('support acts', () => {
     await expect(page).toHaveURL(/\/gallery\/artists\/raahiim\/$/);
   });
 
-  test('a support act\'s artist page lists the gig they supported, labelled "support"', async ({ page }) => {
+  test('a support act\'s artist page lists the gig, labelled "support", and only their photos', async ({ page }) => {
     await page.goto('/gallery/artists/raahiim/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Raahiim');
     await expect(page).toHaveTitle('Raahiim: all gigs · Paul Kallarackel');
-    const cover = page.locator('[data-gallery-entry]');
-    await expect(cover).toHaveCount(1);
-    await expect(cover.getByRole('link')).toHaveAttribute('href', `/gallery/${isaiah.slug}/`);
-    await expect(cover.locator('[data-cover-note]')).toHaveText('support');
+    const gig = page.locator('[data-artist-gigs] li');
+    await expect(gig).toHaveCount(1);
+    await expect(gig.getByRole('link')).toHaveAttribute('href', `/gallery/${isaiah.slug}/`);
+    await expect(gig.locator('[data-artist-gig-note]')).toHaveText('· support');
+    const photos = page.locator('[data-gallery-photos] a[data-photo]');
+    await expect(photos).toHaveCount(isaiah.tagged.filter((name) => name === 'Raahiim').length);
+    for (const link of await photos.all()) {
+      await expect(link).toHaveAttribute('href', `/gallery/${isaiah.slug}/`);
+      await expect(link).toHaveAttribute('data-photo-artists', '["raahiim"]');
+    }
     const music = JSON.parse((await page.locator('script[data-music]').textContent())!);
     expect(music).toMatchObject({ artist: 'raahiim', title: 'Raahiim' });
   });
 
   test("a headliner's own gigs carry no support label", async ({ page }) => {
     await page.goto('/gallery/artists/isaiah-falls/');
-    await expect(page.locator('[data-cover-note]')).toHaveCount(0);
+    await expect(page.locator('[data-artist-gig-note]')).toHaveCount(0);
+  });
+});
+
+test.describe('band', () => {
+  const elmiene = GIGS.find((g) => g.slug === '2026-11-29-concert-elmiene')!;
+
+  test('the content lists the backing singers', () => {
+    expect(elmiene.band).toEqual(['Rebecca McCartney', 'Aaron Wesly']);
   });
 
-  test('the /gallery artist filter includes support acts', async ({ page }) => {
-    await page.goto('/gallery/?artist=raahiim');
-    await expect(page).toHaveURL(/\?artist=raahiim$/);
-    const titles = await page.locator('[data-gallery-entry] h2:visible').allTextContents();
-    expect(titles.map((t) => t.trim())).toEqual(['Isaiah Falls']);
-    await expect(page.locator('button[data-filter-key="artist"][data-filter-value="raahiim"]')).toHaveAttribute(
-      'aria-pressed',
-      'true',
+  test('the gig page says who played with the headliner, and links them', async ({ page }) => {
+    await page.goto(`/gallery/${elmiene.slug}/`);
+    const band = page.locator('[data-gig-band]');
+    await expect(band).toHaveText(/Rebecca McCartney.*and\s*Aaron Wesly.*\(backing vocals\)/s);
+    await expect(band.getByRole('link', { name: 'Rebecca McCartney on Instagram' })).toHaveAttribute(
+      'href',
+      'https://www.instagram.com/rebeccamccartneymusic/',
     );
+    // The gig stays keyed to its headliner.
+    expect(JSON.parse((await page.locator('script[data-music]').textContent())!).artist).toBe('elmiene');
+    await band.getByRole('link', { name: 'Aaron Wesly', exact: true }).click();
+    await expect(page).toHaveURL(/\/gallery\/artists\/aaron-wesly\/$/);
+  });
+
+  test("a band member's page labels the gig with their role and shows only their photos", async ({ page }) => {
+    await page.goto('/gallery/artists/rebecca-mccartney/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rebecca McCartney');
+    await expect(page.locator('[data-artist-gigs] [data-artist-gig-note]')).toHaveText('· backing vocals');
+    const photos = page.locator('[data-gallery-photos] a[data-photo]');
+    await expect(photos).toHaveCount(elmiene.tagged.filter((name) => name === 'Rebecca McCartney').length);
+    for (const link of await photos.all()) {
+      expect(JSON.parse((await link.getAttribute('data-photo-artists'))!)).toContain('rebecca-mccartney');
+    }
   });
 });
 

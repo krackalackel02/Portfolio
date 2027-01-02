@@ -5,12 +5,14 @@
  *
  * Without JavaScript the link opens the largest WebP in the same tab. The maximised view (a later
  * stream) hooks onto the `data-photo-*` attributes on the link, calls preventDefault and opens the
- * modal instead. See DECISIONS "Phase 5B" for the contract.
+ * modal instead. The hooks are the same as the /gallery grid's (DECISIONS "Phase 5A"), so one
+ * maximised view serves both.
  */
 import { isEnabled } from '../../config/features';
 import type { Image } from '../lib/content-schema';
 import { aspectRatio } from '../lib/gig-page';
 import { downloadUrl, largestUrl, rowSizes } from '../lib/images';
+import { toSlug } from '../lib/slugify';
 import { specsLine } from '../lib/specs';
 import ResponsiveImage from './ResponsiveImage.astro';
 
@@ -20,13 +22,15 @@ export interface Props {
   image: Image;
   /** The photo's position in the YAML list, from 0. */
   index: number;
+  /** Who is in it (photoArtists), for `data-photo-artists`. */
+  artists: readonly string[];
   /** The photo's row kind (photoRows), for its `sizes`. */
   row: 'full' | 'pair' | 'single';
   /** Only the page's first photo. */
   priority?: boolean;
 }
 
-const { slug, image, index, row, priority = false } = Astro.props;
+const { slug, image, index, artists, row, priority = false } = Astro.props;
 const line = isEnabled('hoverSpecs') ? specsLine(image.specs) : undefined;
 const download = isEnabled('download') ? downloadUrl(slug, image) : undefined;
 const full = largestUrl(slug, image);
@@ -46,6 +50,8 @@ const full = largestUrl(slug, image);
     data-photo-height={image.height}
     data-photo-download={download}
     data-photo-specs={image.specs ? JSON.stringify(image.specs) : undefined}
+    data-photo-gig={slug}
+    data-photo-artists={JSON.stringify(artists.map(toSlug))}
   >
     <ResponsiveImage slug={slug} {...image} sizesValue={rowSizes(row, aspectRatio(image))} priority={priority} />
   </a>

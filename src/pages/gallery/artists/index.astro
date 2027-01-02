@@ -1,15 +1,15 @@
 ---
-/** /gallery/artists/: every artist with a gig, in name order, each linking to their page. */
+/** /gallery/artists/: every artist with a page (artistPages), in name order, each with a gig count. */
 import { getCollection } from 'astro:content';
 import Breadcrumb from '../../../components/Breadcrumb.astro';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
-import { groupGigsByArtist } from '../../../lib/artists';
+import { artistPages } from '../../../lib/artist-pages';
 import { countLabel } from '../../../lib/count';
 import { artistHref } from '../../../lib/gig-page';
 
 const entries = (await getCollection('series')).map((entry) => entry.data);
 const artists = (await getCollection('artists')).map((entry) => entry.data);
-const groups = groupGigsByArtist(entries, artists);
+const groups = artistPages(entries, artists);
 ---
 
 <BaseLayout title="Artists" description="Every artist I have photographed live, with all of their gigs on one page.">

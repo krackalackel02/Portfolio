@@ -122,3 +122,17 @@ export function artistHref(slug: string): string {
 export function tagHref(tagSlug: string): string {
   return `/gallery/?tag=${encodeURIComponent(tagSlug)}`;
 }
+
+/**
+ * A gig's band members grouped by `role`, in lineup order, for "with A and B (backing vocals)". Members
+ * with no role are grouped together.
+ */
+export function bandGroups<M extends { role?: string }>(members: readonly M[]): { role?: string; members: M[] }[] {
+  const groups: { role?: string; members: M[] }[] = [];
+  for (const member of members) {
+    const group = groups.find((g) => g.role === member.role);
+    if (group) group.members.push(member);
+    else groups.push({ ...(member.role && { role: member.role }), members: [member] });
+  }
+  return groups;
+}

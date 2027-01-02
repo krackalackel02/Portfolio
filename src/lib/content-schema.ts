@@ -226,6 +226,16 @@ const gigKind = z.strictObject({
   artist: artistName(),
   /** Support acts on the bill, shown as "support: …" on the gig page. Optional. */
   support: z.array(text(), { error: 'must be a list of names, e.g. [Opening Act]' }).min(1).optional(),
+  /**
+   * Musicians playing with the headliner, e.g. backing singers, shown as "with …" on the gig page.
+   * Each gets an artist page and a /gallery artist filter, like a support act. Optional.
+   */
+  band: z
+    .array(z.strictObject({ name: artistName(), role: text().optional() }), {
+      error: "must be a list like [{ name: 'Sam Example', role: 'backing vocals' }]",
+    })
+    .min(1)
+    .optional(),
   venue: text().optional(),
   city: text().optional(),
   date: isoDate(),

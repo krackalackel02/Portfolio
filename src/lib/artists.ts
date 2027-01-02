@@ -6,82 +6,34 @@ import { sortSeries } from './sort';
 /** The artist's name lowercased and hyphenated, accents dropped: "Lumen Kid" -> "lumen-kid", "Øya" -> "oya". */
 export const artistSlug = toSlug;
 
-export type ArtistRole = 'headliner' | 'support';
-
 export interface ArtistGroup<T> {
   slug: string;
-  /**
-   * The artist file's `name` when there is one, else the name as written on the artist's newest
-   * headline gig, else on their newest support slot.
-   */
+  /** The artist file's `name` when there is one, else the name as written on the artist's newest gig. */
   name: string;
-  /** Every gig they headlined or supported, newest first. */
   gigs: T[];
-  /** Slugs of the gigs in `gigs` where they were a support act. */
-  supported: Set<string>;
 }
 
-type GigLike = Pick<Series, 'kind' | 'title' | 'year'> & {
-  slug?: string;
-  artist?: string;
-  support?: readonly string[];
-  date?: Date;
-};
-
-export interface GigArtist {
-  slug: string;
-  name: string;
-  role: ArtistRole;
-}
+type GigLike = Pick<Series, 'kind' | 'title' | 'year'> & { artist?: string; date?: Date };
 
 /**
- * Everyone on a gig's bill: the headliner (`artist`) first, then the support acts, each once (by
- * slug). Empty for a series. The gig itself stays keyed to the headliner: its title, music, folder
- * and previous/next never use the support acts, which are only extra links to artist pages.
- */
-export function gigArtists(gig: Pick<GigLike, 'kind' | 'artist' | 'support'>): GigArtist[] {
-  if (gig.kind !== 'gig') return [];
-  const bill: GigArtist[] = [];
-  const add = (name: string | undefined, role: ArtistRole) => {
-    const slug = name ? toSlug(name) : '';
-    if (slug && !bill.some((a) => a.slug === slug)) bill.push({ slug, name: name!, role });
-  };
-  add(gig.artist, 'headliner');
-  for (const name of gig.support ?? []) add(name, 'support');
-  return bill;
-}
-
-/**
- * Gigs grouped by artist slug, headliners and support acts alike, each group newest first, groups in
- * name order. Series entries (and names with no usable slug) are skipped. Works on entry data or
- * anything with those fields.
+ * Gigs grouped by artist slug, each group newest first, groups in name order. Series entries (and
+ * gigs with no usable artist name) are skipped. Works on entry data or anything with those fields.
  */
 export function groupGigsByArtist<T extends GigLike>(
   items: readonly T[],
   artists: readonly Pick<Artist, 'name'>[] = [],
 ): ArtistGroup<T>[] {
-  const groups = new Map<string, { gigs: T[]; supported: Set<string>; headline?: string; support?: string }>();
-  // Newest first, so the first spelling seen for each role is the newest one.
-  for (const item of sortSeries(items)) {
-    for (const { slug, name, role } of gigArtists(item)) {
-      const group = groups.get(slug) ?? { gigs: [], supported: new Set<string>() };
-      group.gigs.push(item);
-      if (role === 'support') {
-        if (item.slug) group.supported.add(item.slug);
-        group.support ??= name;
-      } else {
-        group.headline ??= name;
-      }
-      groups.set(slug, group);
-    }
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = item.kind === 'gig' && item.artist ? artistSlug(item.artist) : '';
+    if (key) groups.set(key, [...(groups.get(key) ?? []), item]);
   }
   return [...groups.entries()]
-    .map(([slug, group]) => ({
-      slug,
-      name: findArtist(artists, slug)?.name ?? group.headline ?? group.support ?? slug,
-      gigs: group.gigs,
-      supported: group.supported,
-    }))
+    .map(([slug, gigs]) => {
+      const sorted = sortSeries(gigs);
+      const file = findArtist(artists, slug);
+      return { slug, name: file?.name ?? sorted[0].artist ?? slug, gigs: sorted };
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

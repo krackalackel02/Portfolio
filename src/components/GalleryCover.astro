@@ -24,11 +24,9 @@ export interface Props {
   /** `sizes` layout, matching the grid the card sits in. Default `grid-3`. */
   layout?: SizesLayout;
   attrs?: Record<string, string>;
-  /** A short label under the meta line, e.g. "support" on an artist page for a gig they supported. */
-  note?: string;
 }
 
-const { entry, priority = false, headingLevel = 2, layout = 'grid-3', attrs = {}, note } = Astro.props;
+const { entry, priority = false, headingLevel = 2, layout = 'grid-3', attrs = {} } = Astro.props;
 const cover = coverImage(entry);
 const date = coverDate(entry);
 const place = placeLine(entry);
@@ -59,10 +57,5 @@ const Heading = `h${headingLevel}` as const;
       {place && <span> · {place}</span>}
       <span> · {photoCount(entry.images.length)}</span>
     </p>
-    {note && (
-      <p class="text-sm text-muted" data-cover-note>
-        {note}
-      </p>
-    )}
   </div>
 </li>
