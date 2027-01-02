@@ -164,3 +164,12 @@ When a CSP is added (Phase 10 or 12), the two inline blocks in `BaseLayout.astro
 - Put the player in the base layout once; `transition:persist="music-player"` is already on its root.
 - Gig and artist pages add `<script type="application/json" data-music>{"artist": "<slug>", "title": "<name>", "music": {...}}</script>`. It's read on load and on each `astro:page-load`, and `gig` is accepted in place of `artist`.
 - The maximised view calls `dispatchMusicEvent(document, { type: 'photo-open', artist, title, music })` with the photo's artist's music.
+
+## `@claude review` bot
+
+Pull requests get an on-demand review from Anthropic's `anthropics/claude-code-action` (v1), started by the owner commenting `@claude review`. It authenticates with the owner's Claude subscription token (`CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`), so it uses the plan's allowance and adds no billing; an API key was rejected because it bills separately. The model is Sonnet (`--model claude-sonnet-5-5`, with `--max-turns 30`) to keep usage low. The review rules live in `REVIEW.md`, read from `main` so a PR can't rewrite its own rules.
+
+- **Who can start it:** the job runs only when the comment starts with `@claude review`, is on a pull request, and comes from `author_association == 'OWNER'` and the login `krackalackel02`. `pull_request_target` is never used, the comment text never reaches a `run:` step, and pull requests from forks are skipped (the action's `allow_fork_prs` default).
+- **What it can do:** `--permission-mode default` makes `--allowedTools` a strict list: reading files, `git diff`/`log`/`show`, `gh pr view`/`diff`/`comment` and the inline-comment tool. Edits, commits, pushes, `gh pr review`, `gh pr merge` and `gh api` are denied. The action's default auto mode was rejected because its safety review can allow commands outside the list.
+- **Prompt mode, not tag mode:** giving the action a `prompt` runs it in agent mode, which has no tracking comment or commit wrappers, so the workflow checks out the PR head itself (`refs/pull/<n>/head`, credentials not persisted).
+- **Permissions:** `contents: read`, `pull-requests: write`, and `id-token: write`, which the action needs to get the Claude GitHub App token. Both actions are pinned to full commit SHAs. `scripts/tests/test_claude_review_workflow.py` checks all of this.

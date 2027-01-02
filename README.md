@@ -100,6 +100,26 @@ The logic is in `src/lib/version.ts`.
 - Production deploys only from a `vX.Y.Z` tag on `main`: `.github/workflows/deploy.yml` re-runs the full
   CI, then deploys to Vercel. Only admins can create `v*` tags.
 
+## Reviews
+
+Comment `@claude review` on a pull request (in the conversation, or as a reply on a line of code) and
+Claude reviews it: inline comments ranked 🔴 must-fix, 🟡 nit or 🟣 pre-existing, plus one summary comment.
+It follows [`REVIEW.md`](REVIEW.md), runs Sonnet with read-only tools, and never approves, requests
+changes, pushes or merges. Only the repo owner's comments start it. The workflow is
+[`.github/workflows/claude-review.yml`](.github/workflows/claude-review.yml).
+
+One-time setup (the owner does this; nothing in the repo holds the token):
+
+1. Install the Claude GitHub App on this repo only: run `/install-github-app` in Claude Code, or install
+   it from [github.com/apps/claude](https://github.com/apps/claude) and pick just this repository.
+2. In your own Terminal, run `claude setup-token` and copy the token it prints.
+3. Add it as a repo secret, pasting the token when prompted:
+   `gh secret set CLAUDE_CODE_OAUTH_TOKEN -R krackalackel02/Portfolio`
+4. Comment `@claude review` on a pull request.
+
+It signs in with your Claude subscription, not an API key, so there's no separate bill: each review uses
+your plan's usage allowance. Sonnet and a 30-turn cap keep that low.
+
 ## Project skills and agents
 
 Claude Code skills live in `.claude/skills/` (`checklist`, `portfolio-image-sync`, `portfolio-content`),
