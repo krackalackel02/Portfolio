@@ -225,9 +225,6 @@ const tapLink =
   import { onPage } from '../../lib/lifecycle';
   import { initPhotoView } from '../../lib/photo-view-boot';
 
-  // TODO(#14): lib/lifecycle.ts is a byte-for-byte copy of the one in the music-player PR, so the two
-  // merge cleanly; once #14 lands this import is already right. Without the ClientRouter,
-  // astro:page-load never fires and onPage just runs init once.
   onPage<HTMLElement>('[data-gallery-photos]', (root) => initPhotoView(root));
 </script>
 
