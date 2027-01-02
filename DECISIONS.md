@@ -62,3 +62,21 @@ The contact Worker (`worker/`) is its own npm package with `wrangler`, `typescri
 - **Responses:** JSON for the enhanced form. A plain HTML page with the same status code goes to a form post without JavaScript (`Accept: text/html`), per spec section 9. Turnstile itself needs JavaScript, though, so a no-JS submission always fails the Turnstile check and gets the error page. The site should show the `hello@` email link as the no-JS path. This is a conflict in the spec for the owner to settle.
 - **Hardening:** the body is read with a streamed 16 KB cap. IPv6 visitors are rate-limited by /64. Turnstile tokens must come from an allowed hostname. Names lose control, bidi and zero-width characters and `< > "`. Emails must be printable ASCII, so internationalised addresses are rejected, and those visitors can use the email link.
 - **Deploy later:** nothing was deployed and no secrets were created. `docs/CONTACT.md` lists the owner's steps. The spec §14 deploy-on-merge job is deferred to Phase 12 (deploy and domains), because it needs a Cloudflare API token stored as a GitHub secret. That token needs the owner's approval.
+
+## Phase 3: content model
+
+### Collections and loaders
+
+Four collections in `src/content.config.ts`, all on Astro's built-in `glob()` loader: `series` (`content/series/*.yaml`, series and gigs in one collection with a `kind` discriminator), `events` (`content/events/*.yaml`), `site` (the single `content/site.yaml`, entry id `site`) and `pages` (`content/pages/*.md`, licensing for now). The `file()` loader was rejected for `site.yaml` because it treats a top-level object's keys as separate entries, not one singleton. Entry ids are always the file name: Astro's default id would come from a `slug` field and hide a slug/file-name mismatch.
+
+### Schemas live in src/lib
+
+The Zod schemas are in `src/lib/content-schema.ts` (imported from `astro/zod`), so Vitest tests them directly without the Astro runtime, and the config just wires them to loaders. Gigs and series are a discriminated union, so a gig must have `artist`, `venue`, `city` and `date`, and `music` is only allowed on gigs. Objects are strict (a misspelt field fails instead of vanishing), and every string rejects `TODO`, the marker `portfolio-content` writes for the owner's missing info. A contract test runs the real `content.py` and checks that its drafts fail only on TODOs and pass once they're filled in.
+
+### Cross-entry checks run in the loader
+
+Slug = file name and "an event's `series` must exist" can't be expressed in a per-entry schema. They're pure functions in `src/lib/content-links.ts`, run by a thin wrapper around `glob()` in `config/content-loaders.ts` after each collection loads, so a broken link fails `astro sync`, `astro check` and `astro build`. The events loader reads series slugs from the `content/series` file names, because loaders can't see other collections. The wrapper lives in `config/` because it uses `node:fs`, which src/ forbids. Rejected: `reference('series')` (Astro doesn't check the target exists at build), checking in a page (only runs if that page renders it), and a separate validation script (one more thing CI and the hook must remember).
+
+### Helpers take plain data
+
+`src/lib/images.ts`, `specs.ts`, `sort.ts`, `artists.ts` and `filters.ts` work on entry data (`entry.data`), not Astro entries, so pages and tests share them. Image URLs only use sizes listed in the YAML, matching what `portfolio-image-sync` uploads. The artist slug drops accents and lowercases and hyphenates the name, independently of the R2 folder.
