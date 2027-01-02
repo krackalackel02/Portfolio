@@ -20,7 +20,7 @@ export const features = {
     alwaysVisible: true,
     defaultState: 'collapsed', // 'collapsed' | 'expanded'
     trigger: 'photo', // 'site' | 'event' | 'photo'
-    base: 'spotify:playlist:<lofi-id>',
+    base: 'spotify:playlist:37i9dQZF1DWWQRwui0ExPn', // Spotify's "lofi beats"
     autostartOnFirstClick: true,
   },
 } as const;
