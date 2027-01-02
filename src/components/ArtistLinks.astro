@@ -1,0 +1,36 @@
+---
+/**
+ * An artist's official links (artistLinks in src/lib/artist-links.ts): short visible text
+ * ("instagram", "website", "spotify") with an accessible name that names the artist. They open in the
+ * same tab, with `rel="noopener"`. Renders nothing when the artist has no links. Each is 44px tall.
+ */
+import type { ArtistLinks } from '../lib/content-schema';
+import { artistLinks } from '../lib/artist-links';
+
+export interface Props {
+  name: string;
+  links?: ArtistLinks;
+  class?: string;
+}
+
+const { name, links, class: className } = Astro.props;
+const items = artistLinks(name, links);
+---
+
+{items.length > 0 && (
+  <ul class:list={['flex flex-wrap text-muted', className]} data-artist-links>
+    {items.map((link) => (
+      <li>
+        <a
+          href={link.href}
+          rel="noopener"
+          aria-label={link.label}
+          class="inline-flex min-h-tap min-w-tap items-center px-2 underline underline-offset-4 decoration-1 hover:text-ink"
+          data-artist-link={link.key}
+        >
+          {link.text}
+        </a>
+      </li>
+    ))}
+  </ul>
+)}

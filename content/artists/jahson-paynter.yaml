@@ -1,0 +1,6 @@
+# Artist page details (docs/PHOTOS.md). Support act: name and official links only.
+name: 'Jahson Paynter'
+# Official links, checked against the artist's own site, label or agency (see PR #19).
+links:
+  instagram: 'https://www.instagram.com/jahsonpaynter/'
+  spotify: 'https://open.spotify.com/artist/73SbrIktK3Na0OTmhZpMy8'

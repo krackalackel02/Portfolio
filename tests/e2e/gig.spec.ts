@@ -317,3 +317,46 @@ test.describe('support acts', () => {
     );
   });
 });
+
+test.describe('artist links', () => {
+  test("the artist page links the artist's official accounts, labelled with their name", async ({ page }) => {
+    await page.goto('/gallery/artists/elmiene/');
+    const links = page.locator('[data-artist-links] a');
+    await expect(page.getByRole('link', { name: 'Elmiene on Instagram' })).toHaveAttribute(
+      'href',
+      'https://www.instagram.com/elmiene/',
+    );
+    await expect(page.getByRole('link', { name: "Elmiene's website (el-mean.com)" })).toHaveAttribute(
+      'href',
+      'https://el-mean.com/',
+    );
+    for (const link of await links.all()) {
+      await expect(link).toHaveAttribute('rel', 'noopener');
+      const box = (await link.boundingBox())!;
+      expect(Math.round(box.height)).toBeGreaterThanOrEqual(44);
+      expect(Math.round(box.width)).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test("a gig page shows the headliner's and the support act's links next to their names", async ({ page }) => {
+    await page.goto('/gallery/2026-11-12-concert-isaiah-falls/');
+    await expect(page.getByRole('link', { name: 'Isaiah Falls on Instagram' })).toHaveAttribute(
+      'href',
+      'https://www.instagram.com/isaiahfalls/',
+    );
+    await expect(page.getByRole('link', { name: 'Isaiah Falls on Spotify' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Raahiim on Instagram' })).toHaveAttribute(
+      'href',
+      'https://www.instagram.com/raahiimmusic/',
+    );
+  });
+
+  test('a support act with an artist file keeps the name and links from it', async ({ page }) => {
+    await page.goto('/gallery/artists/jahson-paynter/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Jahson Paynter');
+    await expect(page.getByRole('link', { name: 'Jahson Paynter on Instagram' })).toHaveAttribute(
+      'href',
+      'https://www.instagram.com/jahsonpaynter/',
+    );
+  });
+});

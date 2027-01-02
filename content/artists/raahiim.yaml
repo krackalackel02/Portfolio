@@ -1,0 +1,5 @@
+# Artist page details (docs/PHOTOS.md). Support act: name and official links only.
+name: 'Raahiim'
+# Official links, checked against the artist's own site, label or agency (see PR #19).
+links:
+  instagram: 'https://www.instagram.com/raahiimmusic/'

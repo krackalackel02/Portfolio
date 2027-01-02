@@ -5,11 +5,12 @@
  * for the player. The slug is artistSlug(name).
  */
 import { getCollection } from 'astro:content';
+import ArtistLinks from '../../../components/ArtistLinks.astro';
 import Breadcrumb from '../../../components/Breadcrumb.astro';
 import GalleryIndex from '../../../components/GalleryIndex.astro';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { findArtist, groupGigsByArtist } from '../../../lib/artists';
-import type { Music, Series } from '../../../lib/content-schema';
+import type { ArtistLinks as Links, Music, Series } from '../../../lib/content-schema';
 import { coverImage } from '../../../lib/gallery';
 import { countLabel } from '../../../lib/count';
 import { artistPageTitle, musicJson } from '../../../lib/gig-page';
@@ -20,7 +21,7 @@ export async function getStaticPaths() {
   const artists = (await getCollection('artists')).map((entry) => entry.data);
   return groupGigsByArtist(entries, artists).map((group) => ({
     params: { artist: group.slug },
-    props: { ...group, music: findArtist(artists, group.slug)?.music },
+    props: { ...group, music: findArtist(artists, group.slug)?.music, links: findArtist(artists, group.slug)?.links },
   }));
 }
 
@@ -31,9 +32,10 @@ interface Props {
   /** Slugs of the gigs where this artist was a support act. */
   supported: Set<string>;
   music?: Music;
+  links?: Links;
 }
 
-const { slug, name, gigs, supported, music } = Astro.props;
+const { slug, name, gigs, supported, music, links } = Astro.props;
 const notes = Object.fromEntries([...supported].map((gig) => [gig, 'support']));
 const count = countLabel(gigs.length, 'gig', 'gigs');
 const description = trimDescription(`My photos of ${name} live, from ${count}, newest first.`);
@@ -55,6 +57,7 @@ const description = trimDescription(`My photos of ${name} live, from ${count}, n
         ]}
       />
       <h1 class="text-2xl">{name}</h1>
+      <ArtistLinks name={name} links={links} class="-ml-2 text-sm" />
     </header>
     <GalleryIndex entries={gigs} filters={false} notes={notes} />
   </div>

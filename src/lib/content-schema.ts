@@ -253,10 +253,44 @@ export const seriesSchema = z
  * content/artists/<artist-slug>.yaml, optional per artist. The file name must be artistSlug(name).
  * Holds the display name for the artist page and the Spotify tracks played on that artist's gigs.
  */
+const httpsUrl = () => z.url({ protocol: /^https$/, error: 'must be a full https:// URL' }).refine(noTodo, todoMessage);
+
+/** An https URL on one of `hosts` (exact host, `www.` allowed), whose path matches `path` when given. */
+const urlOn = (hosts: string[], what: string, path?: RegExp) =>
+  z
+    .url({ protocol: /^https$/, error: `must be a full https:// URL to ${what}` })
+    .refine(noTodo, todoMessage)
+    .refine((value) => {
+      const url = new URL(value);
+      return hosts.includes(url.hostname.replace(/^www\./, '')) && (!path || path.test(url.pathname));
+    }, `must be a link to ${what}`);
+
+/**
+ * An artist's own links, shown on their artist page and next to their name on gig pages. Each must be
+ * the artist's official account: check it against their own site, label or agency before adding it.
+ */
+export const artistLinksSchema = z.strictObject({
+  /** e.g. https://www.instagram.com/lumenkid/ */
+  instagram: urlOn(
+    ['instagram.com'],
+    'an Instagram profile, e.g. https://www.instagram.com/name/',
+    /^\/[A-Za-z0-9._]+\/?$/,
+  ).optional(),
+  /** The artist's own website. */
+  website: httpsUrl().optional(),
+  /** e.g. https://open.spotify.com/artist/<22-character id> */
+  spotify: urlOn(
+    ['open.spotify.com'],
+    'a Spotify artist page, e.g. https://open.spotify.com/artist/<id>',
+    /^\/artist\/[A-Za-z0-9]{22}\/?$/,
+  ).optional(),
+});
+
 export const artistSchema = z.strictObject({
   name: artistName(),
   tags: tags(),
   music: musicSchema.optional(),
+  links: artistLinksSchema.optional(),
 });
 
 /** content/events/<name>.yaml. Only the title is required; events with no date sort last. */
@@ -268,8 +302,6 @@ export const eventSchema = z.strictObject({
   series: slug().optional(),
   tags: tags(),
 });
-
-const httpsUrl = () => z.url({ protocol: /^https$/, error: 'must be a full https:// URL' }).refine(noTodo, todoMessage);
 
 const listItem = z.strictObject({
   title: text(),
@@ -322,6 +354,7 @@ export type Music = z.output<typeof musicSchema>;
 export type Series = z.output<typeof seriesSchema>;
 export type Gig = Extract<Series, { kind: 'gig' }>;
 export type Artist = z.output<typeof artistSchema>;
+export type ArtistLinks = z.output<typeof artistLinksSchema>;
 export type Event = z.output<typeof eventSchema>;
 export type Site = z.output<typeof siteSchema>;
 export type SiteImage = z.output<typeof siteImageSchema>;

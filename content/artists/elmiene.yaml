@@ -1,2 +1,6 @@
 # Artist page details (docs/PHOTOS.md). Spotify music to be added later.
 name: 'Elmiene'
+# Official links, checked against the artist's own site, label or agency (see PR #19).
+links:
+  instagram: 'https://www.instagram.com/elmiene/'
+  website: 'https://el-mean.com/'

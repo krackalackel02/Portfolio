@@ -6,6 +6,7 @@
  * Gig pages carry the artist's music for the player (DECISIONS "Phase 7: Integration contract").
  */
 import { getCollection } from 'astro:content';
+import ArtistLinks from '../../components/ArtistLinks.astro';
 import Breadcrumb from '../../components/Breadcrumb.astro';
 import GalleryPhoto from '../../components/GalleryPhoto.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -46,11 +47,18 @@ const artist = isGig
   ? {
       slug: artistSlug(entry.artist),
       name: findArtist(artists, artistSlug(entry.artist))?.name ?? entry.artist,
+      links: findArtist(artists, artistSlug(entry.artist))?.links,
     }
   : undefined;
 const music = isGig ? musicForGig(entry, artists) : undefined;
 // Support acts are extra links only: the gig stays keyed to its headliner (title, music, prev/next).
-const support = gigArtists(entry).filter((act) => act.role === 'support');
+const support = gigArtists(entry)
+  .filter((act) => act.role === 'support')
+  .map((act) => ({
+    ...act,
+    name: findArtist(artists, act.slug)?.name ?? act.name,
+    links: findArtist(artists, act.slug)?.links,
+  }));
 
 const tapLink =
   'inline-flex min-h-tap min-w-tap items-center px-2 underline underline-offset-4 decoration-1 hover:decoration-2';
@@ -77,10 +85,11 @@ const tapLink =
           {artist && (
             <>
               <dt class="flex min-h-tap items-center text-muted">artist</dt>
-              <dd>
-                <a href={artistHref(artist.slug)} class:list={[tapLink, '-ml-2']}>
+              <dd class="-ml-2 flex flex-wrap items-center">
+                <a href={artistHref(artist.slug)} class={tapLink}>
                   {artist.name}
                 </a>
+                <ArtistLinks name={artist.name} links={artist.links} />
               </dd>
             </>
           )}
@@ -90,10 +99,11 @@ const tapLink =
               <dd>
                 <ul class="-ml-2 flex flex-wrap">
                   {support.map((act) => (
-                    <li>
+                    <li class="flex flex-wrap items-center">
                       <a href={artistHref(act.slug)} class={tapLink}>
                         {act.name}
                       </a>
+                      <ArtistLinks name={act.name} links={act.links} />
                     </li>
                   ))}
                 </ul>
