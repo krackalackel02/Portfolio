@@ -3,11 +3,13 @@ import '../styles/global.css';
 import fontUrl from '@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?url';
 import { isEnabled } from '../../config/features';
 import { THEME_INIT_SCRIPT } from '../lib/theme';
+import { pageTitle } from '../lib/title';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
 
 interface Props {
-  title: string;
+  /** Page name, rendered as `<title>` "<Page> · Paul Kallarackel". Omit on the home page. */
+  title?: string;
   description: string;
 }
 
@@ -30,7 +32,7 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
     {themeToggle && <script is:inline set:html={THEME_INIT_SCRIPT} />}
     <meta name="description" content={description} />
     <meta name="generator" content={Astro.generator} />
-    <title>{title}</title>
+    <title>{pageTitle(title)}</title>
     <link rel="preload" href={fontUrl} as="font" type="font/woff2" crossorigin />
     <style is:inline set:html={fontFace}></style>
     {/* Phase 4 adds canonical, Open Graph and the analytics snippet here; Phase 7 adds <ClientRouter />. */}

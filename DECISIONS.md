@@ -118,3 +118,7 @@ Spec §7 lists four nav items (About me, Events, Gallery, Contact); the owner's 
 ### Mobile nav: inline, no menu button
 
 With only two links and two icons, the nav fits inline at 360px: the wordmark takes the first row and the nav the second (links left, icons right), wrapping with flexbox. Every control is at least 44×44px. A menu button was rejected because it would hide just two links behind an extra tap and needs JavaScript; inline works with JavaScript off.
+
+### Titles and voice
+
+Every `<title>` is `<Page> · Paul Kallarackel`, and the home page is `Paul Kallarackel · Concert photography` (owner's choice). `BaseLayout` takes the page name as `title` and builds the full title with `pageTitle()` in `src/lib/title.ts`, so pages can't drift from the pattern. Site copy is written in the first person. The footer privacy line is provisional until the owner decides on analytics.

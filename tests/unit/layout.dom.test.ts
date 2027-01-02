@@ -31,7 +31,7 @@ function fragment(html: string): HTMLElement {
 /** Renders the layout as if served at `path`. */
 async function renderLayout(path = '/') {
   const html = await container.renderToString(BaseLayout, {
-    props: { title: 'Example title', description: 'Example description' },
+    props: { title: 'Example', description: 'Example description' },
     slots: { default: '<h1>Example heading</h1>' },
     request: new Request(`https://portfolio.paulkallarackel.com${path}`),
   });

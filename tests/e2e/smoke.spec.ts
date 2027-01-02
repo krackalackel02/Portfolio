@@ -32,8 +32,8 @@ test.describe('home', () => {
   test('returns 200 and renders the main heading and version', async ({ page }) => {
     const response = await page.goto('/');
     expect(response?.status()).toBe(200);
-    await expect(page).toHaveTitle('Paul Kallarackel — portfolio coming soon');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Portfolio coming soon.');
+    await expect(page).toHaveTitle('Paul Kallarackel · Concert photography');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('My portfolio is coming soon.');
     await expect(page.getByTestId('app-version')).toHaveText(VERSION_LABEL_RE);
   });
 
