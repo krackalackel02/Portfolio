@@ -381,7 +381,7 @@ Clicking a photo opens it in its full format, whatever crop the grid shows: port
 
 The view is a native `<dialog data-photo-viewer>` (`PhotoViewer.astro`), opened with `showModal()`, so the browser gives the focus trap, the inert page and Escape. Clicking a photo link (`a[data-photo]`, see "Phase 5B") calls `preventDefault()` and opens it. Modified clicks (Cmd/Ctrl/Shift/middle) still open the raw WebP, and so does any click without JavaScript. The dialog's accessible name is the caption, or else the alt text. A visually hidden live region announces "Photo 3 of 24". Every control is at least 44×44px. The ends don't wrap: the first and last photo's arrow is `aria-disabled` (not `disabled`, which would drop focus out of the dialog).
 
-An earlier version put the blur on the dialog itself, which made the page ghost through behind the photo. The blur now belongs to the backdrop only. One catch: the CSS minifier keeps only the unprefixed `backdrop-filter`, so Safari before 18 shows the 72% dim without the blur.
+An earlier version put the blur on the dialog itself, which made the page ghost through behind the photo. The blur now belongs to the backdrop only. Safari before 18 (iOS 17) only knows `-webkit-backdrop-filter`. Vite's CSS minifier dropped that prefix when it had no browser targets, so `astro.config.ts` sets `build.cssTarget` to Vite's own default baseline (Safari 16.4) and the prefix survives. An e2e test checks that the built CSS has both.
 
 ### Landscape photos on a portrait phone
 

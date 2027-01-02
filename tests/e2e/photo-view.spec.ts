@@ -278,6 +278,19 @@ test.describe('photo view', () => {
   }
 });
 
+test('the built CSS keeps -webkit-backdrop-filter for Safari before 18', async ({ page, request }) => {
+  await page.goto(PATH);
+  // Raw text, not CSSOM: browsers that don't know the prefix drop it from document.styleSheets.
+  const inline = await page.locator('style').evaluateAll((els) => els.map((el) => el.textContent ?? ''));
+  const hrefs = await page
+    .locator('link[rel="stylesheet"]')
+    .evaluateAll((els) => els.map((el) => (el as HTMLLinkElement).href));
+  const linked = await Promise.all(hrefs.map(async (href) => (await request.get(href)).text()));
+  const css = [...inline, ...linked].join('\n');
+  expect(css).toMatch(/-webkit-backdrop-filter:\s*blur\(20px\)/);
+  expect(css).toMatch(/[^-]backdrop-filter:\s*blur\(20px\)/);
+});
+
 test.describe('photo view without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 

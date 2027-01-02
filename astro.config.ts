@@ -65,6 +65,11 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
     resolve: { alias: clerkStub },
+    build: {
+      // Vite's default browser baseline, spelled out so the CSS minifier gets real targets. Without
+      // them it drops prefixes such as -webkit-backdrop-filter, which Safari before 18 (iOS 17) needs.
+      cssTarget: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'],
+    },
     define: {
       'import.meta.env.PUBLIC_APP_VERSION': JSON.stringify(appVersion),
     },
