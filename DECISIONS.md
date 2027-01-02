@@ -67,16 +67,32 @@ The contact Worker (`worker/`) is its own npm package with `wrangler`, `typescri
 
 ### Collections and loaders
 
-Four collections in `src/content.config.ts`, all on Astro's built-in `glob()` loader: `series` (`content/series/*.yaml`, series and gigs in one collection with a `kind` discriminator), `events` (`content/events/*.yaml`), `site` (the single `content/site.yaml`, entry id `site`) and `pages` (`content/pages/*.md`, licensing for now). The `file()` loader was rejected for `site.yaml` because it treats a top-level object's keys as separate entries, not one singleton. Entry ids are always the file name: Astro's default id would come from a `slug` field and hide a slug/file-name mismatch.
+Five collections in `src/content.config.ts`, all on Astro's built-in `glob()` loader: `series` (`content/series/*.yaml`, series and gigs in one collection with a `kind` discriminator), `artists` (`content/artists/<artist-slug>.yaml`, optional), `events` (`content/events/*.yaml`), `site` (the single `content/site.yaml`, entry id `site`) and `pages` (`content/pages/*.md`, licensing for now). The `file()` loader was rejected for `site.yaml` because it treats a top-level object's keys as separate entries, not one singleton. Entry ids are always the file name: Astro's default id would come from a `slug` field and hide a slug/file-name mismatch.
 
 ### Schemas live in src/lib
 
-The Zod schemas are in `src/lib/content-schema.ts` (imported from `astro/zod`), so Vitest tests them directly without the Astro runtime, and the config just wires them to loaders. Gigs and series are a discriminated union, so a gig must have `artist`, `venue`, `city` and `date`, and `music` is only allowed on gigs. Objects are strict (a misspelt field fails instead of vanishing), and every string rejects `TODO`, the marker `portfolio-content` writes for the owner's missing info. A contract test runs the real `content.py` and checks that its drafts fail only on TODOs and pass once they're filled in.
+The Zod schemas are in `src/lib/content-schema.ts` (imported from `astro/zod`), so Vitest tests them directly without the Astro runtime, and the config just wires them to loaders. Gigs and series are a discriminated union, so a gig must have `artist` and `date`. `venue` and `city` are optional (owner's decision, 2027-01-02). `year` is always required: `content.py` writes `year: "TODO"` for a folder with no date. Objects are strict (a misspelt field fails instead of vanishing), and every string rejects the word `TODO` (`/\bTODO\b/`), the marker `portfolio-content` writes for the owner's missing info. A contract test runs the real `content.py` and checks that its drafts fail only on TODOs and pass once they're filled in.
 
 ### Cross-entry checks run in the loader
 
-Slug = file name and "an event's `series` must exist" can't be expressed in a per-entry schema. They're pure functions in `src/lib/content-links.ts`, run by a thin wrapper around `glob()` in `config/content-loaders.ts` after each collection loads, so a broken link fails `astro sync`, `astro check` and `astro build`. The events loader reads series slugs from the `content/series` file names, because loaders can't see other collections. The wrapper lives in `config/` because it uses `node:fs`, which src/ forbids. Rejected: `reference('series')` (Astro doesn't check the target exists at build), checking in a page (only runs if that page renders it), and a separate validation script (one more thing CI and the hook must remember).
+Slug = file name, "an event's `series` must exist" and "an artist file's name is `artistSlug(name)`" can't be expressed in a per-entry schema. They're pure functions in `src/lib/content-links.ts`, run by a thin wrapper around `glob()` in `config/content-loaders.ts` after each collection loads, so a broken link fails `astro sync`, `astro check` and `astro build`. The events loader reads series slugs from the `content/series` file names, and the artists loader reads the gigs' `artist` values from the series files, because loaders can't see other collections. An artist file no gig uses is only a warning, since it may be written before the gig. In `astro dev`, glob's watcher re-syncs a changed file without the wrapper, so these checks run again on restart or build. The wrapper lives in `config/` because it uses `node:fs`, which src/ forbids. Rejected: `reference('series')` (Astro doesn't check the target exists at build), checking in a page (only runs if that page renders it), and a separate validation script (one more thing CI and the hook must remember).
 
 ### Helpers take plain data
 
 `src/lib/images.ts`, `specs.ts`, `sort.ts`, `artists.ts` and `filters.ts` work on entry data (`entry.data`), not Astro entries, so pages and tests share them. Image URLs only use sizes listed in the YAML, matching what `portfolio-image-sync` uploads. The artist slug drops accents and lowercases and hyphenates the name, independently of the R2 folder.
+
+### Music lives per artist
+
+Spotify tracks live in `content/artists/<artist-slug>.yaml` (`music: { tracks, playlist }`), not in the gig file (owner's decision, 2027-01-02). A gig finds its artist file by `artistSlug(artist)`, and `musicForGig()` returns that file's music or nothing. `music` was removed from the gig schema rather than kept as a per-gig override, so there's one source of truth and a repeat gig by the same artist needs no copy. The artist file's `name`, when present, is also the display name on the artist page and in filters; otherwise the newest gig's spelling is used. Artist files are optional.
+
+### Tags
+
+Series, gigs, events and artists have optional `tags`, stored lowercase, de-duplicated by slug, at most 10. URLs and the gallery filter (`?tag=`) use the slug form (`toSlug`, shared with artist slugs). It adds no route: tag pages can come later if wanted.
+
+### Filter values come from the content
+
+`parseFilters(params, options)` keeps only the values `filterOptions()` found in the content, so a stale or hand-edited link can't show an empty grid.
+
+### YAML in tests goes through Astro's public API
+
+Tests parse fixtures with `parseYamlFile()` in `config/content-loaders.ts`, which runs Astro's public `file()` loader from `astro/loaders` with a minimal context, so dates and other YAML types come out exactly as in the build. Importing `@astrojs/internal-helpers/yaml` or `yaml` directly was rejected because neither is a declared dependency (both only arrive through Astro), and adding one needs approval. Running the whole content layer per test was rejected as slow. The same function reads gig artists for the artist-file check.

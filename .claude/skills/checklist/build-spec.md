@@ -165,6 +165,8 @@ series: tidal-light     # optional link to /gallery/tidal-light
 **Site** (`content/site.yaml`): name, bio, about text, email (`hello@paulkallarackel.com`), social links, copyright line.
 
 ## 6. Image delivery
+> **Superseded in part.** The Drive layout, export steps and upload commands below are replaced by the `portfolio-image-sync` and `portfolio-content` skills. See `DECISIONS.md` ("Photo source: the Exports JPEGs", "Image sync and content are separate skills") and `docs/PHOTOS.md`. The URL and rendering rules still hold.
+
 Images are prepared by the owner, not the build. Do NOT write any image processing script. Do not add `sharp`, a manifest, a cache, or a hashing step.
 
 **Owner's export layout (synced Google Drive folder):**

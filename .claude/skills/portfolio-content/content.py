@@ -50,14 +50,15 @@ def q(value):
 
 def header_yaml(slug, folder):
     d = describe_folder(folder)
-    lines = [f"kind: {d['kind']}", f"title: {q(d['title'])}", f"slug: {slug}"]
-    if d["year"]:
-        lines.append(f"year: {d['year']}")
+    # year is always written: a folder with no date gets a TODO, so the build asks for it.
+    # Dates are quoted so YAML keeps them as text; the site schema parses "YYYY-MM-DD".
+    lines = [f"kind: {d['kind']}", f"title: {q(d['title'])}", f"slug: {slug}", f"year: {q(d['year'] or TODO)}"]
     if d["kind"] == "gig":
-        lines += [f"artist: {q(d['artist'])}", f"venue: {q(TODO)}", f"city: {q(TODO)}", f"date: {d['date']}"]
+        # venue and city are optional on the site: fill them in or delete the lines.
+        lines += [f"artist: {q(d['artist'])}", f"venue: {q(TODO)}", f"city: {q(TODO)}", f"date: {q(d['date'])}"]
     else:
         lines.append(f"location: {q(TODO)}")
-    lines.append(f"description: {q(TODO)}")
+    lines += [f"description: {q(TODO)}", "tags: []"]
     return "\n".join(lines) + "\n"
 
 

@@ -6,14 +6,9 @@ year: 2026
 artist: 'Lumen Kid'
 venue: 'The Example Hall'
 city: 'Sampleton'
-date: 2026-11-30
+date: '2026-11-30'
 description: 'An evening set under blue stage light.'
-music:
-  tracks:
-    - uri: spotify:track:0000000000000000000001
-      title: Example Song
-      artist: Lumen Kid
-  playlist: spotify:playlist:0000000000000000000002
+tags: [live, blue light]
 images:
   - file: DSC04120-Edit
     width: 2400

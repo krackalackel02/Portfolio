@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'astro/zod';
 import {
+  artistSchema,
   eventSchema,
   imageSchema,
   pageSchema,
@@ -17,25 +18,34 @@ function problems(schema: z.ZodType, data: unknown): string[] {
 }
 
 const clone = <T>(value: T): T => structuredClone(value);
-const gig = () => fixture('series/2026-11-30-concert-lumen-kid.yaml');
-const series = () => fixture('series/2026-05-02-harbour-walk.yaml');
+const GIG = await fixture('series/2026-11-30-concert-lumen-kid.yaml');
+const SERIES = await fixture('series/2026-05-02-harbour-walk.yaml');
+const SITE = await fixture('site.yaml');
+const LICENSING = await readFrontMatter(new URL('pages/licensing.md', FIXTURES));
+const SERIES_FIXTURES = await readDir(new URL('series/', FIXTURES));
+const EVENT_FIXTURES = await readDir(new URL('events/', FIXTURES));
+const DRAFT_FIXTURES = await readDir(new URL('drafts/', FIXTURES));
+const ARTIST_FIXTURES = await readDir(new URL('artists/', FIXTURES));
+const gig = () => clone(GIG);
+const series = () => clone(SERIES);
+const site = () => clone(SITE);
 const firstImage = (entry: Raw) => (entry.images as Raw[])[0];
 
 describe('valid fixtures', () => {
-  it.each(readDir(new URL('series/', FIXTURES)).map((e) => [e.id, e.data]))('series %s passes', (_id, data) => {
+  it.each(SERIES_FIXTURES.map((e) => [e.id, e.data]))('series %s passes', (_id, data) => {
     expect(problems(seriesSchema, data)).toEqual([]);
   });
 
-  it.each(readDir(new URL('events/', FIXTURES)).map((e) => [e.id, e.data]))('event %s passes', (_id, data) => {
+  it.each(EVENT_FIXTURES.map((e) => [e.id, e.data]))('event %s passes', (_id, data) => {
     expect(problems(eventSchema, data)).toEqual([]);
   });
 
   it('site.yaml passes', () => {
-    expect(problems(siteSchema, fixture('site.yaml'))).toEqual([]);
+    expect(problems(siteSchema, site())).toEqual([]);
   });
 
   it('licensing front matter passes', () => {
-    expect(problems(pageSchema, readFrontMatter(new URL('pages/licensing.md', FIXTURES)))).toEqual([]);
+    expect(problems(pageSchema, LICENSING)).toEqual([]);
   });
 
   it('parses a gig into typed data with defaults', () => {
@@ -47,7 +57,7 @@ describe('valid fixtures', () => {
     expect(data.images[0].decorative).toBe(false);
     expect(data.images[1].download).toBe(false);
     expect(data.images[0].specs?.iso).toBe(3200);
-    expect(data.music?.tracks).toHaveLength(1);
+    expect(data.tags).toEqual(['live', 'blue light']);
   });
 
   it('a decorative image gets alt ""', () => {
@@ -77,7 +87,13 @@ describe('series: required fields', () => {
     expect(problems(seriesSchema, data)).toEqual(['location: is required']);
   });
 
-  it.each(['artist', 'venue', 'city', 'date'])('a gig without %s fails', (field) => {
+  it.each(['venue', 'city'])('a gig without %s passes (optional)', (field) => {
+    const data = gig();
+    delete data[field];
+    expect(problems(seriesSchema, data)).toEqual([]);
+  });
+
+  it.each(['artist', 'date'])('a gig without %s fails', (field) => {
     const data = gig();
     delete data[field];
     expect(problems(seriesSchema, data)).toEqual([`${field}: is required`]);
@@ -95,8 +111,8 @@ describe('series: required fields', () => {
     expect(problems(seriesSchema, data)).toEqual(['images: needs at least one photo']);
   });
 
-  it('music is only allowed on a gig', () => {
-    const data = series();
+  it.each([series, gig])('music is not allowed on a series or gig (it lives in content/artists)', (make) => {
+    const data = make();
     data.music = { playlist: 'spotify:playlist:abc' };
     expect(problems(seriesSchema, data).join()).toMatch(/music/);
   });
@@ -222,7 +238,7 @@ describe('images', () => {
 });
 
 describe('TODO markers are rejected', () => {
-  it.each(readDir(new URL('drafts/', FIXTURES)).map((e) => [e.id, e.data]))(
+  it.each(DRAFT_FIXTURES.map((e) => [e.id, e.data]))(
     'untouched content.py draft %s fails on every TODO',
     (_id, data) => {
       const found = problems(seriesSchema, data);
@@ -237,7 +253,6 @@ describe('TODO markers are rejected', () => {
     ['images.0.alt', (d: Raw) => (firstImage(d).alt = 'TODO')],
     ['images.0.caption', (d: Raw) => (firstImage(d).caption = 'TODO: caption')],
     ['images.0.specs.lens', (d: Raw) => ((firstImage(d).specs as Raw).lens = 'TODO')],
-    ['music.tracks.0.title', (d: Raw) => (((d.music as Raw).tracks as Raw[])[0].title = 'TODO')],
   ])('TODO in %s fails', (path, mutate) => {
     const data = clone(gig());
     mutate(data);
@@ -246,7 +261,7 @@ describe('TODO markers are rejected', () => {
 
   it('TODO in an event or the site fails', () => {
     expect(problems(eventSchema, { title: 'TODO' })).toHaveLength(1);
-    expect(problems(siteSchema, { ...fixture('site.yaml'), bio: 'TODO' })).toEqual([
+    expect(problems(siteSchema, { ...site(), bio: 'TODO' })).toEqual([
       'bio: still says "TODO": fill it in before publishing',
     ]);
   });
@@ -261,18 +276,118 @@ describe('events', () => {
 
 describe('site', () => {
   it.each(['name', 'bio', 'about', 'email', 'copyright'])('missing %s fails', (field) => {
-    const data = fixture('site.yaml');
+    const data = site();
     delete data[field];
     expect(problems(siteSchema, data)).toEqual([expect.stringMatching(new RegExp(`^${field}: `))]);
   });
 
   it('a bad email or a non-https social link fails', () => {
-    expect(problems(siteSchema, { ...fixture('site.yaml'), email: 'not-an-email' })).toEqual([
-      'email: must be an email address',
-    ]);
+    expect(problems(siteSchema, { ...site(), email: 'not-an-email' })).toEqual(['email: must be an email address']);
     const social = [{ label: 'Site', url: 'http://example.com' }];
-    expect(problems(siteSchema, { ...fixture('site.yaml'), social })).toEqual([
-      'social.0.url: must be a full https:// URL',
+    expect(problems(siteSchema, { ...site(), social })).toEqual(['social.0.url: must be a full https:// URL']);
+  });
+});
+
+describe('year', () => {
+  it('year: "TODO" (undated folder) says so', () => {
+    const data = series();
+    data.year = 'TODO';
+    expect(problems(seriesSchema, data)).toEqual([
+      'year: still says "TODO": fill it in before publishing (the folder name had no date)',
+    ]);
+  });
+
+  it('a non-number year gets the plain message', () => {
+    const data = series();
+    data.year = 'soon';
+    expect(problems(seriesSchema, data)).toEqual(['year: must be a year like 2026']);
+  });
+});
+
+describe('TODO is matched as a word', () => {
+  it('words containing TODO letters pass', () => {
+    const data = series();
+    data.description = 'Notes from TODOS and MASTODON';
+    expect(problems(seriesSchema, data)).toEqual([]);
+  });
+});
+
+describe('reserved slugs', () => {
+  it('"artists" clashes with /gallery/artists and fails', () => {
+    const data = series();
+    data.slug = 'artists';
+    expect(problems(seriesSchema, data)).toEqual(['slug: is reserved for a site route, pick another']);
+  });
+});
+
+describe('artist names', () => {
+  it.each(['東京事変', '!!!', '—'])('"%s" has no usable slug and fails', (artist) => {
+    const data = gig();
+    data.artist = artist;
+    expect(problems(seriesSchema, data)).toEqual([
+      'artist: needs at least one latin letter or digit for the artist page URL',
+    ]);
+  });
+
+  it.each(['Øya Kid', 'Sigur Rós', 'Band 99'])('"%s" passes', (artist) => {
+    const data = gig();
+    data.artist = artist;
+    expect(problems(seriesSchema, data)).toEqual([]);
+  });
+});
+
+describe('tags', () => {
+  it('default to an empty list on series, gigs and events', () => {
+    expect(seriesSchema.parse(series()).tags).toEqual([]);
+    expect(eventSchema.parse({ title: 'x' }).tags).toEqual([]);
+  });
+
+  it('are lowercased and deduplicated by slug', () => {
+    const data = gig();
+    data.tags = ['Live', 'live', 'Blue Light', 'blue-light', 'portrait'];
+    expect(seriesSchema.parse(data).tags).toEqual(['live', 'blue light', 'portrait']);
+  });
+
+  it('allow at most 10 different tags', () => {
+    const data = series();
+    data.tags = Array.from({ length: 10 }, (_, i) => `tag ${i}`).concat(['tag 0']);
+    expect(problems(seriesSchema, data)).toEqual([]);
+    (data.tags as string[]).push('tag 10');
+    expect(problems(seriesSchema, data)).toEqual(['tags: has more than 10 different tags']);
+  });
+
+  it('reject TODO, empty and non-latin-only tags, and non-lists', () => {
+    const bad = (tags: unknown) => problems(eventSchema, { title: 'x', tags });
+    expect(bad(['TODO'])).toEqual(['tags.0: still says "TODO": fill it in before publishing']);
+    expect(bad([''])).toEqual(['tags.0: must not be empty']);
+    expect(bad(['東京'])).toEqual(['tags.0: needs at least one latin letter or digit for the tag URL']);
+    expect(bad('live')).toEqual(['tags: must be a list, e.g. [live, portrait]']);
+  });
+});
+
+describe('artists', () => {
+  it.each(ARTIST_FIXTURES.map((e) => [e.id, e.data]))('artist %s passes', (_id, data) => {
+    expect(problems(artistSchema, data)).toEqual([]);
+  });
+
+  it('keeps music, defaults tags', () => {
+    const data = artistSchema.parse(ARTIST_FIXTURES.find((e) => e.id === 'lumen-kid')?.data);
+    expect(data.music?.tracks.map((t) => t.uri)).toHaveLength(2);
+    expect(artistSchema.parse({ name: 'X' })).toEqual({ name: 'X', tags: [] });
+  });
+
+  it('needs a name with a usable slug, and rejects TODO and unknown fields', () => {
+    expect(problems(artistSchema, {})).toEqual(['name: is required']);
+    expect(problems(artistSchema, { name: '東京' })).toEqual([
+      'name: needs at least one latin letter or digit for the artist page URL',
+    ]);
+    expect(problems(artistSchema, { name: 'X', music: { tracks: [{ uri: 'TODO' }] } }).join()).toMatch(/TODO/);
+    expect(problems(artistSchema, { name: 'X', venue: 'Y' }).join()).toMatch(/venue/);
+  });
+
+  it('rejects a track that is not a Spotify track URI', () => {
+    expect(problems(artistSchema, { name: 'X', music: { tracks: [{ uri: 'https://open.spotify.com/x' }] } })).toEqual([
+      'music.tracks.0.uri: must be a Spotify track URI, e.g. spotify:track:abc123',
     ]);
   });
 });

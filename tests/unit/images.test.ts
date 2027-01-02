@@ -29,8 +29,10 @@ describe('image URLs', () => {
     expect(srcset(slug, { file: 'IMG_1', sizes: [640] })).toBe(`${GALLERY_BASE}/${slug}/IMG_1-640.webp 640w`);
   });
 
-  it('sortedSizes drops repeats', () => {
-    expect(sortedSizes([2400, 800, 800, 1600])).toEqual([800, 1600, 2400]);
+  it('sortedSizes sorts without changing the input', () => {
+    const sizes = [2400, 800, 1600];
+    expect(sortedSizes(sizes)).toEqual([800, 1600, 2400]);
+    expect(sizes).toEqual([2400, 800, 1600]);
   });
 
   it('largestUrl is the widest listed WebP', () => {

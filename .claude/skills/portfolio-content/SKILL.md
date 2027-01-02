@@ -31,9 +31,9 @@ is the R2 folder and becomes `/gallery/<slug>` and `content/series/<slug>.yaml`.
    python3 .claude/skills/portfolio-content/content.py draft <slug> [--files DSC1,DSC2]
    ```
    This creates `content/series/<slug>.yaml`, or appends only photos not listed yet. It never touches existing fields or alt text. It fills in what the folder name and meta.json provide: `kind` (`gig` for `Concert - <Artist>` folders), title, artist, date, year, width, height, sizes and specs. Everything else is a `"TODO"`.
-4. **Fill in the TODOs from the user's information.** This covers venue, city or location, description and captions. Use what the user said in the prompt, and ask for anything missing. Don't invent venues, places or facts.
+4. **Fill in the TODOs from the user's information.** This covers venue, city or location, description, captions, and the year when the folder name had no date. A gig's `venue` and `city` are optional: if the user doesn't know or doesn't want them, delete those lines rather than guessing. Add `tags` (lowercase, at most 10, e.g. `[live, portrait]`) only from what the user says. Use what the user said in the prompt, and ask for anything missing. Don't invent venues, places or facts.
 5. **Alt text.** For each photo, run `content.py preview <slug> <file>`, read the PNG it prints, and write alt text that describes what's visible (not "photo 3" or the file name). Show the user all the drafted alt texts together for approval before saving. Use `decorative: true` with `alt: ""` only if the user says so.
-6. **Optional extras, only when asked.** These are `music:` tracks for a gig, `download: false` on a photo, a new `content/events/<slug>.yaml` entry linking `series: <slug>`, and reordering photos (the order in the YAML is the display order).
+6. **Optional extras, only when asked.** These are Spotify `music:` tracks for an artist (in `content/artists/<artist-slug>.yaml`, never in the gig file; see `docs/PHOTOS.md`), `download: false` on a photo, a new `content/events/<slug>.yaml` entry linking `series: <slug>`, and reordering photos (the order in the YAML is the display order).
 7. **Validate.**
    ```bash
    python3 .claude/skills/portfolio-content/content.py check <slug>

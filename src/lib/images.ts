@@ -16,9 +16,9 @@ export function webpUrl(slug: string, file: string, size: number): string {
   return `${base(slug, file)}-${size}.webp`;
 }
 
-/** Listed sizes, smallest first, without repeats. */
+/** Listed sizes, smallest first. The schema already rejects repeats. */
 export function sortedSizes(sizes: readonly number[]): number[] {
-  return [...new Set(sizes)].sort((a, b) => a - b);
+  return [...sizes].sort((a, b) => a - b);
 }
 
 /** `srcset` value: one `<url> <size>w` per listed size, smallest first. */

@@ -40,9 +40,21 @@ class TestPure(unittest.TestCase):
 
     def test_header_for_gig_has_gig_fields_and_todos(self):
         h = content.header_yaml(META["slug"], META["folder"])
-        for line in ["kind: gig", 'artist: "Lumen Kid"', "date: 2026-11-30", 'venue: "TODO"', 'city: "TODO"', "year: 2026"]:
+        for line in ["kind: gig", 'artist: "Lumen Kid"', 'date: "2026-11-30"', 'venue: "TODO"', 'city: "TODO"',
+                     "year: 2026", "tags: []"]:
             self.assertIn(line, h)
         self.assertNotIn("location:", h)
+
+    def test_header_for_series_has_location_todo_and_tags(self):
+        h = content.header_yaml("2026-05-02-harbour-walk", "2026-05-02 Harbour Walk")
+        for line in ["kind: series", "year: 2026", 'location: "TODO"', 'description: "TODO"', "tags: []"]:
+            self.assertIn(line, h)
+        self.assertNotIn("date:", h)
+
+    def test_header_for_undated_folder_asks_for_the_year(self):
+        h = content.header_yaml("portraits", "Portraits")
+        self.assertIn('year: "TODO"', h)
+        self.assertTrue(any("year" in t for t in content.find_todos(h)))
 
     def test_image_yaml(self):
         y = content.image_yaml(META)

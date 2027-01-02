@@ -1,0 +1,12 @@
+# Made-up artist. The file name must be artistSlug(name).
+name: Lumen Kid
+tags: [indie]
+music:
+  tracks:
+    - uri: spotify:track:0000000000000000000001
+      title: Example Song
+      artist: Lumen Kid
+    - uri: spotify:track:0000000000000000000003
+      title: Another Example
+      artist: Lumen Kid
+  playlist: spotify:playlist:0000000000000000000002

@@ -3,6 +3,7 @@
  * config/content-loaders.ts runs them during the content sync, so a problem fails `astro build`.
  */
 import { SLUG_RE } from './content-schema';
+import { toSlug } from './slugify';
 
 export interface LoadedEntry {
   /** The file name without extension (see fileId). */
@@ -45,6 +46,24 @@ export function checkEventSeriesLinks(events: LoadedEntry[], seriesSlugs: Iterab
     }
   }
   return problems;
+}
+
+/** An artist file's name must be artistSlug(name), so /gallery/artists/<slug> finds it. */
+export function checkArtistFileNames(artists: LoadedEntry[]): string[] {
+  return artists.flatMap((artist) => {
+    const expected = toSlug(String(artist.data.name ?? ''));
+    return expected && expected !== artist.id
+      ? [`${where(artist)}: file name must be "${expected}.yaml" to match name "${String(artist.data.name)}"`]
+      : [];
+  });
+}
+
+/** Artist files that no gig uses. A warning, not an error: the file may be ready before the gig is. */
+export function artistsWithoutGigs(artists: LoadedEntry[], gigArtistSlugs: Iterable<string>): string[] {
+  const used = new Set(gigArtistSlugs);
+  return artists
+    .filter((artist) => !used.has(artist.id))
+    .map((artist) => `${where(artist)}: no gig has artist "${String(artist.data.name)}"`);
 }
 
 /** Throws one error listing every problem, so the build shows them all at once. */

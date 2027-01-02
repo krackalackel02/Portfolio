@@ -64,8 +64,10 @@ python3 .claude/skills/portfolio-content/content.py check <slug>         # must 
 ```
 
 `draft` creates or extends `content/series/<slug>.yaml` from the meta.json files. It fills in everything the
-folder name and R2 know, and writes `"TODO"` for the rest (venue, city or location, description, alt text).
-Replace every TODO, then run `npm run build` (or `npm test`). **Any string containing `TODO` fails the build.**
+folder name and R2 know, and writes `"TODO"` for the rest (venue, city or location, description, alt text, and the
+year when the folder name has no date). It also writes `tags: []` to fill in. A gig's `venue` and `city` are optional:
+fill them in or delete the lines. Replace every TODO, then run `npm run build` (or `npm test`). **Any value containing
+the word `TODO` fails the build.**
 Commit as `content: add <slug>` on a branch.
 
 ## 4. The content files
@@ -75,20 +77,20 @@ match fails `astro build` with the file, field and reason.
 
 ### `content/series/<slug>.yaml`
 
-| Field         | Required                   | Notes                                                                            |
-| ------------- | -------------------------- | -------------------------------------------------------------------------------- |
-| `kind`        | yes                        | `series` or `gig`                                                                |
-| `title`       | yes                        |                                                                                  |
-| `slug`        | yes                        | Must equal the file name, and be lowercase words joined by hyphens               |
-| `year`        | yes                        | Must match `date` when both are set                                              |
-| `description` | yes                        |                                                                                  |
-| `location`    | series: yes, gig: optional | e.g. `Zeeland, NL`                                                               |
-| `artist`      | gig only, required         | Also makes the artist page `/gallery/artists/<artist-slug>`                      |
-| `venue`       | gig only, required         |                                                                                  |
-| `city`        | gig only, required         |                                                                                  |
-| `date`        | gig: yes, series: optional | `YYYY-MM-DD`, no time                                                            |
-| `music`       | gig only, optional         | `tracks:` (each `uri: spotify:track:…`, optional `title`, `artist`), `playlist:` |
-| `images`      | yes, at least one          | In display order. Only listed photos are published                               |
+| Field         | Required                   | Notes                                                                          |
+| ------------- | -------------------------- | ------------------------------------------------------------------------------ |
+| `kind`        | yes                        | `series` or `gig`                                                              |
+| `title`       | yes                        |                                                                                |
+| `slug`        | yes                        | Must equal the file name, and be lowercase words joined by hyphens             |
+| `year`        | yes                        | Must match `date` when both are set                                            |
+| `tags`        | no                         | Lowercase, at most 10, e.g. `[live, blue light]`. URLs use the hyphenated form |
+| `description` | yes                        |                                                                                |
+| `location`    | series: yes, gig: optional | e.g. `Zeeland, NL`                                                             |
+| `artist`      | gig only, required         | Also makes the artist page `/gallery/artists/<artist-slug>`                    |
+| `venue`       | gig only, optional         |                                                                                |
+| `city`        | gig only, optional         | Used as the gig's place in filters (else `location`, else `venue`)             |
+| `date`        | gig: yes, series: optional | `"YYYY-MM-DD"`, quoted, no time                                                |
+| `images`      | yes, at least one          | In display order. Only listed photos are published                             |
 
 Each entry in `images`:
 
@@ -104,13 +106,31 @@ Each entry in `images`:
 | `caption`    | no                     | Shown under the photo                                                           |
 | `specs`      | no                     | Any of `camera`, `lens`, `focal`, `aperture`, `shutter`, `iso`                  |
 
-Unknown fields are rejected, so a typo like `descripton` fails instead of being silently dropped.
+Unknown fields are rejected, so a typo like `descripton` fails instead of being silently dropped. Music is not set
+here: it lives in the artist's file (below).
+
+**Quote dates you write by hand:** `date: "2026-11-30"`, as `content.py` does. Unquoted dates also work, because YAML
+reads them as dates, but quoting keeps every file the same and avoids YAML's other date and time forms.
+
+### `content/artists/<artist-slug>.yaml` (optional)
+
+One file per artist, only when needed. The file name must be the artist slug of `name` (lowercase, hyphenated,
+accents dropped: `Lumen Kid` → `lumen-kid.yaml`). A gig whose `artist` has the same slug uses it. A gig with no
+artist file still works.
+
+| Field   | Required | Notes                                                                                        |
+| ------- | -------- | -------------------------------------------------------------------------------------------- |
+| `name`  | yes      | Display name on the artist page. Needs at least one latin letter or digit                    |
+| `tags`  | no       | As for series                                                                                |
+| `music` | no       | `tracks:` (each `uri: spotify:track:…`, optional `title`, `artist`) and optional `playlist:` |
+
+The tracks play on every gig by that artist. An artist file that no gig uses is a build warning, not an error.
 
 ### `content/events/<name>.yaml`
 
-`title` is required. `date` (`YYYY-MM-DD`), `location` and `description` are optional; events without a date are
+`title` is required. `date` (`"YYYY-MM-DD"`), `location`, `description` and `tags` are optional; events without a date are
 listed last. `series` optionally links to `/gallery/<slug>` and must name an existing `content/series/<slug>.yaml`,
-or the build fails. The file name must be a slug.
+or the build fails. The file name must be a slug. The series slug `artists` is reserved (it's `/gallery/artists`).
 
 ### `content/site.yaml`
 

@@ -1,8 +1,8 @@
 // Content collections (build spec §5). Schemas live in src/lib/content-schema.ts so tests can use them
 // directly; the loaders add file-name and cross-collection checks (config/content-loaders.ts).
 import { defineCollection } from 'astro:content';
-import { checkedGlob, CONTENT_DIR, SERIES_DIR } from '../config/content-loaders';
-import { eventSchema, pageSchema, seriesSchema, siteSchema } from './lib/content-schema';
+import { artistChecks, checkedGlob, CONTENT_DIR, eventSeriesLinks, SERIES_DIR } from '../config/content-loaders';
+import { artistSchema, eventSchema, pageSchema, seriesSchema, siteSchema } from './lib/content-schema';
 
 /** content/series/<slug>.yaml: series and gigs. Entry id = slug = file name = R2 folder. */
 const series = defineCollection({
@@ -10,9 +10,18 @@ const series = defineCollection({
   schema: seriesSchema,
 });
 
+/**
+ * content/artists/<artist-slug>.yaml, optional per artist: display name, tags and the Spotify music
+ * for that artist's gigs. File name = artistSlug(name). A file no gig uses only warns.
+ */
+const artists = defineCollection({
+  loader: checkedGlob({ pattern: '*.{yaml,yml}', base: `${CONTENT_DIR}/artists`, extraChecks: artistChecks }),
+  schema: artistSchema,
+});
+
 /** content/events/<name>.yaml. An event's `series` must be an existing series slug. */
 const events = defineCollection({
-  loader: checkedGlob({ pattern: '*.{yaml,yml}', base: `${CONTENT_DIR}/events`, checkSeriesLinks: true }),
+  loader: checkedGlob({ pattern: '*.{yaml,yml}', base: `${CONTENT_DIR}/events`, extraChecks: eventSeriesLinks }),
   schema: eventSchema,
 });
 
@@ -28,4 +37,4 @@ const pages = defineCollection({
   schema: pageSchema,
 });
 
-export const collections = { series, events, site, pages };
+export const collections = { series, artists, events, site, pages };

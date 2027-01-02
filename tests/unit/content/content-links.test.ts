@@ -1,7 +1,19 @@
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { seriesSlugsOnDisk } from '../../../config/content-loaders';
-import { assertNoProblems, checkEventSeriesLinks, checkFileNames, fileId } from '../../../src/lib/content-links';
+import { gigArtistSlugsOnDisk, parseYamlFile, seriesSlugsOnDisk } from '../../../config/content-loaders';
+import {
+  artistsWithoutGigs,
+  assertNoProblems,
+  checkArtistFileNames,
+  checkEventSeriesLinks,
+  checkFileNames,
+  fileId,
+} from '../../../src/lib/content-links';
 import { FIXTURES, readDir } from './fixtures';
+
+const SERIES = await readDir(new URL('series/', FIXTURES));
+const EVENTS = await readDir(new URL('events/', FIXTURES));
+const ARTISTS = await readDir(new URL('artists/', FIXTURES));
 
 describe('fileId', () => {
   it('is the file name without folders or extension', () => {
@@ -13,8 +25,8 @@ describe('fileId', () => {
 
 describe('checkFileNames', () => {
   it('passes the fixture series and events', () => {
-    expect(checkFileNames(readDir(new URL('series/', FIXTURES)))).toEqual([]);
-    expect(checkFileNames(readDir(new URL('events/', FIXTURES)))).toEqual([]);
+    expect(checkFileNames(SERIES)).toEqual([]);
+    expect(checkFileNames(EVENTS)).toEqual([]);
   });
 
   it('fails when slug differs from the file name', () => {
@@ -32,10 +44,10 @@ describe('checkFileNames', () => {
 });
 
 describe('checkEventSeriesLinks', () => {
-  const events = readDir(new URL('events/', FIXTURES));
+  const events = EVENTS;
 
   it('passes when every linked series exists', () => {
-    const slugs = readDir(new URL('series/', FIXTURES)).map((e) => e.id);
+    const slugs = SERIES.map((e) => e.id);
     expect(checkEventSeriesLinks(events, slugs)).toEqual([]);
   });
 
@@ -70,5 +82,38 @@ describe('seriesSlugsOnDisk', () => {
       '2026-05-02-harbour-walk',
       '2026-11-30-concert-lumen-kid',
     ]);
+  });
+});
+
+describe('artist files', () => {
+  it('file names match artistSlug(name)', () => {
+    expect(checkArtistFileNames(ARTISTS)).toEqual([]);
+    expect(
+      checkArtistFileNames([{ id: 'lumen', filePath: 'content/artists/lumen.yaml', data: { name: 'Lumen Kid' } }]),
+    ).toEqual(['content/artists/lumen.yaml: file name must be "lumen-kid.yaml" to match name "Lumen Kid"']);
+  });
+
+  it('warns about an artist file no gig uses', async () => {
+    const gigArtists = await gigArtistSlugsOnDisk(new URL('../', FIXTURES));
+    expect(gigArtists.sort()).toEqual(['lumen-kid', 'the-placeholders']);
+    expect(artistsWithoutGigs(ARTISTS, gigArtists)).toEqual([]);
+    const orphan = { id: 'nobody-yet', filePath: 'content/artists/nobody-yet.yaml', data: { name: 'Nobody Yet' } };
+    expect(artistsWithoutGigs([...ARTISTS, orphan], gigArtists)).toEqual([
+      'content/artists/nobody-yet.yaml: no gig has artist "Nobody Yet"',
+    ]);
+  });
+});
+
+describe('parseYamlFile', () => {
+  it('parses through Astro, turning unquoted dates into Dates', async () => {
+    const data = await parseYamlFile(
+      fileURLToPath(new URL('series/2025-09-14-concert-the-placeholders.yaml', FIXTURES)),
+    );
+    expect(data.date).toEqual(new Date('2025-09-14T00:00:00Z'));
+    expect(data.kind).toBe('gig');
+  });
+
+  it('throws on a missing file', async () => {
+    await expect(parseYamlFile('/no/such/file.yaml')).rejects.toThrow(/not found/i);
   });
 });

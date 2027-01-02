@@ -7,6 +7,7 @@
  * Every string field rejects "TODO", so an unfinished draft fails the build.
  */
 import { z } from 'astro/zod';
+import { toSlug } from './slugify';
 
 /** Lowercase words joined by single hyphens, e.g. `2026-11-30-concert-lumen-kid`. Same as sync.py's slugify. */
 export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -14,7 +15,8 @@ export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const FILE_RE = /^[A-Za-z0-9_-]+$/;
 export const TODO_MARKER = 'TODO';
 
-const noTodo = (value: string) => !value.includes(TODO_MARKER);
+const TODO_RE = new RegExp(`\\b${TODO_MARKER}\\b`);
+const noTodo = (value: string) => !TODO_RE.test(value);
 const todoMessage = `still says "${TODO_MARKER}": fill it in before publishing`;
 
 /** A required, non-empty string that isn't a TODO placeholder. */
@@ -126,6 +128,30 @@ export const musicSchema = z.strictObject({
     .optional(),
 });
 
+/** Slugs that would clash with a route under /gallery/. */
+export const RESERVED_SERIES_SLUGS = ['artists'];
+export const MAX_TAGS = 10;
+
+/**
+ * Optional tags, e.g. `[live, portrait]`. Stored lowercase; URLs use the slug form (`toSlug`).
+ * Duplicates (by slug) are dropped; at most MAX_TAGS remain.
+ */
+export const tags = () =>
+  z
+    .array(
+      text()
+        .transform((tag) => tag.toLowerCase())
+        .refine((tag) => toSlug(tag) !== '', 'needs at least one latin letter or digit for the tag URL'),
+      { error: 'must be a list, e.g. [live, portrait]' },
+    )
+    .default([])
+    .transform((list) => list.filter((tag, i) => list.findIndex((t) => toSlug(t) === toSlug(tag)) === i))
+    .refine((list) => list.length <= MAX_TAGS, `has more than ${MAX_TAGS} different tags`);
+
+/** An artist's name: it must give a non-empty artistSlug, because that's the artist page URL. */
+const artistName = () =>
+  text().refine((name) => toSlug(name) !== '', 'needs at least one latin letter or digit for the artist page URL');
+
 const uniqueFiles = (images: { file: string }[], ctx: z.RefinementCtx) => {
   const seen = new Set<string>();
   images.forEach((image, i) => {
@@ -138,12 +164,20 @@ const uniqueFiles = (images: { file: string }[], ctx: z.RefinementCtx) => {
 
 const commonSeries = {
   title: text(),
-  slug: slug(),
+  slug: slug().refine((value) => !RESERVED_SERIES_SLUGS.includes(value), 'is reserved for a site route, pick another'),
   year: z
-    .number({ error: (issue) => (issue.input === undefined ? 'is required' : 'must be a year like 2026') })
+    .number({
+      error: (issue) =>
+        issue.input === undefined
+          ? 'is required'
+          : typeof issue.input === 'string' && !noTodo(issue.input)
+            ? `${todoMessage} (the folder name had no date)`
+            : 'must be a year like 2026',
+    })
     .int()
     .min(1900)
     .max(2100),
+  tags: tags(),
   description: text(),
   images: z
     .array(imageSchema, { error: (issue) => (issue.input === undefined ? 'is required' : 'must be a list of photos') })
@@ -160,15 +194,14 @@ const seriesKind = z.strictObject({
 const gigKind = z.strictObject({
   kind: z.literal('gig'),
   ...commonSeries,
-  artist: text(),
-  venue: text(),
-  city: text(),
+  artist: artistName(),
+  venue: text().optional(),
+  city: text().optional(),
   date: isoDate(),
   location: text().optional(),
-  music: musicSchema.optional(),
 });
 
-/** content/series/<slug>.yaml: a series (`kind: series`) or a gig (`kind: gig`, with artist, venue, city and date). */
+/** content/series/<slug>.yaml: a series (`kind: series`) or a gig (`kind: gig`, with artist and date; venue and city optional). */
 export const seriesSchema = z
   .discriminatedUnion('kind', [seriesKind, gigKind], { error: 'kind must be "series" or "gig"' })
   .superRefine((entry, ctx) => {
@@ -182,6 +215,16 @@ export const seriesSchema = z
     }
   });
 
+/**
+ * content/artists/<artist-slug>.yaml, optional per artist. The file name must be artistSlug(name).
+ * Holds the display name for the artist page and the Spotify tracks played on that artist's gigs.
+ */
+export const artistSchema = z.strictObject({
+  name: artistName(),
+  tags: tags(),
+  music: musicSchema.optional(),
+});
+
 /** content/events/<name>.yaml. Only the title is required; events with no date sort last. */
 export const eventSchema = z.strictObject({
   title: text(),
@@ -189,6 +232,7 @@ export const eventSchema = z.strictObject({
   location: text().optional(),
   description: text().optional(),
   series: slug().optional(),
+  tags: tags(),
 });
 
 const httpsUrl = () => z.url({ protocol: /^https$/, error: 'must be a full https:// URL' }).refine(noTodo, todoMessage);
@@ -224,6 +268,7 @@ export type Image = z.output<typeof imageSchema>;
 export type Music = z.output<typeof musicSchema>;
 export type Series = z.output<typeof seriesSchema>;
 export type Gig = Extract<Series, { kind: 'gig' }>;
+export type Artist = z.output<typeof artistSchema>;
 export type Event = z.output<typeof eventSchema>;
 export type Site = z.output<typeof siteSchema>;
 export type Page = z.output<typeof pageSchema>;

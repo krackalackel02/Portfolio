@@ -2,9 +2,9 @@
 // writes once the TODOs are filled in, and reject its untouched drafts. Runs the real script.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseYaml } from '@astrojs/internal-helpers/yaml';
 import { describe, expect, it } from 'vitest';
 import { seriesSchema } from '../../../src/lib/content-schema';
+import { parseYamlText } from './fixtures';
 
 const SKILL_DIR = fileURLToPath(new URL('../../../.claude/skills/portfolio-content/', import.meta.url));
 
@@ -32,6 +32,7 @@ const meta = (file: string, width: number, sizes: number[], specs: object = {}) 
 
 const fillTodos = (yaml: string) =>
   yaml
+    .replace(/^year: "TODO"$/m, 'year: 2026')
     .replace(/^(\s*)alt: "TODO"$/gm, '$1alt: "A made-up description of the photo"')
     .replaceAll('"TODO"', '"Filled in"');
 
@@ -59,19 +60,53 @@ const cases = [
     slug: '2026-05-02-harbour-walk',
     metas: [meta('IMG_0412', 2400, [800, 1600, 2400], { camera: 'X100V' })],
   },
+  {
+    name: 'series',
+    folder: 'Portraits',
+    slug: 'portraits',
+    metas: [meta('DSC00003', 1600, [800, 1600])],
+  },
 ];
 
 describe('content.py drafts', () => {
-  it.each(cases)('an untouched $name draft is rejected only because of its TODOs', ({ folder, slug, metas }) => {
-    const result = seriesSchema.safeParse(parseYaml(draft(folder, slug, metas)));
-    expect(result.success).toBe(false);
-    expect(result.error?.issues.every((i) => i.message.includes('TODO'))).toBe(true);
-  });
+  it.each(cases)(
+    'an untouched $name draft ($folder) is rejected only because of its TODOs',
+    async ({ folder, slug, metas }) => {
+      const result = seriesSchema.safeParse(await parseYamlText(draft(folder, slug, metas)));
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.every((i) => i.message.includes('TODO'))).toBe(true);
+    },
+  );
 
-  it.each(cases)('a $name draft with the TODOs filled in passes', ({ folder, slug, metas, name }) => {
-    const data = seriesSchema.parse(parseYaml(fillTodos(draft(folder, slug, metas))));
+  it.each(cases)('a $name draft ($folder) with the TODOs filled in passes', async ({ folder, slug, metas, name }) => {
+    const data = seriesSchema.parse(await parseYamlText(fillTodos(draft(folder, slug, metas))));
     expect(data.kind).toBe(name);
     expect(data.slug).toBe(slug);
     expect(data.images.map((i) => i.file)).toEqual(metas.map((m) => m.file));
+    expect(data.tags).toEqual([]);
+  });
+
+  it('an undated folder asks for the year with a clear message', async () => {
+    const result = seriesSchema.safeParse(
+      await parseYamlText(draft('Portraits', 'portraits', [meta('A', 800, [800])])),
+    );
+    expect(result.error?.issues.map((i) => `${i.path.join('.')}: ${i.message}`)).toContain(
+      'year: still says "TODO": fill it in before publishing (the folder name had no date)',
+    );
+  });
+
+  it('writes the gig date quoted, and the schema reads it as a date', async () => {
+    const yaml = draft('2026-11-30 Concert - Lumen Kid', '2026-11-30-concert-lumen-kid', [meta('A', 800, [800])]);
+    expect(yaml).toContain('date: "2026-11-30"');
+    const data = seriesSchema.parse(await parseYamlText(fillTodos(yaml)));
+    expect(data.date).toEqual(new Date('2026-11-30T00:00:00Z'));
+  });
+
+  it('a gig draft passes with the venue and city lines deleted', async () => {
+    const yaml = fillTodos(draft('2026-11-30 Concert - Lumen Kid', 'x', [meta('A', 800, [800])]))
+      .replace(/^venue: .*\n/m, '')
+      .replace(/^city: .*\n/m, '');
+    const data = seriesSchema.parse(await parseYamlText(yaml));
+    expect(data.kind === 'gig' && [data.venue, data.city]).toEqual([undefined, undefined]);
   });
 });
