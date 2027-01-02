@@ -101,8 +101,8 @@ export const features = {
   licensing: true,
   contactForm: true,
   contactTypes: true,
-  analytics: {                 // first-party, cookie-free (analytics/ Worker)
-    enabled: true,
+  analytics: {                 // first-party, cookie-free (analytics/ Worker); on once deployed
+    enabled: false,
     endpoint: 'https://stats.paulkallarackel.com/e',
   },
   versionLabel: true,
@@ -295,7 +295,7 @@ Document the mailbox and sending setup in `docs/CONTACT.md`: the Email Routing a
 
 ## 10. Theme and analytics
 - **Theme:** follow the system setting by default. A header toggle overrides it, with a real button that names the next mode and shows its state with `aria-pressed`. Store the choice in `localStorage` in try/catch. Read it in an inline script in `<head>`, before first paint, so there's no flash.
-- **Analytics:** first-party and cookie-free, so no consent banner is needed. The page script (`src/lib/analytics.ts`, under 2 KB gzipped, via `src/components/Analytics.astro` in the layout, only when `analytics.enabled` is on) sends allow-listed events (pageviews, photo open/close with dwell time, downloads, shares, filters, music, contact sends, outbound links) to the analytics Worker at `stats.paulkallarackel.com`. The Worker derives a daily visit ID server-side as a keyed hash of date, IP, user agent and host, adds country/city and device/browser/OS, and writes to Workers Analytics Engine (three months' retention). It never stores the IP, uses no cookies or browser storage, honours Global Privacy Control and Do Not Track, and drops bots. A password-protected dashboard on the same Worker shows visits, top pages and photos, sources, places, devices and each visit's path. The footer privacy line reads "Visits are counted anonymously. No cookies, and your IP address is never stored." Details in `docs/ANALYTICS.md`. Add no other tracking.
+- **Analytics:** first-party and cookie-free, so no consent banner is needed. The page script (`src/lib/analytics.ts`, under 2 KB gzipped, via `src/components/Analytics.astro` in the layout, only when `analytics.enabled` is on) sends allow-listed events (pageviews, photo open/close with dwell time, downloads, shares, filters, music, contact sends, outbound links) to the analytics Worker at `stats.paulkallarackel.com`. The Worker derives a daily visit ID server-side as `HMAC(random daily salt, IP network | user agent | host)`; the salt is 32 random bytes per UTC day, kept in KV for 48 hours and then deleted, so IDs can't be recomputed or linked across days, even by the owner. It adds country and city plus device, browser and OS, and writes to Workers Analytics Engine (three months' retention). It never stores the IP, uses no cookies or browser storage, honours Global Privacy Control and Do Not Track, drops bots, rate-limits each network (salted hash) to 10 requests a minute and stops writing above 50,000 events a day. A password-protected dashboard on the same Worker shows visits, top pages and photos, sources, places, devices and each visit's path. The footer privacy line reads "Visits are counted anonymously. No cookies, and your IP address is never stored." The flag stays off until the Worker is deployed. Details in `docs/ANALYTICS.md`. Add no other tracking.
 
 ## 11. Accessibility (target WCAG 2.2 AA)
 - Every page has a skip link (the first focusable element), a `lang` attribute, landmarks (`header`, `nav`, `main`, `footer`), one `h1`, and logical heading order.
@@ -377,7 +377,7 @@ Follow this order, and confirm each step before moving on.
    - Set up Email Routing for `hello@paulkallarackel.com`, forwarding to the verified owner inbox.
    - Enable Email Service for `paulkallarackel.com` as a sending domain.
    - Create the Turnstile widget and store its secret.
-   - Deploy the analytics Worker to `stats.paulkallarackel.com`, after creating its read-only Account Analytics API token and setting its secrets (`docs/ANALYTICS.md`).
+   - Deploy the analytics Worker to `stats.paulkallarackel.com`, after creating its read-only Account Analytics API token and setting its secrets, then turn on `analytics.enabled` (`docs/ANALYTICS.md`).
 7. Give me the Namecheap steps: Domain List → Manage → Nameservers → Custom DNS. Enter the two nameservers Cloudflare assigns. Do not edit Namecheap's DNS records, because they'll be ignored.
 8. Wait for Cloudflare to confirm the zone is active, and Vercel to verify all domains. Report the status. Do not assume propagation is complete.
 9. Confirm HTTPS on `portfolio`, `dev.portfolio`, and the root redirect. Confirm `gallery` serves a test image, and `contact` responds to a test request.

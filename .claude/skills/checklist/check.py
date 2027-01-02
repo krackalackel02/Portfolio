@@ -26,7 +26,7 @@ APPROVED_PREFIXES = ("@fontsource-variable/",)
 FORBIDDEN = {"@astrojs/tailwind": "use @tailwindcss/vite", "sharp": "no image processing in the build"}
 COMMIT_RE = re.compile(r"^(feat|fix|content|docs|test|refactor|chore|ci|build|perf|style|revert)(\([\w\-./]+\))?!?: \S")
 IMAGE_URL_RE = re.compile(r"https?://([^/\s\"'`)]+)/[^\s\"'`)]*\.(?:webp|jpe?g|png|avif|gif)\b", re.I)
-SECRET_RE = re.compile(r"(?:(?:TURNSTILE_SECRET|CLOUDFLARE_API_TOKEN|CF_API_TOKEN|ANALYTICS_SALT_SECRET|DASHBOARD_PASSWORD|R2_SECRET_ACCESS_KEY|VERCEL_TOKEN)\s*[=:]\s*['\"]?[A-Za-z0-9_\-]{16,}"
+SECRET_RE = re.compile(r"(?:(?:TURNSTILE_SECRET|CLOUDFLARE_API_TOKEN|CF_API_TOKEN|DASHBOARD_PASSWORD|R2_SECRET_ACCESS_KEY|VERCEL_TOKEN)\s*[=:]\s*['\"]?[A-Za-z0-9_\-]{16,}"
                        r"|gh[pousr]_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
 SCAN_DIRS = ("src", "content", "config", "worker", "analytics", "docs", "tests", "public")
 SKIP_PARTS = {"node_modules", "dist", ".astro", ".wrangler", ".git"}
