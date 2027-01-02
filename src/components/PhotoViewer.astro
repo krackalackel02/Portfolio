@@ -102,10 +102,11 @@ const SHORTCUTS = [
     margin: 0;
     border: 0;
     color: var(--color-ink);
-    /* Dims and blurs the page behind (spec §7, §12: blur only on the overlay). */
-    background: color-mix(in srgb, var(--color-paper) 97%, transparent);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    /*
+     * Opaque paper: a see-through, blurred overlay (spec §7) let the page's text ghost through behind
+     * the photo, most of all in Safari. See DECISIONS "Phase 6".
+     */
+    background: var(--color-paper);
     overflow: hidden;
     overscroll-behavior: contain;
     padding: max(0.5rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right))
