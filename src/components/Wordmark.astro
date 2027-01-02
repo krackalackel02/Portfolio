@@ -1,17 +1,20 @@
 ---
+import { ariaCurrent } from '../lib/nav';
+
 /** The site name as a large monospace wordmark, linking home. Not a heading: each page has its own h1. */
 interface Props {
   name?: string;
+  /** Defaults to the current URL's path. Header passes its own. */
+  pathname?: string;
 }
 
-const { name = 'paul kallarackel' } = Astro.props;
-const onHome = Astro.url.pathname === '/';
+const { name = 'paul kallarackel', pathname = Astro.url.pathname } = Astro.props;
 ---
 
 <a
   href="/"
-  class="text-wordmark inline-flex min-h-tap items-center text-ink no-underline"
-  aria-current={onHome ? 'page' : undefined}
+  class="text-wordmark inline-flex min-h-tap items-center self-start text-ink no-underline active:opacity-60 lg:self-auto"
+  aria-current={ariaCurrent('/', pathname)}
 >
   {name}
 </a>

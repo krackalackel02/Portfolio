@@ -15,27 +15,28 @@ const { pathname = Astro.url.pathname, themeToggle } = Astro.props;
 const items = SITE_NAV.filter((item) => item.header);
 ---
 
-<header class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-page pt-page pb-4">
-  <Wordmark />
-  <nav aria-label="Main" class="-mx-2 flex grow items-center justify-between gap-2 sm:grow-0 sm:justify-end">
+{/* Stacked below lg (wordmark row, then the nav full width: links left, icons right); one row from lg up. */}
+<header class="flex flex-col gap-2 px-page-safe pt-page-safe pb-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+  <Wordmark pathname={pathname} />
+  <nav aria-label="Main" class="-mx-2 flex items-center justify-between gap-2 lg:justify-end">
     <ul class="flex items-center gap-2">
       {items.map((item) => (
         <li>
           <a
             href={item.href}
             aria-current={ariaCurrent(item.href, pathname)}
-            class="inline-flex min-h-tap items-center px-2 text-sm text-ink lowercase underline-offset-4 hover:underline aria-[current]:underline"
+            class="inline-flex min-h-tap items-center px-2 text-sm text-ink lowercase underline-offset-4 active:opacity-60 hover:underline aria-[current]:underline"
           >
             {item.label}
           </a>
         </li>
       ))}
     </ul>
-    <div class="flex items-center">
+    <div class="flex items-center gap-1">
       <a
         href={INSTAGRAM_URL}
-        rel="me noopener"
-        class="inline-flex size-tap items-center justify-center text-ink"
+        rel="me"
+        class="inline-flex size-tap items-center justify-center text-ink active:opacity-60"
         aria-label="Instagram (kalla.snaps)"
       >
         <Icon name="instagram" />

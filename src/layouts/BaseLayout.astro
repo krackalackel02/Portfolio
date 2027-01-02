@@ -2,7 +2,8 @@
 import '../styles/global.css';
 import fontUrl from '@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?url';
 import { isEnabled } from '../../config/features';
-import { THEME_INIT_SCRIPT } from '../lib/theme';
+import { VIEWPORT } from '../lib/head';
+import { THEME_COLOR, THEME_INIT_SCRIPT } from '../lib/theme';
 import { pageTitle } from '../lib/title';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
@@ -24,10 +25,10 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content={VIEWPORT} />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content={THEME_COLOR.light} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={THEME_COLOR.dark} media="(prefers-color-scheme: dark)" />
     {/* Sets data-theme before first paint, so there's no flash. Only with the toggle: otherwise CSS follows the system. */}
     {themeToggle && <script is:inline set:html={THEME_INIT_SCRIPT} />}
     <meta name="description" content={description} />
@@ -35,17 +36,17 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
     <title>{pageTitle(title)}</title>
     <link rel="preload" href={fontUrl} as="font" type="font/woff2" crossorigin />
     <style is:inline set:html={fontFace}></style>
-    {/* Phase 4 adds canonical, Open Graph and the analytics snippet here; Phase 7 adds <ClientRouter />. */}
+    {/* Phase 4 adds canonical and Open Graph here, the analytics stream adds <Analytics />, and Phase 7 adds <ClientRouter />. CSP: allow the inline theme script and font style by hash, never unsafe-inline (see DECISIONS.md). */}
   </head>
   <body class="flex min-h-svh flex-col bg-paper font-mono text-ink">
     <a
       href="#main"
-      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-paper focus:px-4 focus:py-3 focus:text-ink focus:outline-2 focus:outline-ink"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:z-50 focus:bg-paper focus:px-4 focus:py-3 focus:text-ink focus:outline-2 focus:outline-ink"
     >
       Skip to content
     </a>
     <Header themeToggle={themeToggle} />
-    <main id="main" tabindex="-1" class="grow px-page focus:outline-none">
+    <main id="main" tabindex="-1" class="grow px-page-safe focus:outline-none">
       <slot />
     </main>
     <Footer />

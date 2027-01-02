@@ -9,6 +9,7 @@ import ThemeToggle from '../../src/components/ThemeToggle.astro';
 import Wordmark from '../../src/components/Wordmark.astro';
 import { INSTAGRAM_URL } from '../../src/lib/nav';
 import { THEME_INIT_SCRIPT } from '../../src/lib/theme';
+import { VIEWPORT } from '../../src/lib/head';
 
 let container: AstroContainer;
 
@@ -72,12 +73,30 @@ describe('BaseLayout landmarks', () => {
     }
   });
 
-  it('sets data-theme before paint with an inline head script', async () => {
+  it('runs the theme script first in <head>, after the theme-color metas and before any style', async () => {
     const doc = await renderLayout();
-    const scripts = [...doc.head.querySelectorAll('script')];
-    expect(scripts.some((s) => s.textContent === THEME_INIT_SCRIPT)).toBe(true);
-    // It comes before the stylesheet and the body, so it runs before first paint.
-    expect(doc.head.querySelector('script')?.textContent).toBe(THEME_INIT_SCRIPT);
+    const children = [...doc.head.children];
+    const script = children.findIndex((el) => el.tagName === 'SCRIPT' && el.textContent === THEME_INIT_SCRIPT);
+    expect(script).toBeGreaterThan(-1);
+    // A classic inline script in <head> blocks parsing, so <body> (and first paint) can't come before it.
+    expect(children.findIndex((el) => el.tagName === 'SCRIPT')).toBe(script);
+    // The metas it updates must already exist when it runs.
+    const metas = children.filter((el) => el.matches('meta[name="theme-color"]'));
+    expect(metas).toHaveLength(2);
+    for (const meta of metas) expect(children.indexOf(meta)).toBeLessThan(script);
+    // No style or stylesheet comes before it (the e2e suite checks the built page's stylesheet link too).
+    const firstStyle = children.findIndex((el) => el.matches('style, link[rel="stylesheet"]'));
+    if (firstStyle !== -1) expect(script).toBeLessThan(firstStyle);
+  });
+
+  it('uses a zoomable, safe-area viewport', async () => {
+    const doc = await renderLayout();
+    expect(doc.querySelector('meta[name="viewport"]')?.getAttribute('content')).toBe(VIEWPORT);
+  });
+
+  it('reads the copyright line from content/site.yaml', async () => {
+    const doc = await renderLayout();
+    expect(getByRole(doc.body, 'contentinfo').textContent).toContain('© 2027 Paul Kallarackel. All rights reserved.');
   });
 
   it('preloads the wordmark font', async () => {
@@ -134,8 +153,20 @@ describe('Header', () => {
 
 describe('Wordmark', () => {
   it('renders the lowercase name as a home link', async () => {
-    const el = fragment(await container.renderToString(Wordmark));
-    expect(getByRole(el, 'link', { name: 'paul kallarackel' }).getAttribute('href')).toBe('/');
+    const el = fragment(await container.renderToString(Wordmark, { props: { pathname: '/about' } }));
+    const link = getByRole(el, 'link', { name: 'paul kallarackel' });
+    expect(link.getAttribute('href')).toBe('/');
+    expect(link.hasAttribute('aria-current')).toBe(false);
+  });
+
+  it('is marked current on the home page', async () => {
+    const el = fragment(await container.renderToString(Wordmark, { props: { pathname: '/' } }));
+    expect(getByRole(el, 'link', { name: 'paul kallarackel' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('takes the pathname from Header', async () => {
+    const el = fragment(await container.renderToString(Header, { props: { pathname: '/' } }));
+    expect(getByRole(el, 'link', { name: 'paul kallarackel' }).getAttribute('aria-current')).toBe('page');
   });
 });
 

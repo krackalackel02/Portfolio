@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { THEME_COLOR } from '../../src/lib/theme';
 import { VERSION_LABEL_RE } from '../../src/lib/version';
 
 /** Serious and critical axe violations on the current page. */
@@ -96,6 +97,40 @@ test.describe('layout', () => {
   });
 });
 
+test.describe('header layout', () => {
+  // Viewport sizes are set explicitly, so one desktop project is enough.
+
+  for (const [width, stacked] of [
+    [320, true],
+    [640, true],
+    [768, true],
+    [820, true],
+    [1023, true],
+    [1024, false],
+    [1440, false],
+  ] as const) {
+    test(`is ${stacked ? 'stacked' : 'one row'} at ${width}px`, async ({ page }) => {
+      test.skip(test.info().project.name !== 'laptop', 'runs once, on laptop');
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      const wordmark = (await page.getByRole('link', { name: 'paul kallarackel' }).boundingBox())!;
+      const nav = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!;
+      if (stacked) {
+        expect(nav.y).toBeGreaterThanOrEqual(wordmark.y + wordmark.height - 1);
+        // Full width: links at the left edge, icons at the right.
+        const about = (await page.getByRole('link', { name: 'About' }).boundingBox())!;
+        const toggle = (await page.getByRole('button', { name: 'Dark theme' }).boundingBox())!;
+        expect(about.x).toBeLessThan(width / 2);
+        expect(toggle.x + toggle.width).toBeGreaterThan(width * 0.8);
+      } else {
+        expect(nav.y).toBeLessThan(wordmark.y + wordmark.height);
+      }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
 test.describe('theme', () => {
   test('follows the system setting before first paint', async ({ page }) => {
     await recordThemeAtFirstPaint(page);
@@ -104,7 +139,37 @@ test.describe('theme', () => {
       await page.goto('/');
       expect(await themeAtFirstPaint(page)).toBe(colorScheme);
       await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(colorScheme);
     }
+  });
+
+  test('a stored choice sets color-scheme and both theme-color metas, whatever the system says', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
+    await page.goto('/');
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark');
+    const colors = await page
+      .locator('meta[name="theme-color"]')
+      .evaluateAll((metas) => metas.map((m) => m.getAttribute('content')));
+    expect(colors).toEqual([THEME_COLOR.dark, THEME_COLOR.dark]);
+    await page.getByRole('button', { name: 'Dark theme' }).click();
+    const after = await page
+      .locator('meta[name="theme-color"]')
+      .evaluateAll((metas) => metas.map((m) => m.getAttribute('content')));
+    expect(after).toEqual([THEME_COLOR.light, THEME_COLOR.light]);
+  });
+
+  test('the theme script runs before the stylesheet in the built page', async ({ page }) => {
+    await page.goto('/');
+    const order = await page.evaluate(() => {
+      const children = [...document.head.children];
+      return {
+        script: children.findIndex((el) => el.tagName === 'SCRIPT' && !el.hasAttribute('type')),
+        stylesheet: children.findIndex((el) => el.matches('link[rel="stylesheet"], style')),
+      };
+    });
+    expect(order.script).toBeGreaterThan(-1);
+    expect(order.stylesheet).toBeGreaterThan(order.script);
   });
 
   test('the toggle switches, persists across reload and applies before first paint', async ({ page }) => {
@@ -130,6 +195,16 @@ test.describe('theme', () => {
     await page.getByRole('button', { name: 'Dark theme' }).click();
     await page.reload();
     expect(await themeAtFirstPaint(page)).toBe('light');
+  });
+
+  test('reduced motion zeroes the motion durations', async ({ page }) => {
+    const duration = () =>
+      page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--duration-base').trim());
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    expect(await duration()).toBe('300ms');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    expect(await duration()).toBe('0ms');
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
