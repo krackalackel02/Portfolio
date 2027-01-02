@@ -105,11 +105,11 @@ The wordmark, nav and body text all use Geist Mono (`@fontsource-variable/geist-
 
 ### Colour tokens
 
-Light: paper `#ffffff`, ink `#111111` (18.9:1), muted `#666666` (5.7:1), image block `#f2f1ee`, hairline `#e6e6e6`. Dark: paper `#111111`, ink `#ececec` (16.0:1), muted `#9e9e9e` (7.1:1), block `#1c1c1c`, hairline `#2a2a2a`. There's no accent colour: the photos supply the colour. Muted text also passes AA on the image block in both themes, and `tests/unit/tokens.test.ts` checks every pair so a later tweak can't quietly break contrast. Radii are left at 0 by convention (square images and blocks); Tailwind's default radius scale stays available for the round music button in Phase 7.
+Light: paper `#ffffff`, ink `#111111` (18.9:1), muted `#666666` (5.7:1), image block `#f2f1ee`, hairline `#e6e6e6`. Dark: paper `#111111`, ink `#ececec` (16.0:1), muted `#9e9e9e` (7.1:1), block `#1c1c1c`, hairline `#2a2a2a`. There's no accent colour: the photos supply the colour. Muted text also passes AA on the image block in both themes (5.1:1 light, 6.4:1 dark), and `tests/unit/tokens.test.ts` checks every pair so a later tweak can't quietly break contrast. Radii are left at 0 by convention (square images and blocks); Tailwind's default radius scale stays available for the round music button in Phase 7.
 
 ### Theme mechanism
 
-An inline script in `<head>` (`THEME_INIT_SCRIPT` in `src/lib/theme.ts`) reads `localStorage.theme` in try/catch, falls back to `prefers-color-scheme`, and sets `data-theme` on `<html>` before the body is parsed, so there's no flash. The CSS overrides the colour variables for `[data-theme='dark']`, and for `prefers-color-scheme: dark` when no `data-theme` is set (JavaScript off, or the `themeToggle` flag off, in which case the script isn't emitted and the site simply follows the system). The toggle is a real button with a fixed name ("Dark theme") and `aria-pressed`; its `title` names the next mode ("Switch to light theme"). A changing name combined with `aria-pressed` was rejected because screen readers would announce contradictory states. The icon is chosen by CSS from `data-theme`, so it's right from first paint, and the toggle is hidden without JavaScript. The toggle lives in the header (spec §10 and the owner's brief); spec §7 also lists it in the footer, but one control is simpler than two kept in sync.
+An inline script in `<head>` (`THEME_INIT_SCRIPT` in `src/lib/theme.ts`) reads `localStorage.theme` in try/catch, falls back to `prefers-color-scheme`, and sets `data-theme` on `<html>` before the body is parsed, so there's no flash. The CSS overrides the colour variables for `[data-theme='dark']`, and for `prefers-color-scheme: dark` when no `data-theme` is set (JavaScript off, or the `themeToggle` flag off, in which case the script isn't emitted and the site simply follows the system). The toggle is a real button with a fixed name ("Dark theme") and `aria-pressed`; its `title` names the next mode ("Switch to light theme"). A changing name combined with `aria-pressed` was rejected because screen readers would announce contradictory states. The icon is chosen by CSS from `data-theme`, so it's right from first paint, and the toggle is hidden without JavaScript. The head script and the toggle also set both `theme-color` metas to the resolved theme's paper colour (`THEME_COLOR`), so the browser UI matches a stored choice that differs from the system; the media-query pair stays as the no-JavaScript default. The toggle's script (`src/lib/theme-toggle.ts`) is already safe for Phase 7's `ClientRouter`: clicks are delegated from the document, and the theme is re-applied on `astro:after-swap`, because a swap resets `<html>`'s attributes. The toggle lives in the header (spec §10 and the owner's brief); spec §7 also lists it in the footer, but one control is simpler than two kept in sync.
 
 ### Navigation: two header links, the rest in the footer
 
@@ -117,8 +117,24 @@ Spec §7 lists four nav items (About me, Events, Gallery, Contact); the owner's 
 
 ### Mobile nav: inline, no menu button
 
-With only two links and two icons, the nav fits inline at 360px: the wordmark takes the first row and the nav the second (links left, icons right), wrapping with flexbox. Every control is at least 44×44px. A menu button was rejected because it would hide just two links behind an extra tap and needs JavaScript; inline works with JavaScript off.
+With only two links and two icons, the nav fits inline down to 320px. Below the `lg` breakpoint (1024px) the header is stacked: the wordmark row, then the nav at full width with links left and icons right. From `lg` up it's one row. The layout is set by the breakpoint, not by where flexbox happens to wrap, so it doesn't jump around between widths; Playwright checks it at 320, 640, 768, 820, 1023, 1024 and 1440px. Every control is at least 44×44px. A menu button was rejected because it would hide just two links behind an extra tap and needs JavaScript; inline works with JavaScript off.
 
 ### Titles and voice
 
 Every `<title>` is `<Page> · Paul Kallarackel`, and the home page is `Paul Kallarackel · Concert photography` (owner's choice). `BaseLayout` takes the page name as `title` and builds the full title with `pageTitle()` in `src/lib/title.ts`, so pages can't drift from the pattern. Site copy is written in the first person. The footer privacy line is "Visits are counted anonymously. No cookies, and your IP address is never stored.", matching the owner's choice of first-party, cookie-free analytics (added by a separate stream); the layout adds no analytics script itself.
+
+### Cascade layers
+
+Every rule the dark theme or reduced motion overrides lives in `@layer theme` in `global.css`, with the overrides in the same layer (higher specificity) or in `base` (a later layer). An unlayered rule beats every layered rule whatever its specificity, so an unlayered `:root` block had stopped dark mode setting `color-scheme: dark` and reduced motion zeroing `--duration-*`. `tests/unit/tokens.test.ts` fails if a `:root` rule appears outside a layer, and Playwright checks both computed values.
+
+### Safe areas
+
+The viewport is `width=device-width, initial-scale=1, viewport-fit=cover` (`src/lib/head.ts`), with zoom never disabled. The header, main and footer pad with `px-page-safe`, `pt-page-safe` and `pb-page-safe`, which use `max(var(--spacing-page), env(safe-area-inset-*))`, so content clears the notch and rounded corners in landscape. The focused skip link is offset the same way. Leaving `viewport-fit` at its default was rejected, because the fixed music button (Phase 7) needs the insets anyway.
+
+### Analytics: first-party, not Cloudflare Web Analytics
+
+Spec §10 named Cloudflare Web Analytics. The owner has since chosen a first-party, cookie-free setup built by a separate stream, which adds an `<Analytics />` component to the layout later. The footer's privacy line reflects that choice, and Phase 2 adds no analytics script.
+
+### Content Security Policy
+
+When a CSP is added (Phase 10 or 12), the two inline blocks in `BaseLayout.astro`, the theme init script and the `@font-face` style, are allowed by their SHA-256 hashes in `script-src` and `style-src`, never by `'unsafe-inline'`. Both are build-time constants, so their hashes are stable per build and can be computed from `THEME_INIT_SCRIPT` and the font rule.
