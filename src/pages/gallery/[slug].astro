@@ -13,7 +13,7 @@ import PhotoViewer from '../../components/PhotoViewer.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { artistSlug, findArtist, musicForGig } from '../../lib/artists';
 import type { Series } from '../../lib/content-schema';
-import { coverDate, coverImage, galleryHref, lineup, photoArtists, placeLine } from '../../lib/gallery';
+import { coverDate, coverImage, galleryHref, lineup, metaLine, photoArtists, placeLine } from '../../lib/gallery';
 import {
   artistHref,
   aspectRatio,
@@ -162,7 +162,7 @@ const tapLink =
       data-gallery-photos
       data-slug={entry.slug}
       data-title={entry.title}
-      data-meta={[date.label, place].filter(Boolean).join(' · ')}
+      data-meta={metaLine(entry)}
       data-artist={artist?.slug}
     >
       {rows.map((row) => (

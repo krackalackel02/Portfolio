@@ -11,6 +11,7 @@ import {
   lineup,
   photoArtists,
   photoCount,
+  metaLine,
   placeLine,
 } from '../../src/lib/gallery';
 import { GALLERY_ENTRIES } from './gallery-fixtures';
@@ -42,6 +43,16 @@ describe('placeLine', () => {
 
   it("is a series' location", () => {
     expect(placeLine(harbour)).toBe('Exampleport');
+  });
+});
+
+describe('metaLine', () => {
+  it('joins the date and the place, or gives just one when the other is missing', () => {
+    const when = new Date('2026-05-01T00:00:00Z');
+    expect(metaLine({ kind: 'gig', year: 2026, date: when, venue: 'Hall', city: 'Town' })).toBe(
+      '1 May 2026 · Hall, Town',
+    );
+    expect(metaLine({ kind: 'gig', year: 2026 })).toBe('2026');
   });
 });
 

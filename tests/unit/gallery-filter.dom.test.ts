@@ -84,6 +84,8 @@ describe('GalleryGrid without JavaScript', () => {
       photoDownload: `${GALLERY_BASE}/2026-11-30-concert-lumen-kid/DSC00021.jpg`,
       photoGig: '2026-11-30-concert-lumen-kid',
       photoArtists: '["opening-act"]',
+      photoTitle: 'Opening Act',
+      photoMeta: '30 November 2026 · The Example Hall, Sampleton',
     });
     expect(getByRole(link, 'img').getAttribute('alt')).toBe('A singer in a cap leans into a stand microphone');
   });

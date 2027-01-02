@@ -121,7 +121,7 @@ export function readPhotoLink(link: HTMLAnchorElement): PhotoData | null {
     specs: parseSpecs(d.photoSpecs),
     srcset: img?.getAttribute('srcset') || undefined,
     placeholder: link.querySelector('img[data-placeholder]')?.getAttribute('src') || undefined,
-    caption: text('[data-photo-caption]'),
+    caption: text('[data-photo-caption]') ?? (d.photoCaption || undefined),
     specsLine: text('[data-photo-specs-line]'),
     gig: d.photoGig || undefined,
     title: d.photoTitle || undefined,

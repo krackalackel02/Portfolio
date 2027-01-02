@@ -30,6 +30,11 @@ export function placeLine(entry: Placed): string | undefined {
   return line || undefined;
 }
 
+/** "29 November 2026 · Melkweg, Amsterdam": the date and place line the photo view's card shows. */
+export function metaLine(entry: Placed & Pick<Series, 'year'> & { date?: Date }): string {
+  return [coverDate(entry).label, placeLine(entry)].filter(Boolean).join(' · ');
+}
+
 /** "1 photo", "12 photos". */
 export function photoCount(count: number): string {
   return countLabel(count, 'photo', 'photos');

@@ -12,6 +12,7 @@
 import type { Series } from './content-schema';
 import { filtersToQuery, parseFilters, placeOf, type FilterOptions, type Filters, type Kind } from './filters';
 import { billOf } from './gallery';
+import { PHOTO_PARAM } from './photo-url';
 import { toSlug } from './slugify';
 
 export type FilterKey = keyof Filters;
@@ -145,9 +146,15 @@ export function untaggedArtist(
   return options.artists.find((a) => a.slug === slug)?.name ?? slug;
 }
 
-/** `pathname?query#hash` for a set of filters. Other query parameters are dropped. */
-export function urlFor(location: Pick<Location, 'pathname' | 'hash'>, filters: Filters): string {
-  const query = filtersToQuery(filters);
+/**
+ * `pathname?query#hash` for a set of filters. Other query parameters are dropped, except the photo
+ * view's `?photo=`, so a shared link to a photo in a filtered grid keeps both.
+ */
+export function urlFor(location: Pick<Location, 'pathname' | 'search' | 'hash'>, filters: Filters): string {
+  const params = new URLSearchParams(filtersToQuery(filters));
+  const photo = new URLSearchParams(location.search).get(PHOTO_PARAM);
+  if (photo) params.set(PHOTO_PARAM, photo);
+  const query = params.toString();
   return `${location.pathname}${query ? `?${query}` : ''}${location.hash}`;
 }
 

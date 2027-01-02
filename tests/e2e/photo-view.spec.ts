@@ -278,6 +278,87 @@ test.describe('photo view', () => {
   }
 });
 
+// The same view on /gallery's all-photos grid (#18), where photos from every gig mix and a filter
+// can hide some. There the URL names the gig too, because file names repeat across gigs.
+test.describe('photo view on /gallery', () => {
+  const visiblePhotos = (page: Page) => page.locator('[data-gallery-entry]:visible a[data-photo]');
+
+  test('opens from the grid with a gig-qualified URL and the photo’s own gig on the card', async ({ page }) => {
+    await page.goto('/gallery/');
+    const link = await openPhoto(page, 0);
+    const gig = (await link.getAttribute('data-photo-gig'))!;
+    const file = (await link.getAttribute('data-photo-file'))!;
+    await expect(page).toHaveURL(new RegExp(`/gallery/\\?photo=${gig}%2F${file}$`));
+    const dialog = viewer(page);
+    const total = await photos(page).count();
+    await expect(dialog.locator('[data-pv-counter]')).toHaveText(`01 / ${String(total).padStart(2, '0')}`);
+    await expandInfo(page);
+    await expect(dialog.locator('[data-pv-title]')).toHaveText((await link.getAttribute('data-photo-title'))!);
+    await expect(dialog.locator('[data-pv-meta]')).toHaveText((await link.getAttribute('data-photo-meta'))!);
+    await expect(dialog.getByRole('link', { name: 'view the gig →' })).toHaveAttribute('href', `/gallery/${gig}/`);
+  });
+
+  test('previous and next stay inside an active filter', async ({ page }) => {
+    await page.goto('/gallery/?artist=jahson-paynter');
+    await expect(visiblePhotos(page)).toHaveCount(2);
+    const first = visiblePhotos(page).first();
+    await first.click();
+    const dialog = viewer(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('[data-pv-counter]')).toHaveText('01 / 02');
+    await expect(page).toHaveURL(/\?artist=jahson-paynter&photo=/);
+    await dialog.getByRole('button', { name: 'Next photo' }).click();
+    await expect(dialog.locator('[data-pv-counter]')).toHaveText('02 / 02');
+    const second = (await visiblePhotos(page).nth(1).getAttribute('data-photo-file'))!;
+    await expect(page).toHaveURL(new RegExp(`photo=[^&]*${second}$`));
+    await expect(dialog.getByRole('button', { name: 'Next photo' })).toBeDisabled();
+    // The card's gig link is the support act's gig (Elmiene's), not the artist.
+    await expandInfo(page);
+    await expect(dialog.getByRole('link', { name: 'view the gig →' })).toHaveAttribute(
+      'href',
+      `/gallery/${await first.getAttribute('data-photo-gig')}/`,
+    );
+  });
+
+  test('"view the gig →" goes to that photo’s gig page', async ({ page }) => {
+    await page.goto('/gallery/');
+    const link = await openPhoto(page, 3);
+    const gig = (await link.getAttribute('data-photo-gig'))!;
+    await expandInfo(page);
+    await viewer(page).getByRole('link', { name: 'view the gig →' }).click();
+    await expect(page).toHaveURL(new RegExp(`/gallery/${gig}/$`));
+    await expect(page.locator('[data-gallery-photos]')).toHaveAttribute('data-slug', gig);
+    await expect(page.locator('dialog[data-photo-viewer][open]')).toHaveCount(0);
+  });
+
+  test('Back closes the view and keeps the filter, with no router navigation', async ({ page }) => {
+    await page.goto('/gallery/?artist=jahson-paynter');
+    await page.evaluate(() => {
+      const w = window as unknown as { routed: number };
+      w.routed = 0;
+      document.addEventListener('astro:before-preparation', () => w.routed++);
+    });
+    const link = visiblePhotos(page).first();
+    await link.click();
+    await expect(viewer(page)).toBeVisible();
+    await page.goBack();
+    await expect(viewer(page)).toBeHidden();
+    await expect(page).toHaveURL(/\/gallery\/\?artist=jahson-paynter$/);
+    await expect(visiblePhotos(page)).toHaveCount(2);
+    await expect(link).toBeFocused();
+    expect(await page.evaluate(() => (window as unknown as { routed: number }).routed)).toBe(0);
+  });
+
+  test('a shared /gallery link opens that photo on load', async ({ page }) => {
+    await page.goto('/gallery/');
+    const link = photos(page).nth(5);
+    const key = `${await link.getAttribute('data-photo-gig')}/${await link.getAttribute('data-photo-file')}`;
+    await page.goto(`/gallery/?photo=${encodeURIComponent(key)}`);
+    await expect(viewer(page)).toBeVisible();
+    await expect(viewer(page).locator('[data-pv-counter]')).toHaveText(/^06 \//);
+  });
+});
+
 test('the built CSS keeps -webkit-backdrop-filter for Safari before 18', async ({ page, request }) => {
   await page.goto(PATH);
   // Raw text, not CSSOM: browsers that don't know the prefix drop it from document.styleSheets.

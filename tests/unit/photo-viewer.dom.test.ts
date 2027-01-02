@@ -68,7 +68,9 @@ async function setup(options: { url?: string; deps?: ViewerDeps; music?: boolean
   history.replaceState({ index: 3 }, '', options.url ?? PAGE);
   const photos = await Promise.all(
     IMAGES.map((image, index) =>
-      container.renderToString(GalleryPhoto, { props: { slug: SLUG, image, index, layout: 'content' } }),
+      container.renderToString(GalleryPhoto, {
+        props: { slug: SLUG, image, index, artists: ['Example Artist'], layout: 'content' },
+      }),
     ),
   );
   const viewer = await container.renderToString(PhotoViewer);
@@ -112,6 +114,19 @@ describe('readPhotoLink', () => {
     expect(photo.srcset).toContain('DSC0001-800.webp 800w');
     expect(photo.specs?.camera).toBe('RX100');
     expect(readPhotoLink(links[1]!)!.download).toBeUndefined();
+  });
+  it('reads the card text from data attributes on a grid link with no caption element', async () => {
+    const { links } = await setup();
+    const link = links[1]!;
+    link.closest('figure')?.querySelector('[data-photo-caption]')?.remove();
+    link.dataset.photoTitle = 'Support act';
+    link.dataset.photoMeta = '1 May 2026 · Hall, Town';
+    link.dataset.photoCaption = 'Soundcheck';
+    expect(readPhotoLink(link)).toMatchObject({
+      title: 'Support act',
+      meta: '1 May 2026 · Hall, Town',
+      caption: 'Soundcheck',
+    });
   });
   it('returns null when a required attribute is missing', async () => {
     const { links } = await setup();
@@ -520,7 +535,9 @@ describe('photo view on a page of many gigs (/gallery)', () => {
         { slug: 'gig-b', image: IMAGES[0]! }, // same file name, another gig
         { slug: 'gig-c', image: IMAGES[2]! },
       ].map(({ slug, image }, index) =>
-        container.renderToString(GalleryPhoto, { props: { slug, image, index, layout: 'content' } }),
+        container.renderToString(GalleryPhoto, {
+          props: { slug, image, index, artists: ['Example Artist'], layout: 'content' },
+        }),
       ),
     );
     // #18's grid: each link names its gig; a filter hides entries with [hidden].

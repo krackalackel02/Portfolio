@@ -128,10 +128,16 @@ describe('statusText and activeCount', () => {
 
 describe('urlFor', () => {
   it('builds the shareable URL, keeping the hash', () => {
-    expect(urlFor({ pathname: '/gallery/', hash: '' }, { artist: 'lumen-kid', year: 2026 })).toBe(
+    expect(urlFor({ pathname: '/gallery/', search: '', hash: '' }, { artist: 'lumen-kid', year: 2026 })).toBe(
       '/gallery/?year=2026&artist=lumen-kid',
     );
-    expect(urlFor({ pathname: '/gallery/', hash: '#main' }, {})).toBe('/gallery/#main');
+    expect(urlFor({ pathname: '/gallery/', search: '?junk=1', hash: '#main' }, {})).toBe('/gallery/#main');
+  });
+
+  it("keeps the photo view's ?photo= after the filters", () => {
+    expect(urlFor({ pathname: '/gallery/', search: '?photo=gig%2FDSC1&artist=x', hash: '' }, { artist: 'x' })).toBe(
+      '/gallery/?artist=x&photo=gig%2FDSC1',
+    );
     expect(filtersToQuery({ tag: 'blue-light' })).toBe('tag=blue-light');
   });
 });

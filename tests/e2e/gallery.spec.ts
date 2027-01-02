@@ -172,16 +172,25 @@ test.describe('/gallery', () => {
     await expectFiles(page, JAHSON);
   });
 
-  // Under the ClientRouter, Back must restore the filtered grid after a photo click (filter entries
-  // keep the router's history state). The gig page arrives in #19, so here it may be the 404 page.
+  // Under the ClientRouter, Back must restore the filtered grid after going to a gig (filter entries
+  // keep the router's history state). A photo click opens the photo view, whose "view the gig →"
+  // link goes to the gig; Back then reopens the photo, and Back again closes it onto the grid.
   test('under the ClientRouter, Back from a gig page restores the filtered grid', async ({ page }) => {
     await page.goto('/gallery/');
     await openFilters(page);
     await page.getByRole('button', { name: 'Jahson Paynter', exact: true }).click();
     await expect(page).toHaveURL(/\?artist=jahson-paynter$/);
     await page.locator('[data-gallery-entry]:visible a[data-photo]').first().click();
+    const view = page.getByRole('dialog');
+    const toggle = view.getByRole('button', { name: 'info' });
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+    await view.getByRole('link', { name: 'view the gig →' }).click();
     await expect(page).toHaveURL(/\/gallery\/2026-11-29-concert-elmiene\/$/);
     await page.goBack();
+    await expect(page).toHaveURL(/\/gallery\/\?artist=jahson-paynter&photo=/);
+    await expect(view).toBeVisible();
+    await page.goBack();
+    await expect(view).toBeHidden();
     await expect(page).toHaveURL(/\/gallery\/\?artist=jahson-paynter$/);
     await expectFiles(page, JAHSON);
     await expect(page.locator('[data-filter-value="jahson-paynter"]')).toHaveAttribute('aria-pressed', 'true');
