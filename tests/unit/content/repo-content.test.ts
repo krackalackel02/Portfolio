@@ -13,6 +13,18 @@ describe('content/', () => {
     expect(siteSchema.safeParse(await readYaml(new URL('site.yaml', REPO_CONTENT))).error?.issues).toBeUndefined();
   });
 
+  it('a site image from a series folder matches that series entry', async () => {
+    const site = siteSchema.parse(await readYaml(new URL('site.yaml', REPO_CONTENT)));
+    for (const image of [site.hero, site.portrait]) {
+      if (!image) continue;
+      const entry = series.find((s) => s.id === image.slug);
+      if (!entry) continue; // a folder with no series YAML, e.g. the About portrait
+      const listed = seriesSchema.parse(entry.data).images.find((i) => i.file === image.file);
+      expect(listed, `${image.slug}/${image.file} is listed in its series`).toBeDefined();
+      expect(image).toMatchObject({ width: listed!.width, height: listed!.height, sizes: listed!.sizes });
+    }
+  });
+
   it('every page in content/pages has valid front matter', async () => {
     const pages = await readDir(new URL('pages/', REPO_CONTENT), 'md');
     expect(pages.map((p) => p.id)).toContain('licensing');

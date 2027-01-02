@@ -4,6 +4,7 @@ email: hello@paulkallarackel.com
 social:
   - label: Instagram
     url: https://www.instagram.com/kalla.snaps/
+welcome: hello. i'm paul. i photograph live music, mostly from the crowd, on a camera that fits in a pocket.
 copyright: © 2027 Paul Kallarackel. All rights reserved.
 bio: >-
   I photograph concerts, whoever happens to be on. I shoot on a Sony RX100 VII, a pocket camera, so I can
@@ -17,3 +18,19 @@ about: |-
   Everything here is shot on a Sony RX100 VII. It fits in a pocket and nobody minds it, so I shoot from the crowd, not the pit. That's the view I'm after: the stage as the people around me see it, with hands and phones and heads sometimes in the way.
 
   If you'd like a print, want to use a photo, or have a show you think I should be at, get in touch.
+# The home page hero. Copied from content/series/2026-11-30-concert-esdeekid.yaml.
+hero:
+  slug: 2026-11-30-concert-esdeekid
+  file: DSC02597-Edit-2
+  width: 2400
+  height: 1600
+  sizes: [800, 1600, 2400]
+  alt: 'Black-and-white: masked figures in black hoods stand over a packed crowd of raised phones and hands'
+# The About page portrait. Its folder has no series YAML; width, height and sizes are from its R2 meta.json.
+portrait:
+  slug: 2026-11-07-straat-museum
+  file: DSC00191
+  width: 2400
+  height: 1351
+  sizes: [800, 1600, 2400]
+  alt: Paul sitting on a bench in front of a graffiti-covered train carriage

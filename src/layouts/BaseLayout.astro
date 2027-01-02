@@ -1,11 +1,14 @@
 ---
 import '../styles/global.css';
 import fontUrl from '@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?url';
+import { getEntry } from 'astro:content';
 import { isEnabled } from '../../config/features';
 import { musicEnabled } from '../music/config';
 import { VIEWPORT } from '../lib/head';
+import { galleryOrigin } from '../lib/images';
+import { canonicalUrl, checkDescription, ogImage, type OgImage } from '../lib/seo';
 import { THEME_COLOR, THEME_INIT_SCRIPT } from '../lib/theme';
-import { pageTitle } from '../lib/title';
+import { pageTitle, SITE_NAME } from '../lib/title';
 import { ClientRouter } from 'astro:transitions';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
@@ -14,12 +17,34 @@ import MusicPlayer from '../components/MusicPlayer.astro';
 interface Props {
   /** Page name, rendered as `<title>` "<Page> · Paul Kallarackel". Omit on the home page. */
   title?: string;
+  /** Meta and Open Graph description, at most 155 characters (checked at build time). */
   description: string;
+  /** Open Graph image. Defaults to the home hero from content/site.yaml, when there is one. */
+  image?: OgImage;
+  /** Drop main's side padding, so the page can run a full-bleed section edge to edge. */
+  bleed?: boolean;
+  /** The page shows photos: preconnect to the gallery host so the first one starts sooner. */
+  images?: boolean;
+  /** Keep the page out of search results (the 404 page): adds robots noindex, drops canonical and og:url. */
+  noindex?: boolean;
 }
 
-const { title, description } = Astro.props;
+const {
+  title,
+  description: rawDescription,
+  image: pageImage,
+  bleed = false,
+  images = false,
+  noindex = false,
+} = Astro.props;
 const themeToggle = isEnabled('themeToggle');
 const music = musicEnabled();
+const description = checkDescription(rawDescription);
+const fullTitle = pageTitle(title);
+// Astro.site comes from astro.config.ts; the fallback only applies to container renders in tests.
+const canonical = canonicalUrl(Astro.url.pathname, Astro.site ?? 'https://portfolio.paulkallarackel.com');
+const siteHero = (await getEntry('site', 'site'))?.data.hero;
+const image = pageImage ?? (siteHero ? ogImage(siteHero) : undefined);
 
 // Latin subset only, declared here (not in global.css) so the preload and @font-face use the same hashed URL.
 const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal;font-display:swap;font-weight:100 900;src:url(${fontUrl}) format('woff2-variations');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}`;
@@ -37,7 +62,25 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
     {themeToggle && <script is:inline set:html={THEME_INIT_SCRIPT} />}
     <meta name="description" content={description} />
     <meta name="generator" content={Astro.generator} />
-    <title>{pageTitle(title)}</title>
+    <title>{fullTitle}</title>
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    {!noindex && <meta property="og:url" content={canonical} />}
+    {image && (
+      <>
+        <meta property="og:image" content={image.url} />
+        <meta property="og:image:type" content="image/webp" />
+        <meta property="og:image:width" content={String(image.width)} />
+        <meta property="og:image:height" content={String(image.height)} />
+        <meta property="og:image:alt" content={image.alt} />
+      </>
+    )}
+    <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+    {/* No crossorigin: <img> fetches are no-CORS, and a CORS preconnect would open a connection they can't use. */}
+    {images && <link rel="preconnect" href={galleryOrigin()} />}
     <link rel="preload" href={fontUrl} as="font" type="font/woff2" crossorigin />
     <style is:inline set:html={fontFace}></style>
     {/*
@@ -46,7 +89,7 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
      * also swap pages in place (and the player persists there too).
      */}
     <ClientRouter fallback="swap" />
-    {/* Phase 4 adds canonical and Open Graph here, and the analytics stream adds <Analytics />. CSP: allow the inline theme script and font style by hash, never unsafe-inline (see DECISIONS.md). */}
+    {/* The analytics stream adds <Analytics />. CSP: allow the inline theme script and font style by hash, never unsafe-inline (see DECISIONS.md). */}
   </head>
   <body class:list={['flex min-h-svh flex-col bg-paper font-mono text-ink', music && 'pb-player']}>
     <a
@@ -56,7 +99,7 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
       Skip to content
     </a>
     <Header themeToggle={themeToggle} />
-    <main id="main" tabindex="-1" class="grow px-page-safe focus:outline-none">
+    <main id="main" tabindex="-1" class:list={['grow focus:outline-none', !bleed && 'px-page-safe']}>
       <slot />
     </main>
     <Footer />

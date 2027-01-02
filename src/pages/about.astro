@@ -1,0 +1,76 @@
+---
+import { getEntry } from 'astro:content';
+import ResponsiveImage from '../components/ResponsiveImage.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { paragraphs } from '../lib/paragraphs';
+import { ogImage } from '../lib/seo';
+
+/** First person, at most 155 characters. */
+const ABOUT_DESCRIPTION =
+  "I'm Paul, a concert photographer based in Amsterdam and often in London. I shoot from the crowd on a Sony RX100 VII that fits in a pocket.";
+
+const entry = await getEntry('site', 'site');
+if (!entry) throw new Error('content/site.yaml is missing');
+const site = entry.data;
+const { portrait } = site;
+const lists = [
+  { title: 'Exhibitions', items: site.exhibitions },
+  { title: 'Press', items: site.press },
+].filter((list) => list.items.length > 0);
+
+const linkClass =
+  'inline-flex min-h-tap items-center text-ink underline underline-offset-4 active:opacity-60 hover:decoration-2';
+---
+
+<BaseLayout
+  title="About"
+  description={ABOUT_DESCRIPTION}
+  image={portrait ? ogImage(portrait) : undefined}
+  images={!!portrait}
+>
+  <div class="grid gap-x-[calc(var(--spacing-gutter)*2)] gap-y-8 pt-8 lg:grid-cols-12">
+    <h1 class="text-2xl lowercase lg:col-span-12">About</h1>
+    {portrait && <ResponsiveImage {...portrait} layout="split" priority class="self-start lg:col-span-6" />}
+    <div class:list={['flex max-w-prose flex-col gap-4 leading-relaxed', portrait ? 'lg:col-span-6' : 'lg:col-span-8']}>
+      {paragraphs(site.about).map((text) => (
+        <p>{text}</p>
+      ))}
+      <ul class="mt-2 flex flex-col">
+        <li>
+          <a href="/contact" class={linkClass}>
+            Get in touch
+          </a>
+        </li>
+        {site.social.map((link) => (
+          <li>
+            <a href={link.url} rel="me" class={linkClass}>
+              {link.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+      {lists.map((list) => (
+        <section class="mt-4" aria-labelledby={`about-${list.title.toLowerCase()}`}>
+          <h2 id={`about-${list.title.toLowerCase()}`} class="text-sm text-muted lowercase">
+            {list.title}
+          </h2>
+          <ul class="mt-2 flex flex-col gap-2">
+            {list.items.map((item) => (
+              <li>
+                {item.url ? (
+                  <a href={item.url} class="inline-flex min-h-tap items-center underline underline-offset-4">
+                    {item.title}
+                  </a>
+                ) : (
+                  item.title
+                )}
+                {item.detail && <span class="text-muted">, {item.detail}</span>}
+                {item.year && <span class="text-muted"> ({item.year})</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  </div>
+</BaseLayout>

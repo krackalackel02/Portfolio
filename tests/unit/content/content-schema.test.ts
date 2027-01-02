@@ -6,6 +6,7 @@ import {
   imageSchema,
   pageSchema,
   seriesSchema,
+  siteImageSchema,
   siteSchema,
   specsSchema,
 } from '../../../src/lib/content-schema';
@@ -285,6 +286,66 @@ describe('site', () => {
     expect(problems(siteSchema, { ...site(), email: 'not-an-email' })).toEqual(['email: must be an email address']);
     const social = [{ label: 'Site', url: 'http://example.com' }];
     expect(problems(siteSchema, { ...site(), social })).toEqual(['social.0.url: must be a full https:// URL']);
+  });
+
+  it('hero and portrait are optional', () => {
+    const data = site();
+    delete data.hero;
+    delete data.portrait;
+    expect(problems(siteSchema, data)).toEqual([]);
+  });
+
+  it('parses the hero and portrait', () => {
+    const parsed = siteSchema.parse(site());
+    expect(parsed.hero).toMatchObject({ slug: '2026-11-30-concert-lumen-kid', file: 'DSC04120-Edit', width: 2400 });
+    expect(parsed.portrait?.sizes).toEqual([800, 1600]);
+  });
+});
+
+describe('site images', () => {
+  const image = () => clone(SITE.hero as Raw);
+
+  it.each(['slug', 'file', 'width', 'height', 'sizes', 'alt'])('missing %s fails', (field) => {
+    const data = image();
+    delete data[field];
+    expect(problems(siteImageSchema, data)).toEqual([`${field}: is required`]);
+  });
+
+  it('alt can not be empty or TODO', () => {
+    expect(problems(siteImageSchema, { ...image(), alt: '  ' })).toEqual(['alt: must not be empty']);
+    expect(problems(siteImageSchema, { ...image(), alt: 'TODO' })).toEqual([
+      'alt: still says "TODO": fill it in before publishing',
+    ]);
+  });
+
+  it('rejects a bad slug or file name', () => {
+    expect(problems(siteImageSchema, { ...image(), slug: 'Not A Slug' })).toEqual([
+      expect.stringMatching(/^slug: must be lowercase words/),
+    ]);
+    expect(problems(siteImageSchema, { ...image(), file: 'IMG_1-800.webp' })).toEqual([
+      expect.stringMatching(/^file: must be the base name only/),
+    ]);
+  });
+
+  it('rejects sizes wider than the photo, repeated or empty', () => {
+    expect(problems(siteImageSchema, { ...image(), sizes: [800, 3000] })).toEqual([
+      'sizes.1: 3000 is wider than width 2400; sync.py never makes sizes wider than the photo',
+    ]);
+    expect(problems(siteImageSchema, { ...image(), sizes: [800, 800] })).toEqual(['sizes: lists a width twice']);
+    expect(problems(siteImageSchema, { ...image(), sizes: [] })).toEqual([
+      'sizes: needs at least one width, e.g. [800, 1600, 2400]',
+    ]);
+  });
+
+  it('rejects unknown fields such as caption or decorative', () => {
+    expect(problems(siteImageSchema, { ...image(), decorative: true })).not.toEqual([]);
+    expect(problems(siteImageSchema, { ...image(), caption: 'Hi' })).not.toEqual([]);
+  });
+
+  it('a bad hero fails site.yaml with a path to the field', () => {
+    expect(problems(siteSchema, { ...site(), hero: { ...image(), width: 'wide' } })).toEqual([
+      'hero.width: must be a number (pixels)',
+    ]);
   });
 });
 

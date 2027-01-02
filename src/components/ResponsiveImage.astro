@@ -1,0 +1,142 @@
+---
+/**
+ * One photo from gallery.paulkallarackel.com, rendered as a single `<img>` (build spec §6): a `srcset`
+ * of the listed WebP widths, a `sizes` attribute, explicit width and height (so the page never jumps)
+ * and real alt text. No JavaScript.
+ *
+ * While the photo loads, its box shows a flat colour block (`--color-block`) and, with `placeholder`
+ * on, the 24px `-placeholder.webp` blurred on top of it: a lazy, low-priority, hidden `<img>` under
+ * the photo (so off-screen photos don't fetch it early). The photo paints over both as it arrives.
+ *
+ * Two layouts:
+ * - default: the box takes the photo's aspect ratio at the width its container gives it.
+ * - `fill`: the box fills a size the caller sets through `class` (required, e.g. `absolute inset-0` or
+ *   `relative h-svh`) and the photo covers it, cropped around `position`.
+ *
+ * Usage with a series image (extra fields such as caption or specs are ignored):
+ *   <ResponsiveImage slug={entry.id} {...image} layout="grid-3" />
+ *
+ * If the file the browser picks fails to load, a small script retries with the next smaller listed
+ * width (src/lib/image-fallback.ts), and the alt text is never painted over the box.
+ *
+ * Only the page's first visible photo passes `priority` (eager, high fetch priority); every other photo
+ * keeps the lazy default. Pages that show photos pass `images` to BaseLayout for the preconnect.
+ */
+import type { HTMLAttributes } from 'astro/types';
+import { isEnabled } from '../../config/features';
+import { largestUrl, placeholderUrl, sizesAttr, srcset, type SizesLayout } from '../lib/images';
+
+export interface Props {
+  /** R2 folder, e.g. `2026-11-30-concert-esdeekid`. */
+  slug: string;
+  /** Base name of the photo in that folder, e.g. `DSC02597-Edit-2`. */
+  file: string;
+  /** Pixel width of the largest export. Sets the `width` attribute. */
+  width: number;
+  /** Pixel height of the largest export. Sets the `height` attribute. */
+  height: number;
+  /** The WebP widths uploaded for this photo (the YAML's `sizes`), e.g. `[800, 1600, 2400]`. */
+  sizes: readonly number[];
+  /** Describes what's visible. Required unless `decorative` is true. */
+  alt?: string;
+  /** Purely decorative: renders `alt=""`. */
+  decorative?: boolean;
+  /** Named `sizes` layout (see SIZES_LAYOUTS in src/lib/images.ts). Default `content`. */
+  layout?: SizesLayout;
+  /**
+   * The page's first visible (LCP) photo, such as the hero: `loading="eager"` and `fetchpriority="high"`.
+   * Every other photo leaves it off and is lazy. Use it on one photo per page.
+   */
+  priority?: boolean;
+  /**
+   * Fill the box set by `class` and crop to cover it, instead of keeping the photo's aspect ratio.
+   * The box isn't positioned, so `class` must size it, e.g. `absolute inset-0` or `relative h-svh`.
+   */
+  fill?: boolean;
+  /** With `fill`: the CSS `object-position` to crop around. Default `50% 50%`. */
+  position?: string;
+  /** Show the blurred 24px placeholder while loading. Defaults to the `placeholders` flag. */
+  placeholder?: boolean;
+  /** Classes for the outer box (size, margins, rounding). Required with `fill`. */
+  class?: string;
+  /** Classes for the `<img>` itself. */
+  imgClass?: string;
+  /** Extra attributes for the `<img>`, e.g. `data-*` hooks for the maximised view. */
+  imgAttrs?: Omit<HTMLAttributes<'img'>, 'class' | 'src' | 'srcset' | 'sizes' | 'alt'>;
+}
+
+const {
+  slug,
+  file,
+  width,
+  height,
+  sizes,
+  alt,
+  decorative = false,
+  layout = 'content',
+  priority = false,
+  fill = false,
+  position = '50% 50%',
+  placeholder = isEnabled('placeholders'),
+  class: className,
+  imgClass,
+  imgAttrs = {},
+} = Astro.props;
+
+const altText = decorative ? '' : alt?.trim();
+if (!decorative && !altText) {
+  throw new Error(`ResponsiveImage ${slug}/${file} needs alt text, or decorative: true`);
+}
+if (fill && !className?.trim()) {
+  throw new Error(`ResponsiveImage ${slug}/${file} uses fill, so it needs a class that sizes its box`);
+}
+if (sizes.length === 0) throw new Error(`ResponsiveImage ${slug}/${file} needs at least one size`);
+
+const image = { file, sizes: [...sizes] };
+---
+
+<span class:list={['block overflow-hidden bg-block', !fill && 'relative', className]} data-responsive-image>
+  {placeholder && (
+    <img
+      src={placeholderUrl(slug, file)}
+      alt=""
+      aria-hidden="true"
+      width="24"
+      height={Math.max(1, Math.round((24 * height) / width))}
+      loading="lazy"
+      decoding="async"
+      fetchpriority="low"
+      data-placeholder
+      class="absolute inset-0 size-full scale-110 object-cover blur-xl"
+    />
+  )}
+  <img
+    {...imgAttrs}
+    src={largestUrl(slug, image)}
+    srcset={srcset(slug, image)}
+    sizes={sizesAttr(layout)}
+    width={width}
+    height={height}
+    alt={altText}
+    loading={priority ? 'eager' : 'lazy'}
+    fetchpriority={priority ? 'high' : undefined}
+    decoding="async"
+    data-photo-fallback
+    class:list={[
+      fill ? 'absolute inset-0 size-full object-cover' : 'relative block h-auto w-full',
+      // Alt text is for screen readers; never paint it over the photo box. A photo that fails at every
+      // listed width is hidden (data-failed), leaving the colour block and placeholder.
+      'text-transparent data-failed:opacity-0',
+      imgClass,
+    ]}
+    style={fill ? `object-position:${position}` : undefined}
+  />
+</span>
+
+<script>
+  // A listed size that fails to load (missing from R2 or the local cache) falls back to the next
+  // smaller one. Bundled once, however many photos the page has.
+  import { initImageFallback } from '../lib/image-fallback';
+
+  initImageFallback();
+</script>
