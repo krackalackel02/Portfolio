@@ -9,6 +9,11 @@ date: '2026-11-29'
 description: 'Elmiene at Melkweg, Amsterdam, on the Sounds For Someone Tour. Soul and R&B with a full band and two backing singers.'
 tags: [soul, r-and-b, band, spotlight, black-and-white, colour-light, jahson-paynter]
 support: ['Jahson Paynter']
+band:
+  - name: 'Rebecca McCartney'
+    role: 'backing vocals'
+  - name: 'Aaron Wesly'
+    role: 'backing vocals'
 images:
   - file: DSC01666
     width: 2400
@@ -101,6 +106,7 @@ images:
     height: 1350
     sizes: [800, 1600, 2400]
     alt: 'Backing singers Rebecca McCartney and Aaron Wesly sing under magenta light'
+    artists: ['Rebecca McCartney', 'Aaron Wesly']
     specs:
       camera: 'DSC-RX100M7A'
       lens: '24-200mm F2.8-4.5'
@@ -149,6 +155,7 @@ images:
     height: 1350
     sizes: [800, 1600, 2400]
     alt: 'Elmiene stands between two backing singers at their microphones, under red, orange and blue lights'
+    artists: ['Elmiene', 'Rebecca McCartney', 'Aaron Wesly']
     specs:
       camera: 'DSC-RX100M7A'
       lens: '24-200mm F2.8-4.5'
@@ -161,6 +168,7 @@ images:
     height: 1350
     sizes: [800, 1600, 2400]
     alt: 'Elmiene sings with eyes closed between two backing singers, warm orange and purple light behind'
+    artists: ['Elmiene', 'Rebecca McCartney', 'Aaron Wesly']
     specs:
       camera: 'DSC-RX100M7A'
       lens: '24-200mm F2.8-4.5'
@@ -173,6 +181,7 @@ images:
     height: 1350
     sizes: [800, 1600, 2400]
     alt: 'Wide view of the stage: Elmiene, two backing singers and a guitarist under fanned coloured beams'
+    artists: ['Elmiene', 'Rebecca McCartney', 'Aaron Wesly']
     specs:
       camera: 'DSC-RX100M7A'
       lens: '24-200mm F2.8-4.5'
