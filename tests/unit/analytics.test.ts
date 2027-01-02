@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
 import { describe, expect, it, vi } from 'vitest';
+import { analyticsEnabled } from '../../src/lib/analytics-flag';
 import {
   beacon,
   campaignSource,
@@ -100,7 +101,7 @@ describe('createTracker', () => {
 
   it('sends at once when the batch is full', () => {
     const { tracker, sent } = manualTracker();
-    for (let i = 0; i < MAX_BATCH; i++) tracker.track('music', { action: 'next' });
+    for (let i = 0; i < MAX_BATCH; i++) tracker.track('share', { slug: 'lumen-kid', file: 'a.jpg', method: 'copy' });
     expect(sent).toHaveLength(1);
     expect(sent[0]?.events).toHaveLength(MAX_BATCH);
   });
@@ -211,4 +212,14 @@ describe('size budget', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
+});
+
+describe('analyticsEnabled', () => {
+  it('follows the flag, and the e2e test build switch only when it is exactly "true"', () => {
+    expect(analyticsEnabled({ analytics: { enabled: true } }, {})).toBe(true);
+    expect(analyticsEnabled({ analytics: { enabled: false } }, {})).toBe(false);
+    expect(analyticsEnabled({ analytics: { enabled: false } }, { TEST_ANALYTICS_ON: 'true' })).toBe(true);
+    expect(analyticsEnabled({ analytics: { enabled: false } }, { TEST_ANALYTICS_ON: '1' })).toBe(false);
+    expect(analyticsEnabled({ analytics: { enabled: false } }, undefined)).toBe(false);
+  });
 });

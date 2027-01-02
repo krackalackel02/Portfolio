@@ -3,15 +3,16 @@
 // nothing when the `analytics` flag is off. The endpoint travels in a JSON data block because
 // Astro bundles the module script, so it can't read frontmatter values directly.
 import { features } from '../../config/features';
+import { analyticsEnabled } from '../lib/analytics-flag';
 
 interface Props {
-  /** Defaults to the `analytics.enabled` feature flag. */
+  /** Defaults to `analytics.enabled` (or the e2e test build's switch, see analytics-flag.ts). */
   enabled?: boolean;
   /** Defaults to `analytics.endpoint`. */
   endpoint?: string;
 }
 
-const { enabled = features.analytics.enabled, endpoint = features.analytics.endpoint } = Astro.props;
+const { enabled = analyticsEnabled(), endpoint = features.analytics.endpoint } = Astro.props;
 ---
 
 {enabled && endpoint && (

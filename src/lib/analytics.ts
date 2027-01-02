@@ -172,11 +172,8 @@ export function start(endpoint: string, win: Window = window, send?: Send): Trac
     schedule: (fn, ms) => win.setTimeout(fn, ms),
   });
 
-  let lastView = '';
+  let first = true;
   const pageview = () => {
-    if (loc.href === lastView) return;
-    const first = !lastView;
-    lastView = loc.href;
     const props: Props = { sw: win.screen.width, sh: win.screen.height };
     if (/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/.test(nav.language)) props.lang = nav.language;
     // Only the page the visitor landed on has a meaningful referrer and campaign source.
@@ -186,12 +183,21 @@ export function start(endpoint: string, win: Window = window, send?: Send): Trac
       if (ref) props.ref = ref;
       if (src) props.src = src;
     }
+    first = false;
     tracker.track('pageview', props);
   };
 
   pageview();
-  // With Astro's ClientRouter, later navigations don't reload the page.
-  doc.addEventListener('astro:page-load', pageview);
+  // With Astro's ClientRouter, later navigations don't reload the page: each one swaps the document,
+  // then fires astro:page-load. The router also fires astro:page-load on the first load, which the
+  // pageview above already counted, so only a page-load that follows a swap is a new pageview.
+  let swapped = false;
+  doc.addEventListener('astro:after-swap', () => (swapped = true));
+  doc.addEventListener('astro:page-load', () => {
+    if (!swapped) return;
+    swapped = false;
+    pageview();
+  });
 
   doc.addEventListener('click', (e) => {
     const target = e.target as Element | null;

@@ -48,20 +48,39 @@ describe('start', () => {
     ]);
   });
 
-  it('sends one pageview per URL, including after astro:page-load navigations', () => {
+  /** What Astro's ClientRouter does on a client-side navigation: swap the document, then page-load. */
+  const navigate = (path: string) => {
+    window.history.pushState(null, '', path);
+    document.dispatchEvent(new Event('astro:after-swap'));
+    document.dispatchEvent(new Event('astro:page-load'));
+  };
+
+  it("doesn't count the router's astro:page-load on the first load twice", () => {
     tracker = start('https://stats.example/e', window, send);
     document.dispatchEvent(new Event('astro:page-load'));
-    window.history.pushState(null, '', '/contact');
+    tracker?.flush();
+    expect(events().map((e) => `${e.name} ${e.path}`)).toEqual(['pageview /gallery']);
+  });
+
+  it('sends a pageview for each client-side navigation, including back to the same page', () => {
+    tracker = start('https://stats.example/e', window, send);
+    document.dispatchEvent(new Event('astro:page-load'));
+    navigate('/contact');
+    navigate('/contact');
+    // A page-load without a swap (no navigation) adds nothing.
     document.dispatchEvent(new Event('astro:page-load'));
     tracker?.flush();
-    expect(events().map((e) => `${e.name} ${e.path}`)).toEqual(['pageview /gallery', 'pageview /contact']);
+    expect(events().map((e) => `${e.name} ${e.path}`)).toEqual([
+      'pageview /gallery',
+      'pageview /contact',
+      'pageview /contact',
+    ]);
   });
 
   it('sends the referrer and campaign source only with the first pageview of a page load', () => {
     Object.defineProperty(document, 'referrer', { value: 'https://l.instagram.com/', configurable: true });
     tracker = start('https://stats.example/e', window, send);
-    window.history.pushState(null, '', '/contact?utm_source=newsletter');
-    document.dispatchEvent(new Event('astro:page-load'));
+    navigate('/contact?utm_source=newsletter');
     tracker?.flush();
     const [first, second] = events();
     expect(first).toMatchObject({ ref: 'l.instagram.com', src: 'instagram' });
@@ -89,7 +108,7 @@ describe('start', () => {
 
   it('tracks outbound links by host only', () => {
     document.body.innerHTML = `<a id="out" href="https://www.instagram.com/example/?x=1">IG</a><a id="in" href="/about">About</a>
-      <a id="tagged" href="https://open.spotify.com/track/x" data-analytics="music" data-analytics-action="play">Play</a>`;
+      <a id="tagged" href="https://gallery.paulkallarackel.com/lumen-kid/a.jpg" data-analytics="download" data-analytics-slug="lumen-kid" data-analytics-file="a.jpg">Download</a>`;
     tracker = start('https://stats.example/e', window, send);
     const stop = (e: Event) => e.preventDefault();
     document.addEventListener('click', stop);
@@ -102,19 +121,19 @@ describe('start', () => {
       expect.objectContaining({ host: 'www.instagram.com' }),
     ]);
     // A tagged link sends its own event only, never a second outbound one.
-    expect(events().filter((e) => e.name === 'music')).toHaveLength(1);
+    expect(events().filter((e) => e.name === 'download')).toHaveLength(1);
   });
 
   it('accepts programmatic events through the analytics CustomEvent', () => {
     tracker = start('https://stats.example/e', window, send);
     document.dispatchEvent(
-      new CustomEvent('analytics', { detail: { name: 'music', action: 'play', kind: 'track', volume: 7 } }),
+      new CustomEvent('analytics', { detail: { name: 'filter', key: 'artist', value: 'Lumen Kid', volume: 7 } }),
     );
     document.dispatchEvent(new CustomEvent('analytics', { detail: { name: 'bogus' } }));
     document.dispatchEvent(new CustomEvent('analytics'));
     tracker?.flush();
-    expect(events().map((e) => e.name)).toEqual(['pageview', 'music']);
-    expect(events()[1]).toMatchObject({ action: 'play', kind: 'track' });
+    expect(events().map((e) => e.name)).toEqual(['pageview', 'filter']);
+    expect(events()[1]).toMatchObject({ key: 'artist', value: 'Lumen Kid' });
     expect(events()[1]).not.toHaveProperty('volume');
   });
 
