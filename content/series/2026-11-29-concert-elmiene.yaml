@@ -154,7 +154,7 @@ images:
     width: 2400
     height: 1350
     sizes: [800, 1600, 2400]
-    alt: 'Elmiene stands between two backing singers at their microphones, under red, orange and blue lights'
+    alt: 'Elmiene stands between backing singers Rebecca McCartney and Aaron Wesly at their microphones, under red, orange and blue lights'
     artists: ['Elmiene', 'Rebecca McCartney', 'Aaron Wesly']
     specs:
       camera: 'DSC-RX100M7A'
@@ -167,7 +167,7 @@ images:
     width: 2400
     height: 1350
     sizes: [800, 1600, 2400]
-    alt: 'Elmiene sings with eyes closed between two backing singers, warm orange and purple light behind'
+    alt: 'Elmiene sings with eyes closed between backing singers Rebecca McCartney and Aaron Wesly, warm orange and purple light behind'
     artists: ['Elmiene', 'Rebecca McCartney', 'Aaron Wesly']
     specs:
       camera: 'DSC-RX100M7A'
