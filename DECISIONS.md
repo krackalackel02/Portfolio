@@ -212,13 +212,20 @@ Playwright checks the size, the clear space and the colour in both themes on eve
 
 Spec §7 says `/about` has no portrait. The owner has since chosen one: the STRAAT bench photo (`2026-11-07-straat-museum/DSC00191`). Its folder has no series YAML, so the hero and the portrait are optional `hero` and `portrait` fields on `content/site.yaml` (`siteImageSchema`: slug, file, width, height, sizes, alt). The welcome line is there too, as `welcome`.
 
-### One image component
+### Image contract
 
-`src/components/ResponsiveImage.astro` renders every photo: one `<img>` with `srcset`, `sizes`, width, height and alt, on a `--color-block` box with the 24px placeholder blurred behind it. It needs no JavaScript: the photo paints over the placeholder as it arrives, so there's no fade (a fade needs JavaScript to know when the photo has loaded). The placeholder URL and the hero's `object-position` are inline style attributes, so a future CSP needs `style-src-attr 'unsafe-inline'` (or the placeholder moves into a generated stylesheet).
+Every photo goes through `src/components/ResponsiveImage.astro`, and the gallery reuses it:
+
+- One `<img>` for the photo with `srcset` (the listed WebP widths), `sizes`, `width`, `height`, alt text (or `alt=""` with `decorative`) and `decoding="async"`. No `<picture>` and no other formats.
+- `sizes` always comes from a named layout, `sizesAttr(layout)` in `src/lib/images.ts` (`full-bleed`, `hero`, `content`, `split`, `grid-2`, `grid-3`). Pages never hand-write one; a new layout gets added there, with a test.
+- Only the page's first visible photo gets `loading="eager"` and `fetchpriority="high"`. Every other photo keeps the lazy default.
+- While a photo loads, its box shows the flat `--color-block` colour. With the `placeholders` flag on, the 24px `-placeholder.webp` sits under the photo as a hidden `<img>` (`alt=""`, `aria-hidden`, lazy, `fetchpriority="low"`), blurred by CSS. So the spec's "one `<img>` per photo" still holds for the photo itself, and off-screen placeholders aren't fetched early. It was rejected as a CSS background because that gets fetched for every photo on the page, and it needs an inline style. No JavaScript, so no fade: the photo paints over the placeholder as it arrives.
+- Pages with photos pass `images` to `BaseLayout`, which adds `<link rel="preconnect">` to the gallery origin. It has no `crossorigin`, because `<img>` requests are no-CORS and couldn't use a CORS connection.
+- With `fill`, the hero's crop point is an inline `object-position` style. A future CSP needs `style-src-attr` for it, or the crop moves into a class.
 
 ### Hero sizing
 
-The hero covers 66% of the viewport height on portrait screens and 78% (or the viewport less the header from 1024px up) on landscape ones. Its `sizes` is `(orientation: portrait) 99vh, 100vw`, because the 3:2 photo is cropped to cover a tall box. Keeping the portrait box at 66% means a mid-range phone fetches the 1600px file rather than 2400px. The text sits on a black gradient, white in both themes. The entrance (text only, never the photo, so LCP isn't delayed) runs once per session inside `gsap.matchMedia('(prefers-reduced-motion: no-preference)')`.
+The hero covers 66% of the viewport height on portrait screens and 78% (or the viewport less the header from 1024px up) on landscape ones. Its `sizes` is the `hero` layout, `(orientation: portrait) 99vh, 100vw`, because the 3:2 photo is cropped to cover a tall box. Keeping the portrait box at 66% means a mid-range phone fetches the 1600px file rather than 2400px. The text sits on a black gradient, white in both themes. The entrance (text only, never the photo, so LCP isn't delayed) runs once per session inside `gsap.matchMedia('(prefers-reduced-motion: no-preference)')`.
 
 ### SEO
 

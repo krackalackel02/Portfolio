@@ -5,6 +5,7 @@ import { getEntry } from 'astro:content';
 import { isEnabled } from '../../config/features';
 import { musicEnabled } from '../music/config';
 import { VIEWPORT } from '../lib/head';
+import { galleryOrigin } from '../lib/images';
 import { canonicalUrl, checkDescription, ogImage, type OgImage } from '../lib/seo';
 import { THEME_COLOR, THEME_INIT_SCRIPT } from '../lib/theme';
 import { pageTitle, SITE_NAME } from '../lib/title';
@@ -22,9 +23,11 @@ interface Props {
   image?: OgImage;
   /** Drop main's side padding, so the page can run a full-bleed section edge to edge. */
   bleed?: boolean;
+  /** The page shows photos: preconnect to the gallery host so the first one starts sooner. */
+  images?: boolean;
 }
 
-const { title, description: rawDescription, image: pageImage, bleed = false } = Astro.props;
+const { title, description: rawDescription, image: pageImage, bleed = false, images = false } = Astro.props;
 const themeToggle = isEnabled('themeToggle');
 const music = musicEnabled();
 const description = checkDescription(rawDescription);
@@ -67,6 +70,8 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
       </>
     )}
     <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+    {/* No crossorigin: <img> fetches are no-CORS, and a CORS preconnect would open a connection they can't use. */}
+    {images && <link rel="preconnect" href={galleryOrigin()} />}
     <link rel="preload" href={fontUrl} as="font" type="font/woff2" crossorigin />
     <style is:inline set:html={fontFace}></style>
     {/*

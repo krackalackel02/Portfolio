@@ -9,20 +9,13 @@ import { SITE_NAME } from '../lib/title';
 const HOME_DESCRIPTION =
   "I'm Paul. I photograph live music, mostly from the crowd, on a camera that fits in a pocket. Concerts in Amsterdam and London.";
 
-/**
- * How wide the hero photo is drawn. On a portrait screen it covers a box 66% of the viewport tall, so
- * the 3:2 photo is cropped and drawn about 99vh wide (66 × 1.5). On a landscape screen it's the full
- * width. The portrait box is kept to 66% so a mid-range phone fetches the 1600px file, not the 2400px one.
- */
-const HERO_SIZES = '(orientation: portrait) 99vh, 100vw';
-
 const site = (await getEntry('site', 'site'))?.data;
 const hero = isEnabled('hero') ? site?.hero : undefined;
 const welcome = site?.welcome ?? site?.name ?? SITE_NAME;
 const entrance = isEnabled('heroEntrance');
 ---
 
-<BaseLayout description={HOME_DESCRIPTION} bleed>
+<BaseLayout description={HOME_DESCRIPTION} bleed images={!!hero}>
   {hero ? (
     <section
       class="relative isolate flex h-[66svh] min-h-[26rem] items-end overflow-hidden landscape:h-[78svh] lg:h-[calc(100svh-8rem)]"
@@ -31,7 +24,7 @@ const entrance = isEnabled('heroEntrance');
     >
       <ResponsiveImage
         {...hero}
-        sizesAttr={HERO_SIZES}
+        layout="hero"
         loading="eager"
         fetchpriority="high"
         fill

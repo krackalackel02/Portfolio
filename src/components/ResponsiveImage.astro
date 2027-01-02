@@ -5,7 +5,8 @@
  * and real alt text. No JavaScript.
  *
  * While the photo loads, its box shows a flat colour block (`--color-block`) and, with `placeholder`
- * on, the 24px `-placeholder.webp` blurred on top of it. The photo paints over both as it arrives.
+ * on, the 24px `-placeholder.webp` blurred on top of it: a lazy, low-priority, hidden `<img>` under
+ * the photo (so off-screen photos don't fetch it early). The photo paints over both as it arrives.
  *
  * Two layouts:
  * - default: the box takes the photo's aspect ratio at the width its container gives it.
@@ -13,11 +14,14 @@
  *   and the photo covers it, cropped around `position`.
  *
  * Usage with a series image (extra fields such as caption or specs are ignored):
- *   <ResponsiveImage slug={entry.id} {...image} sizesAttr="(min-width: 64rem) 33vw, 100vw" />
+ *   <ResponsiveImage slug={entry.id} {...image} layout="grid-3" />
+ *
+ * Only the page's first visible photo passes `loading="eager"` and `fetchpriority="high"`; every other
+ * photo keeps the lazy default. Pages that show photos pass `images` to BaseLayout for the preconnect.
  */
 import type { HTMLAttributes } from 'astro/types';
 import { isEnabled } from '../../config/features';
-import { largestUrl, placeholderUrl, srcset } from '../lib/images';
+import { largestUrl, placeholderUrl, sizesAttr, srcset, type SizesLayout } from '../lib/images';
 
 export interface Props {
   /** R2 folder, e.g. `2026-11-30-concert-esdeekid`. */
@@ -34,8 +38,8 @@ export interface Props {
   alt?: string;
   /** Purely decorative: renders `alt=""`. */
   decorative?: boolean;
-  /** The `sizes` attribute: how wide the photo is drawn at each breakpoint. Default `100vw`. */
-  sizesAttr?: string;
+  /** Named `sizes` layout (see SIZES_LAYOUTS in src/lib/images.ts). Default `content`. */
+  layout?: SizesLayout;
   /** `lazy` (default) below the fold; `eager` for the first visible photo, such as the hero. */
   loading?: 'lazy' | 'eager';
   /** `high` for the page's main (LCP) photo. Left off by default. */
@@ -62,7 +66,7 @@ const {
   sizes,
   alt,
   decorative = false,
-  sizesAttr = '100vw',
+  layout = 'content',
   loading = 'lazy',
   fetchpriority,
   fill = false,
@@ -84,18 +88,24 @@ const image = { file, sizes: [...sizes] };
 
 <span class:list={['relative block overflow-hidden bg-block', className]} data-responsive-image>
   {placeholder && (
-    <span
+    <img
+      src={placeholderUrl(slug, file)}
+      alt=""
       aria-hidden="true"
+      width="24"
+      height={Math.max(1, Math.round((24 * height) / width))}
+      loading="lazy"
+      decoding="async"
+      fetchpriority="low"
       data-placeholder
-      class="absolute inset-0 scale-110 bg-cover bg-center blur-xl"
-      style={`background-image:url('${placeholderUrl(slug, file)}')`}
+      class="absolute inset-0 size-full scale-110 object-cover blur-xl"
     />
   )}
   <img
     {...imgAttrs}
     src={largestUrl(slug, image)}
     srcset={srcset(slug, image)}
-    sizes={sizesAttr}
+    sizes={sizesAttr(layout)}
     width={width}
     height={height}
     alt={altText}

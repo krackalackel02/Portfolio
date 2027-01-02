@@ -9,9 +9,6 @@ import { ogImage } from '../lib/seo';
 const ABOUT_DESCRIPTION =
   "I'm Paul, a concert photographer based in Amsterdam and often in London. I shoot from the crowd on a Sony RX100 VII that fits in a pocket.";
 
-/** The portrait spans 7 of 12 columns from 1024px up, and the page width (less its margins) below that. */
-const PORTRAIT_SIZES = '(min-width: 1024px) 56vw, 94vw';
-
 const entry = await getEntry('site', 'site');
 if (!entry) throw new Error('content/site.yaml is missing');
 const site = entry.data;
@@ -25,13 +22,18 @@ const linkClass =
   'inline-flex min-h-tap items-center text-ink underline underline-offset-4 active:opacity-60 hover:decoration-2';
 ---
 
-<BaseLayout title="About" description={ABOUT_DESCRIPTION} image={portrait ? ogImage(portrait) : undefined}>
+<BaseLayout
+  title="About"
+  description={ABOUT_DESCRIPTION}
+  image={portrait ? ogImage(portrait) : undefined}
+  images={!!portrait}
+>
   <div class="grid gap-x-[calc(var(--spacing-gutter)*2)] gap-y-8 pt-8 lg:grid-cols-12">
     <h1 class="text-2xl lowercase lg:col-span-12">About</h1>
     {portrait && (
       <ResponsiveImage
         {...portrait}
-        sizesAttr={PORTRAIT_SIZES}
+        layout="split"
         loading="eager"
         fetchpriority="high"
         class="self-start lg:col-span-7"

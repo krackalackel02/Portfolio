@@ -43,13 +43,18 @@ for (const route of ROUTES) {
 
     test('its photo is eager, high priority and has width and height', async ({ page }) => {
       await page.goto(route.path);
-      const img = page.locator('main img').first();
+      const img = page.locator('main img[srcset]').first();
       await expect(img).toHaveAttribute('width', /^\d+$/);
       await expect(img).toHaveAttribute('height', /^\d+$/);
       await expect(img).toHaveAttribute('loading', 'eager');
       await expect(img).toHaveAttribute('fetchpriority', 'high');
       await expect(img).toHaveAttribute('srcset', /800w.*1600w.*2400w/);
       expect((await img.getAttribute('alt'))!.length).toBeGreaterThan(10);
+      await expect(page.locator('main img[srcset]')).toHaveCount(1);
+      await expect(page.locator('link[rel="preconnect"]')).toHaveAttribute(
+        'href',
+        'https://gallery.paulkallarackel.com',
+      );
     });
 
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -69,9 +74,11 @@ test.describe('home hero', () => {
     await page.goto('/');
     const enter = page.getByRole('link', { name: 'Enter' });
     await expect(enter).toHaveAttribute('href', '/gallery');
+    await expect(enter).toHaveCSS('opacity', '1');
+    // Sub-pixel layout can report 43.99997; round to whole CSS pixels.
     const box = (await enter.boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(44);
-    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(Math.round(box.height)).toBeGreaterThanOrEqual(44);
+    expect(Math.round(box.width)).toBeGreaterThanOrEqual(44);
   });
 
   test('the photo fills the hero edge to edge', async ({ page }) => {
@@ -80,7 +87,7 @@ test.describe('home hero', () => {
     const width = page.viewportSize()!.width;
     expect(hero.x).toBe(0);
     expect(Math.round(hero.width)).toBe(width);
-    const img = (await page.locator('[data-hero] img').boundingBox())!;
+    const img = (await page.locator('[data-hero] img[srcset]').boundingBox())!;
     expect(Math.round(img.width)).toBe(width);
     expect(Math.round(img.height)).toBe(Math.round(hero.height));
   });

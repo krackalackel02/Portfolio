@@ -44,3 +44,40 @@ export function placeholderUrl(slug: string, file: string): string {
 export function downloadUrl(slug: string, image: Pick<Image, 'file' | 'download'>): string | undefined {
   return image.download ? `${base(slug, image.file)}.jpg` : undefined;
 }
+
+/**
+ * Named layouts for the `sizes` attribute, so no page hand-writes one. Each says how wide the photo is
+ * drawn at each breakpoint. Page margins are `clamp(1rem, 4vw, 3rem)` a side, so content is about 94vw
+ * wide on phones. Breakpoints match Tailwind's md (768px) and lg (1024px).
+ */
+export const SIZES_LAYOUTS = {
+  /** Edge to edge at the photo's own aspect ratio. */
+  'full-bleed': '100vw',
+  /**
+   * The home hero: edge to edge, cropped to cover a box 66% of a portrait viewport tall, so the 3:2
+   * photo is drawn about 99vh wide there (66 × 1.5). Full width on landscape screens.
+   */
+  hero: '(orientation: portrait) 99vh, 100vw',
+  /** The full content column, inside the page margins. */
+  content: '94vw',
+  /** 7 of 12 columns from lg up (the About portrait), the content column below. */
+  split: '(min-width: 1024px) 56vw, 94vw',
+  /** Two columns from md up. */
+  'grid-2': '(min-width: 768px) 46vw, 94vw',
+  /** Three columns from lg up, two from md. */
+  'grid-3': '(min-width: 1024px) 30vw, (min-width: 768px) 46vw, 94vw',
+} as const;
+
+export type SizesLayout = keyof typeof SIZES_LAYOUTS;
+
+/** The `sizes` attribute for a named layout. Throws on an unknown name. */
+export function sizesAttr(layout: SizesLayout): string {
+  const value = (SIZES_LAYOUTS as Record<string, string>)[layout];
+  if (!value) throw new Error(`Unknown image layout "${layout}"; use one of ${Object.keys(SIZES_LAYOUTS).join(', ')}`);
+  return value;
+}
+
+/** The gallery's origin, for `<link rel="preconnect">` on pages that show photos. */
+export function galleryOrigin(): string {
+  return new URL(GALLERY_BASE).origin;
+}

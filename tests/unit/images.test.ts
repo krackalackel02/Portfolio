@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   downloadUrl,
+  galleryOrigin,
   GALLERY_BASE,
   largestUrl,
   placeholderUrl,
+  SIZES_LAYOUTS,
+  sizesAttr,
   sortedSizes,
   srcset,
   webpUrl,
@@ -52,5 +55,28 @@ describe('image URLs', () => {
 
   it('keeps safe_name file names as they are', () => {
     expect(placeholderUrl('a', '20260315_140210-1')).toBe(`${GALLERY_BASE}/a/20260315_140210-1-placeholder.webp`);
+  });
+});
+
+describe('sizesAttr', () => {
+  it('returns the named layout', () => {
+    expect(sizesAttr('full-bleed')).toBe('100vw');
+    expect(sizesAttr('hero')).toBe('(orientation: portrait) 99vh, 100vw');
+    expect(sizesAttr('grid-3')).toBe('(min-width: 1024px) 30vw, (min-width: 768px) 46vw, 94vw');
+  });
+
+  it('every layout ends with a default width with no media condition', () => {
+    for (const value of Object.values(SIZES_LAYOUTS)) expect(value.split(',').at(-1)!.trim()).toMatch(/^\d+v[wh]$/);
+  });
+
+  it('throws on an unknown layout', () => {
+    expect(() => sizesAttr('poster' as never)).toThrow(/Unknown image layout "poster"/);
+  });
+});
+
+describe('galleryOrigin', () => {
+  it('is the gallery base origin, with no path', () => {
+    expect(galleryOrigin()).toBe(new URL(GALLERY_BASE).origin);
+    expect(galleryOrigin()).not.toMatch(/\/$/);
   });
 });

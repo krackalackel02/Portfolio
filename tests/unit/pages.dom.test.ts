@@ -6,6 +6,7 @@ import BaseLayout from '../../src/layouts/BaseLayout.astro';
 import Index from '../../src/pages/index.astro';
 import VersionLabel from '../../src/components/VersionLabel.astro';
 import { VERSION_LABEL_RE } from '../../src/lib/version';
+import { galleryOrigin } from '../../src/lib/images';
 
 let container: AstroContainer;
 
@@ -74,6 +75,15 @@ describe('index page', () => {
 });
 
 describe('BaseLayout SEO', () => {
+  it('preconnects to the gallery, without crossorigin, only on pages with photos', async () => {
+    const doc = loadDocument(
+      await container.renderToString(BaseLayout, { props: { description: 'Short.', images: true } }),
+    );
+    const link = doc.querySelector('link[rel="preconnect"]');
+    expect(link?.getAttribute('href')).toBe(galleryOrigin());
+    expect(link?.hasAttribute('crossorigin')).toBe(false);
+  });
+
   it('renders the Open Graph image it is given, and rejects a description over 155 characters', async () => {
     const image = {
       url: 'https://gallery.paulkallarackel.com/a/b-1600.webp',
