@@ -1,0 +1,61 @@
+---
+/**
+ * One photo on a series or gig page (build spec §7): a `<figure>` with the photo as a link, and a
+ * caption and compact specs line when there are any.
+ *
+ * Without JavaScript the link opens the largest WebP in the same tab. The maximised view (a later
+ * stream) hooks onto the `data-photo-*` attributes on the link, calls preventDefault and opens the
+ * modal instead. See DECISIONS "Phase 5B" for the contract.
+ */
+import { isEnabled } from '../../config/features';
+import type { Image } from '../lib/content-schema';
+import { aspectRatio } from '../lib/gig-page';
+import { downloadUrl, largestUrl, type SizesLayout } from '../lib/images';
+import { specsLine } from '../lib/specs';
+import ResponsiveImage from './ResponsiveImage.astro';
+
+export interface Props {
+  /** R2 folder and page slug. */
+  slug: string;
+  image: Image;
+  /** The photo's position in the YAML list, from 0. */
+  index: number;
+  layout: SizesLayout;
+  /** Only the page's first photo. */
+  priority?: boolean;
+}
+
+const { slug, image, index, layout, priority = false } = Astro.props;
+const line = isEnabled('hoverSpecs') ? specsLine(image.specs) : undefined;
+const download = isEnabled('download') ? downloadUrl(slug, image) : undefined;
+const full = largestUrl(slug, image);
+---
+
+<figure class="gallery-photo flex flex-col gap-2" style={`--ratio:${aspectRatio(image)}`} data-photo-figure>
+  <a
+    href={full}
+    class="block focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+    aria-label={image.decorative ? `Photo ${index + 1}, full size` : undefined}
+    data-photo
+    data-photo-index={index}
+    data-photo-slug={slug}
+    data-photo-file={image.file}
+    data-photo-full={full}
+    data-photo-width={image.width}
+    data-photo-height={image.height}
+    data-photo-download={download}
+    data-photo-specs={image.specs ? JSON.stringify(image.specs) : undefined}
+  >
+    <ResponsiveImage slug={slug} {...image} layout={layout} priority={priority} />
+  </a>
+  {(image.caption || line) && (
+    <figcaption class="flex flex-col gap-0.5 text-sm leading-relaxed">
+      {image.caption && <span data-photo-caption>{image.caption}</span>}
+      {line && (
+        <span class="text-muted" data-photo-specs-line>
+          {line}
+        </span>
+      )}
+    </figcaption>
+  )}
+</figure>

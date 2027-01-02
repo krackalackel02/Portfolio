@@ -1,0 +1,44 @@
+---
+/** /gallery/artists/: every artist with a gig, in name order, each linking to their page. */
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { groupGigsByArtist } from '../../../lib/artists';
+import { artistHref } from '../../../lib/gig-page';
+
+const entries = (await getCollection('series')).map((entry) => entry.data);
+const artists = (await getCollection('artists')).map((entry) => entry.data);
+const groups = groupGigsByArtist(entries, artists);
+---
+
+<BaseLayout title="Artists" description="Every artist I have photographed live, with all of their gigs on one page.">
+  <div class="flex flex-col gap-8 pt-8 pb-16">
+    <header class="flex flex-col gap-4">
+      <nav aria-label="Breadcrumb" class="text-sm text-muted">
+        <p class="flex flex-wrap items-center">
+          <a
+            href="/gallery/"
+            class="-ml-2 inline-flex min-h-tap min-w-tap items-center px-2 underline underline-offset-4"
+          >
+            gallery
+          </a>
+          <span aria-hidden="true">/</span>
+          <span class="px-2">artists</span>
+        </p>
+      </nav>
+      <h1 class="text-2xl lowercase">Artists</h1>
+    </header>
+    <ul class="flex flex-col">
+      {groups.map((group) => (
+        <li>
+          <a
+            href={artistHref(group.slug)}
+            class="-ml-2 inline-flex min-h-tap items-center gap-3 px-2 underline-offset-4 hover:underline"
+          >
+            <span>{group.name}</span>
+            <span class="text-sm text-muted">{group.gigs.length === 1 ? '1 gig' : `${group.gigs.length} gigs`}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+</BaseLayout>
