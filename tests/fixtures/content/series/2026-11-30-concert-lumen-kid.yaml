@@ -1,0 +1,36 @@
+# A finished gig: content.py's draft output with every TODO filled in.
+kind: gig
+title: 'Lumen Kid'
+slug: 2026-11-30-concert-lumen-kid
+year: 2026
+artist: 'Lumen Kid'
+venue: 'The Example Hall'
+city: 'Sampleton'
+date: 2026-11-30
+description: 'An evening set under blue stage light.'
+music:
+  tracks:
+    - uri: spotify:track:0000000000000000000001
+      title: Example Song
+      artist: Lumen Kid
+  playlist: spotify:playlist:0000000000000000000002
+images:
+  - file: DSC04120-Edit
+    width: 2400
+    height: 1600
+    sizes: [800, 1600, 2400]
+    alt: 'A singer leaning into the microphone, lit from behind in blue'
+    caption: Opening song
+    specs:
+      camera: 'ILCE-7M4'
+      lens: 'FE 35mm F1.8'
+      focal: '35mm'
+      aperture: 'f/1.8'
+      shutter: '1/250s'
+      iso: 3200
+  - file: 20260315_140210-1
+    width: 1200
+    height: 1800
+    sizes: [800]
+    download: false
+    alt: 'A crowd with raised hands seen from the back of the room'

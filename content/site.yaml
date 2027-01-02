@@ -1,0 +1,12 @@
+# Site-wide details (build spec §5). Validated by siteSchema in src/lib/content-schema.ts.
+name: Paul Kallarackel
+email: hello@paulkallarackel.com
+social:
+  - label: Instagram
+    url: https://www.instagram.com/kalla.snaps/
+copyright: © 2027 Paul Kallarackel. All rights reserved.
+# PLACEHOLDER: bio and about are stand-in text until the owner supplies the final copy.
+bio: Photographer. This is placeholder bio text until the final copy is written.
+about: >-
+  Placeholder about text. This paragraph stands in for the longer about section until the final
+  copy is written.

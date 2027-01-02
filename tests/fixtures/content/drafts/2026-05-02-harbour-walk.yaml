@@ -1,0 +1,13 @@
+# content.py draft output, untouched apart from Prettier: must fail validation because of the TODOs.
+kind: series
+title: 'Harbour Walk'
+slug: 2026-05-02-harbour-walk
+year: 2026
+location: 'TODO'
+description: 'TODO'
+images:
+  - file: IMG_0412
+    width: 2400
+    height: 1600
+    sizes: [800, 1600, 2400]
+    alt: 'TODO'

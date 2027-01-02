@@ -1,0 +1,16 @@
+name: Example Photographer
+tagline: Live music, up close.
+bio: A short invented bio for the tests.
+about: A longer invented about text for the tests.
+email: hello@example.com
+social:
+  - label: Instagram
+    url: https://www.instagram.com/example/
+exhibitions:
+  - title: Example group show
+    year: 2026
+    detail: Sampleton Gallery
+press:
+  - title: Interview in Example Magazine
+    url: https://example.com/interview
+copyright: © 2027 Example Photographer. All rights reserved.
