@@ -11,6 +11,7 @@ import { THEME_COLOR, THEME_INIT_SCRIPT } from '../lib/theme';
 import { pageTitle, SITE_NAME } from '../lib/title';
 import { ClientRouter } from 'astro:transitions';
 import Analytics from '../components/Analytics.astro';
+import BackToTop from '../components/BackToTop.astro';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
 import MusicPlayer from '../components/MusicPlayer.astro';
@@ -106,6 +107,8 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
       <slot />
     </main>
     <Footer />
+    {/* Floating "back to top" on long pages (src/lib/back-to-top.ts). Hidden until JS decides; the footer's link is the no-JS fallback. */}
+    <BackToTop />
     {/* Last child of <body>, outside <main>: fixed bottom-right, and `transition:persist` keeps it playing. Off for now (features.music.enabled): then nothing music-related is rendered or loaded. */}
     {music && <MusicPlayer />}
     <script>
