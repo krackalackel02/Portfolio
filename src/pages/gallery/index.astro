@@ -29,29 +29,8 @@ const newest = entries[0];
 
 <script>
   import { initGalleryFilters } from '../../lib/gallery-filter';
+  import { onPage } from '../../lib/lifecycle';
 
-  /** Sets up the filters on this page; returns the cleanup. */
-  const init = () => {
-    const root = document.querySelector<HTMLElement>('[data-gallery]');
-    return root ? initGalleryFilters(root) : undefined;
-  };
-
-  // TODO(#14): once the music-player PR lands, replace this block with
-  //   import { onPage } from '../../lib/lifecycle';
-  //   onPage('[data-gallery]', (root) => initGalleryFilters(root));
-  // Same semantics as that onPage: run once now; on astro:page-load, re-run only if a swap happened
-  // (the router's first page-load, for the page that's already set up, is skipped); tear down on
-  // astro:before-swap. Without the ClientRouter, the page-load and swap events never fire.
-  let cleanup = init();
-  let swapped = false;
-  document.addEventListener('astro:before-swap', () => {
-    swapped = true;
-    cleanup?.();
-    cleanup = undefined;
-  });
-  document.addEventListener('astro:page-load', () => {
-    if (!swapped) return;
-    swapped = false;
-    cleanup = init();
-  });
+  // Set up now, again after each view-transition swap onto this page, and torn down before leaving.
+  onPage('[data-gallery]', (root) => initGalleryFilters(root));
 </script>

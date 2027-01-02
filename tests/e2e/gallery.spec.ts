@@ -9,6 +9,11 @@ const visibleTitles = (page: Page) =>
     .locator('h2:visible')
     .allTextContents()
     .then((t) => t.map((s) => s.trim()));
+/**
+ * Waits for the visible titles to settle. Under the ClientRouter, Back between filter entries can
+ * re-fetch and swap the page, so the grid briefly shows every entry until the filters re-apply.
+ */
+const expectTitles = (page: Page, titles: string[]) => expect.poll(() => visibleTitles(page)).toEqual(titles);
 const status = (page: Page) => page.getByRole('status');
 const count = (page: Page) => page.locator('[data-gallery-count]');
 
@@ -24,7 +29,7 @@ async function openFilters(page: Page) {
 test.describe('/gallery', () => {
   test('lists every gig newest first, each linking to its page with a date, place and count', async ({ page }) => {
     await page.goto('/gallery/');
-    expect(await visibleTitles(page)).toEqual(ALL);
+    await expectTitles(page, ALL);
     const first = entries(page).first();
     await expect(first.getByRole('link', { name: 'EsDeeKid' })).toHaveAttribute(
       'href',
@@ -87,7 +92,7 @@ test.describe('/gallery', () => {
     await page.keyboard.press('Enter');
     await expect(elmiene).toHaveAttribute('aria-pressed', 'true');
     await expect(page).toHaveURL(/\?artist=elmiene$/);
-    expect(await visibleTitles(page)).toEqual(['Elmiene']);
+    await expectTitles(page, ['Elmiene']);
     await expect(status(page)).toHaveText('Showing 1 gig');
     await expect(count(page)).toHaveText('Showing 1 gig');
 
@@ -95,7 +100,7 @@ test.describe('/gallery', () => {
     await page.keyboard.press('Space');
     await expect(elmiene).toHaveAttribute('aria-pressed', 'false');
     await expect(page).toHaveURL(/\/gallery\/$/);
-    expect(await visibleTitles(page)).toEqual(ALL);
+    await expectTitles(page, ALL);
 
     // Tab reaches the next artist button (WebKit tabs to buttons without Option).
     await elmiene.focus();
@@ -108,24 +113,25 @@ test.describe('/gallery', () => {
     await openFilters(page);
     await page.getByRole('combobox', { name: 'tag' }).selectOption('black-and-white');
     await expect(page).toHaveURL(/\?tag=black-and-white$/);
-    expect(await visibleTitles(page)).toEqual(['Elmiene', 'Isaiah Falls']);
+    await expectTitles(page, ['Elmiene', 'Isaiah Falls']);
   });
 
   test('a shared URL opens filtered, and Back and Forward restore each state', async ({ page }) => {
     await page.goto('/gallery/?artist=swae-lee');
-    expect(await visibleTitles(page)).toEqual(['Swae Lee']);
+    await expectTitles(page, ['Swae Lee']);
     await openFilters(page);
     await page.getByRole('button', { name: 'EsDeeKid', exact: true }).click();
     await expect(page).toHaveURL(/\?artist=esdeekid$/);
-    expect(await visibleTitles(page)).toEqual(['EsDeeKid']);
+    await expectTitles(page, ['EsDeeKid']);
 
     await page.goBack();
     await expect(page).toHaveURL(/\?artist=swae-lee$/);
-    expect(await visibleTitles(page)).toEqual(['Swae Lee']);
-    await expect(page.getByRole('button', { name: 'Swae Lee', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expectTitles(page, ['Swae Lee']);
+    // After a swap the phone panel is folded again (display: none), so find the button by its value.
+    await expect(page.locator('[data-filter-value="swae-lee"]')).toHaveAttribute('aria-pressed', 'true');
 
     await page.goForward();
-    expect(await visibleTitles(page)).toEqual(['EsDeeKid']);
+    await expectTitles(page, ['EsDeeKid']);
   });
 
   test('Back from another page restores the filtered view', async ({ page }) => {
@@ -133,33 +139,33 @@ test.describe('/gallery', () => {
     await page.goto('/about/');
     await page.goBack();
     await expect(page).toHaveURL(/\?artist=elmiene$/);
-    expect(await visibleTitles(page)).toEqual(['Elmiene']);
+    await expectTitles(page, ['Elmiene']);
   });
 
-  // TODO(#14): enable once the music-player PR adds the ClientRouter. Under the router, Back must
-  // restore the filtered grid after a cover click (filter entries keep the router's history state).
-  test.fixme('under the ClientRouter, Back from a gig page restores the filtered grid', async ({ page }) => {
+  // Under the ClientRouter, Back must restore the filtered grid after a cover click (filter entries
+  // keep the router's history state). The gig page itself arrives in #19, so it may be the 404 page.
+  test('under the ClientRouter, Back from a gig page restores the filtered grid', async ({ page }) => {
     await page.goto('/gallery/');
     await openFilters(page);
     await page.getByRole('button', { name: 'Elmiene', exact: true }).click();
     await expect(page).toHaveURL(/\?artist=elmiene$/);
-    await entries(page).first().getByRole('link').click();
+    await page.locator('[data-gallery-entry]:visible').first().getByRole('link').click();
     await expect(page).toHaveURL(/\/gallery\/2026-11-29-concert-elmiene\/$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/gallery\/\?artist=elmiene$/);
-    expect(await visibleTitles(page)).toEqual(['Elmiene']);
-    await expect(page.getByRole('button', { name: 'Elmiene', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expectTitles(page, ['Elmiene']);
+    await expect(page.locator('[data-filter-value="elmiene"]')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('an impossible combination shows the empty message, and Clear shows everything', async ({ page }) => {
     await page.goto('/gallery/?artist=elmiene&tag=uk-rap');
-    expect(await visibleTitles(page)).toEqual([]);
+    await expectTitles(page, []);
     const empty = page.locator('[data-gallery-empty]');
     await expect(empty).toBeVisible();
     await expect(empty).toContainText('Nothing matches those filters.');
     await empty.getByRole('button', { name: 'clear filters' }).click();
     await expect(page).toHaveURL(/\/gallery\/$/);
-    expect(await visibleTitles(page)).toEqual(ALL);
+    await expectTitles(page, ALL);
     await expect(empty).toBeHidden();
     // Focus stays on a visible control (on phones the folded panel's buttons can't take it).
     const focused = await page.evaluate(() => {
@@ -173,7 +179,7 @@ test.describe('/gallery', () => {
     // Every gig is in 2026, so there's no year control: the URL drops it rather than hiding it.
     await page.goto('/gallery/?year=2026&artist=elmiene&kind=series');
     await expect(page).toHaveURL(/\/gallery\/\?artist=elmiene$/);
-    expect(await visibleTitles(page)).toEqual(['Elmiene']);
+    await expectTitles(page, ['Elmiene']);
   });
 
   test('has no horizontal overflow with the filters open', async ({ page }) => {
@@ -187,7 +193,7 @@ test.describe('/gallery', () => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
     await page.goto('/gallery/?artist=elmiene');
-    expect(await visibleTitles(page)).toEqual(ALL);
+    await expectTitles(page, ALL);
     await expect(page.locator('[data-gallery-controls]')).toBeHidden();
     await context.close();
   });
