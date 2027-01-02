@@ -138,6 +138,7 @@ Spec §10 named Cloudflare Web Analytics. The owner has since chosen a first-par
 ### Content Security Policy
 
 When a CSP is added (Phase 10 or 12), the two inline blocks in `BaseLayout.astro`, the theme init script and the `@font-face` style, are allowed by their SHA-256 hashes in `script-src` and `style-src`, never by `'unsafe-inline'`. Both are build-time constants, so their hashes are stable per build and can be computed from `THEME_INIT_SCRIPT` and the font rule.
+
 ## Phase 7: music player core
 
 **Base music: shuffled tracks from Spotify's "lofi beats".** The owner asked for "any lofi beats playlist", then for the site-wide music to shuffle rather than play a playlist in order. `features.music.base` holds 25 tracks (URI, title, artist) taken from Spotify's own editorial "lofi beats" playlist (`spotify:playlist:37i9dQZF1DWWQRwui0ExPn`), with the playlist kept as the fallback when `tracks` is empty. The list came from the first 25 entries of the public embed page (`https://open.spotify.com/embed/playlist/37i9dQZF1DWWQRwui0ExPn`, its embedded `__NEXT_DATA__` JSON), with no API key. Verified on 2027-01-02: the playlist's oEmbed returned `"title":"lofi beats"`, and the track oEmbed for 4 of the tracks (derby, Reminisce, apricity, cooked) returned matching titles. Spotify's playlist changes over time; the copied list doesn't, so refresh it by hand if tracks disappear.
