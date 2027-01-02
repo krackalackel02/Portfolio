@@ -3,13 +3,16 @@ import { armAutostart, isActivation, shouldAutostart, startPlayback } from '../.
 import type { PlaybackState, PlayerController } from '../../../src/music/spotify';
 
 describe('isActivation', () => {
-  it('accepts click and Enter only', () => {
-    expect(isActivation({ type: 'click' })).toBe(true);
+  it('accepts taps, clicks, Enter, Space and wheel; not hover, focus, load or other keys', () => {
+    for (const type of ['pointerup', 'touchend', 'click', 'wheel']) expect(isActivation({ type }), type).toBe(true);
     expect(isActivation({ type: 'keydown', key: 'Enter' })).toBe(true);
+    expect(isActivation({ type: 'keydown', key: ' ' })).toBe(true);
     for (const e of [
-      { type: 'keydown', key: ' ' },
       { type: 'keydown', key: 'Tab' },
+      { type: 'keydown', key: 'a' },
       { type: 'keyup', key: 'Enter' },
+      { type: 'pointerdown' },
+      { type: 'touchstart' },
       { type: 'mouseover' },
       { type: 'pointerenter' },
       { type: 'focus' },
@@ -21,27 +24,32 @@ describe('isActivation', () => {
 });
 
 describe('armAutostart', () => {
-  it('fires once on the first click, not on load or hover', () => {
+  it('fires on every gesture until disarmed, not on load or hover', () => {
     const target = new EventTarget();
     const onActivate = vi.fn();
-    armAutostart({ target, onActivate });
+    const dispose = armAutostart({ target, onActivate });
     target.dispatchEvent(new Event('load'));
     target.dispatchEvent(new Event('mouseover'));
-    target.dispatchEvent(new Event('pointerenter'));
+    target.dispatchEvent(new Event('pointerdown'));
     expect(onActivate).not.toHaveBeenCalled();
+    target.dispatchEvent(new Event('pointerup'));
+    target.dispatchEvent(new Event('touchend'));
+    target.dispatchEvent(new Event('wheel'));
+    expect(onActivate).toHaveBeenCalledTimes(3);
+    dispose();
     target.dispatchEvent(new Event('click'));
-    target.dispatchEvent(new Event('click'));
-    expect(onActivate).toHaveBeenCalledTimes(1);
+    expect(onActivate).toHaveBeenCalledTimes(3);
   });
 
-  it('fires on Enter, not on other keys', () => {
+  it('fires on Enter and Space, not on other keys', () => {
     const target = new EventTarget();
     const onActivate = vi.fn();
     armAutostart({ target, onActivate });
     target.dispatchEvent(Object.assign(new Event('keydown'), { key: 'a' }));
     expect(onActivate).not.toHaveBeenCalled();
     target.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Enter' }));
-    expect(onActivate).toHaveBeenCalledTimes(1);
+    target.dispatchEvent(Object.assign(new Event('keydown'), { key: ' ' }));
+    expect(onActivate).toHaveBeenCalledTimes(2);
   });
 
   it('skips ignored events without disarming, and the disposer disarms', () => {
@@ -51,10 +59,12 @@ describe('armAutostart', () => {
     const dispose = armAutostart({ target, onActivate, ignore: () => skip });
     target.dispatchEvent(new Event('click'));
     expect(onActivate).not.toHaveBeenCalled();
-    dispose();
     skip = false;
     target.dispatchEvent(new Event('click'));
-    expect(onActivate).not.toHaveBeenCalled();
+    expect(onActivate).toHaveBeenCalledTimes(1);
+    dispose();
+    target.dispatchEvent(new Event('click'));
+    expect(onActivate).toHaveBeenCalledTimes(1);
   });
 });
 

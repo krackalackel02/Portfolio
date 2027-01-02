@@ -32,6 +32,7 @@ import {
 } from './spotify';
 import { getStorage, loadState, saveState, type PlayerState, type StorageLike, type ViewState } from './state';
 import { toSpotifyOpenUrl } from './uri';
+import { DARK_QUERY } from '../lib/theme';
 
 export const MUSIC_EVENT = 'music:event';
 export const PAGE_MUSIC_SELECTOR = 'script[type="application/json"][data-music]';
@@ -54,6 +55,27 @@ export const STRINGS = {
   nowPlaying: (title: string, artist: string) =>
     artist ? `Now playing: ${title} by ${artist}` : `Now playing: ${title}`,
 } as const;
+
+/** Input types that don't bring up a keyboard, so they don't hide the player. */
+const NON_TEXT_INPUTS = new Set([
+  'checkbox',
+  'radio',
+  'submit',
+  'button',
+  'reset',
+  'image',
+  'range',
+  'color',
+  'file',
+  'hidden',
+]);
+
+/** True for a field that takes typing (and on phones brings up the keyboard): text inputs, textarea, select. */
+export function isTextEntry(target: EventTarget | null): boolean {
+  if (typeof Element === 'undefined' || !(target instanceof Element)) return false;
+  if (target.matches('textarea, select')) return true;
+  return target instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(target.type);
+}
 
 /** Sends a music event (a page with an artist's music opened, a photo opened) to the player. */
 export function dispatchMusicEvent(target: EventTarget, event: Exclude<MusicEvent, { type: 'visit' }>): void {
@@ -83,6 +105,15 @@ export interface PlayerDeps {
    * which reloads the iframe and drops playback.
    */
   supportsMoveBefore?: () => boolean;
+  /** Whether the site is in dark mode, for Spotify's dark embed theme. Defaults to `embedIsDark(doc)`. */
+  isDark?: () => boolean;
+}
+
+/** Dark when `data-theme="dark"`, or when no theme is set and the system prefers dark. */
+export function embedIsDark(doc: Document): boolean {
+  const theme = doc.documentElement.getAttribute('data-theme');
+  if (theme) return theme === 'dark';
+  return doc.defaultView?.matchMedia?.(DARK_QUERY).matches ?? false;
 }
 
 export interface MusicPlayer {
@@ -176,6 +207,7 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
   let lastSave = 0;
   let destroyed = false;
   const supportsMoveBefore = deps.supportsMoveBefore ?? (() => defaultSupportsMoveBefore(doc));
+  const isDark = deps.isDark ?? (() => embedIsDark(doc));
   const cleanups: Array<() => void> = [];
 
   const persist = () => {
@@ -249,7 +281,7 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
           el.frame?.replaceChildren(mount);
           const sel = state.selection;
           if (!sel?.uri) throw new Error('Nothing to play');
-          const created = await createPlayerController(api, mount, sel.uri);
+          const created = await createPlayerController(api, mount, sel.uri, { dark: isDark() });
           if (destroyed) {
             created.destroy();
             return null;
@@ -281,6 +313,7 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     lastUpdate = update;
     const wasPlaying = playing;
     playing = !update.paused;
+    if (playing) stopListening();
     state.position = update.position;
     if (wasPlaying !== playing) renderPlayback();
     if (wasPlaying !== playing || now() - lastSave >= (deps.saveIntervalMs ?? 5000)) persist();
@@ -309,22 +342,36 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     };
   }
 
+  /** Gesture listeners stay armed until music is actually playing; then they're removed. */
+  function stopListening() {
+    disarm();
+    disarmResume();
+  }
+
+  let starting = false;
   async function start() {
-    const c = await ensureController();
-    if (!c) return renderPlayback();
-    const outcome = await startPlayback(c, deps.start);
-    playing = outcome === 'playing';
-    if (playing) {
-      state.pausedByUser = false;
-      announce();
+    if (starting) return; // a tap fires pointerup, touchend and click: start once
+    starting = true;
+    try {
+      const c = await ensureController();
+      if (!c) return renderPlayback();
+      const outcome = await startPlayback(c, deps.start);
+      playing = outcome === 'playing';
+      if (playing) {
+        state.pausedByUser = false;
+        stopListening();
+        announce();
+      }
+      renderPlayback();
+      persist();
+    } finally {
+      starting = false;
     }
-    renderPlayback();
-    persist();
   }
 
   async function togglePlay() {
-    disarm();
     if (playing && controller) {
+      stopListening();
       // Set first: pause() emits a paused update, which must not count as the track ending.
       state.pausedByUser = true;
       controller.pause();
@@ -370,15 +417,21 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     apply(upcoming());
   }
 
-  // Autostart: the first click or Enter anywhere, except on the player's own controls,
-  // which act for themselves (the play button starts music, expanding doesn't).
+  // Autostart: the first gesture anywhere (tap, click, Enter, Space; a wheel is tried too), except
+  // on the player's own controls, which act for themselves (the play button starts music, expanding
+  // doesn't). It keeps listening until music actually plays, since a gesture can be refused.
+  const ignorePlayer = (event: Event) => event.target instanceof Node && root.contains(event.target);
+  const startIfIdle = () => {
+    if (playing || state.pausedByUser) return;
+    // A start is already waiting on a refused play: this gesture is a new chance, so play now
+    // (the pending start sees the playing update and finishes).
+    if (starting && controller) controller.play();
+    else void start();
+  };
   let disarm: () => void = () => {};
+  let disarmResume: () => void = () => {};
   if (shouldAutostart({ autostartOnFirstClick: config.autostartOnFirstClick, pausedByUser: state.pausedByUser })) {
-    disarm = armAutostart({
-      target: doc,
-      ignore: (event) => event.target instanceof Node && root.contains(event.target),
-      onActivate: () => void start(),
-    });
+    disarm = armAutostart({ target: doc, ignore: ignorePlayer, onActivate: startIfIdle });
   }
 
   const on = <K extends keyof HTMLElementEventMap>(
@@ -414,9 +467,18 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     const music = readPageMusic(doc);
     if (music) handle({ type: 'page', ...music });
   };
-  // Without moveBefore(), the swap re-inserted the player and the iframe reloaded: the old
-  // controller is stale. Recreate it at the stored selection and position, and resume if music
-  // was playing (the browser may refuse; then it shows the paused state).
+  // When music that should be playing has stopped through no choice of the visitor (the browser
+  // refused to resume it), the next click or Enter anywhere starts it again, as on the first page.
+  function armResume() {
+    disarmResume();
+    disarmResume = armAutostart({ target: doc, ignore: ignorePlayer, onActivate: startIfIdle });
+  }
+  cleanups.push(() => disarmResume());
+
+  // Without moveBefore() (Safari, Firefox), the swap re-inserted the player and the iframe reloaded:
+  // the old controller is stale. Recreate it at the stored selection and position, and try to resume
+  // if music was playing. Safari usually refuses play() here (no user gesture since the iframe
+  // reloaded), so the player shows "play" and the next click or Enter anywhere resumes it.
   const onAfterSwap = () => {
     if (supportsMoveBefore() || !controller) return;
     const resume = playing && !state.pausedByUser;
@@ -425,11 +487,36 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     controllerPromise = null;
     playing = false;
     renderPlayback();
+    if (resume) armResume();
     void ensureController().then((c) => {
       if (c && resume) void start();
     });
   };
   const onPageHide = () => persist();
+  // Back/forward cache: the page comes back frozen, and the browser has stopped the embed's audio
+  // without a playback update. Show the paused state, and resume on the next gesture if it was playing.
+  const onPageShow = (e: PageTransitionEvent) => {
+    if (!e.persisted || !playing) return;
+    playing = false;
+    renderPlayback();
+    if (!state.pausedByUser) armResume();
+  };
+  // Small screens hide the player while a text field has focus (the keyboard is up); see the CSS.
+  const onFocusIn = (e: FocusEvent) => {
+    if (isTextEntry(e.target)) root.dataset.formFocus = 'true';
+    else delete root.dataset.formFocus;
+  };
+  const onFocusOut = (e: FocusEvent) => {
+    if (!isTextEntry(e.relatedTarget)) delete root.dataset.formFocus;
+  };
+  doc.addEventListener('focusin', onFocusIn);
+  doc.addEventListener('focusout', onFocusOut);
+  doc.defaultView?.addEventListener('pageshow', onPageShow);
+  cleanups.push(() => {
+    doc.removeEventListener('focusin', onFocusIn);
+    doc.removeEventListener('focusout', onFocusOut);
+    doc.defaultView?.removeEventListener('pageshow', onPageShow);
+  });
   doc.addEventListener(MUSIC_EVENT, onMusicEvent);
   doc.addEventListener('astro:page-load', onPageLoad);
   doc.addEventListener('astro:after-swap', onAfterSwap);

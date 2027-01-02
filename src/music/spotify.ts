@@ -33,6 +33,12 @@ export interface SpotifyEmbedController {
 
 export interface SpotifyCreateOptions {
   uri: string;
+  /**
+   * Spotify's dark embed theme. Not in the public docs, but read by the IFrame API itself: it adds
+   * `theme=0` to every embed URL the controller builds, for the first item and every `loadUri`. Fixed
+   * for the controller's lifetime (see DECISIONS.md, "Dark embed").
+   */
+  theme?: 'dark';
   width?: number | string;
   height?: number | string;
 }
@@ -151,9 +157,11 @@ export function createPlayerController(
   api: SpotifyIframeApi,
   element: HTMLElement,
   uri: string,
+  options: { dark?: boolean } = {},
 ): Promise<PlayerController> {
   return new Promise((resolve) => {
-    api.createController(element, { uri, width: '100%', height: 80 }, (embed) => {
+    const theme = options.dark ? { theme: 'dark' as const } : {};
+    api.createController(element, { uri, ...theme, width: '100%', height: 80 }, (embed) => {
       embed.addListener('ready', () => resolve(wrapController(embed)));
     });
   });

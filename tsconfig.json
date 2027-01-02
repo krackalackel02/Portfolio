@@ -4,5 +4,5 @@
   // globals and `node:` imports in src/ instead. worker/ is a separate package with its own tsconfig.
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist", "node_modules", "playwright-report", "test-results", "worker"]
+  "exclude": ["dist", "dist-music", "node_modules", "playwright-report", "test-results", "worker"]
 }

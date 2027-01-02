@@ -10,6 +10,8 @@ import {
   STRINGS,
   createMusicPlayer,
   dispatchMusicEvent,
+  embedIsDark,
+  isTextEntry,
   initMusicPlayers,
   readConfig,
   readPageMusic,
@@ -45,7 +47,7 @@ afterEach(() => {
 });
 
 async function render(props: Record<string, unknown> = {}): Promise<HTMLElement> {
-  const html = await container.renderToString(MusicPlayer, { props: { base: TEST_BASE, ...props } });
+  const html = await container.renderToString(MusicPlayer, { props: { enabled: true, base: TEST_BASE, ...props } });
   document.body.innerHTML = `<main><h1>Page</h1><button id="elsewhere">Other</button></main>${html}`;
   return document.querySelector<HTMLElement>('[data-music-player]')!;
 }
@@ -99,8 +101,15 @@ const finish = (embed: FakeEmbed, duration = 200_000) => {
 
 describe('MusicPlayer flag', () => {
   it('musicEnabled reads features.music.enabled', () => {
-    expect(musicEnabled()).toBe(features.music.enabled);
-    expect(musicEnabled({ music: { enabled: false } })).toBe(false);
+    expect(musicEnabled(features, {})).toBe(features.music.enabled);
+    expect(musicEnabled({ music: { enabled: false } }, {})).toBe(false);
+    expect(musicEnabled({ music: { enabled: true } }, {})).toBe(true);
+  });
+
+  it('is off by default for now, and only the test build env turns it on', () => {
+    expect(features.music.enabled).toBe(false);
+    expect(musicEnabled({ music: { enabled: false } }, { TEST_MUSIC_ON: 'true' })).toBe(true);
+    expect(musicEnabled({ music: { enabled: false } }, { TEST_MUSIC_ON: '1' })).toBe(false);
   });
 
   it('renders nothing when the flag is off', async () => {
@@ -153,11 +162,14 @@ describe('MusicPlayer enhanced', () => {
     const panel = q(root, 'panel');
     expect(panel.hidden).toBe(false);
     expect(panel.textContent).toContain(STRINGS.previewNote);
-    expect(getByRole(panel, 'button', { name: STRINGS.play })).toBeTruthy();
-    expect(getAllByRole(root, 'link').map((a) => a.textContent?.trim())).toEqual([STRINGS.openInSpotify]);
+    // Play/pause sits in the always-visible bar, next to the toggle, in both states.
+    expect(getByRole(root, 'button', { name: STRINGS.play })).toBe(q(root, 'play'));
+    expect(getByRole(panel, 'button', { name: STRINGS.next })).toBeTruthy();
+    expect(getAllByRole(root, 'link').map((a) => a.getAttribute('aria-label'))).toEqual([STRINGS.openInSpotify]);
+    expect(getByRole(root, 'link', { name: STRINGS.openInSpotify }).textContent).toMatch(/^spotify/);
     expect(await axe(document.body, axeOptions)).toHaveNoViolations();
 
-    getByRole(panel, 'button', { name: STRINGS.play }).focus();
+    getByRole(panel, 'button', { name: STRINGS.collapse }).focus();
     root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     expect(q(root, 'frame').inert).toBe(true);
@@ -581,5 +593,109 @@ describe('loadIframeApi', () => {
     const p = loadIframeApi({ win, doc: document, timeoutMs: 100, src: 'https://example.invalid/api.js' });
     vi.advanceTimersByTime(100);
     await expect(p).rejects.toThrow('timed out');
+  });
+});
+
+describe('embedIsDark', () => {
+  afterEach(() => document.documentElement.removeAttribute('data-theme'));
+
+  it('follows data-theme, then the system setting', () => {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    expect(embedIsDark(document)).toBe(true);
+    document.documentElement.setAttribute('data-theme', 'light');
+    expect(embedIsDark(document)).toBe(false);
+    document.documentElement.removeAttribute('data-theme');
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+    expect(embedIsDark(document)).toBe(true);
+    matchMedia.mockRestore();
+  });
+});
+
+describe('form focus', () => {
+  it('isTextEntry is true for typing fields only', () => {
+    const el = (html: string) => {
+      const div = document.createElement('div');
+      div.innerHTML = html;
+      return div.firstElementChild;
+    };
+    for (const html of ['<input>', '<input type="email">', '<textarea></textarea>', '<select></select>']) {
+      expect(isTextEntry(el(html)), html).toBe(true);
+    }
+    for (const html of [
+      '<input type="checkbox">',
+      '<input type="radio">',
+      '<input type="submit">',
+      '<button></button>',
+    ]) {
+      expect(isTextEntry(el(html)), html).toBe(false);
+    }
+    expect(isTextEntry(null)).toBe(false);
+  });
+
+  it('marks the player while a text field has focus, and clears it after', async () => {
+    const { root } = await setup();
+    const input = document.createElement('input');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    document.body.append(input, box);
+    input.focus();
+    expect(root.dataset.formFocus).toBe('true');
+    box.focus();
+    expect(root.dataset.formFocus).toBeUndefined();
+    input.focus();
+    input.blur();
+    expect(root.dataset.formFocus).toBeUndefined();
+  });
+});
+
+describe('resume after a swap that reloaded the embed', () => {
+  it('shows the paused state and resumes on the next gesture when play is refused', async () => {
+    const options = { allowPlay: true };
+    const api = createFakeApi(options); // reads allowPlay when each embed is created
+    const { root, player, refuse } = await setup({ api, supportsMoveBefore: false });
+    clickElsewhere();
+    await flush();
+    expect(player.getState().playing).toBe(true);
+    options.allowPlay = false; // the reloaded embed refuses play() until the next gesture
+    document.dispatchEvent(new Event('astro:after-swap'));
+    await flush();
+    refuse();
+    await flush();
+    expect(player.getState().playing).toBe(false);
+    expect(q(root, 'play').textContent).toBe(STRINGS.play);
+    expect(api.embeds).toHaveLength(2);
+    api.embeds[1].allowPlay = true;
+    clickElsewhere();
+    await flush();
+    expect(player.getState().playing).toBe(true);
+  });
+
+  it('a bfcache restore shows the paused state', async () => {
+    const { root, player } = await setup();
+    clickElsewhere();
+    await flush();
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    expect(player.getState().playing).toBe(false);
+    expect(root.dataset.playing).toBe('false');
+  });
+});
+
+describe('autostart keeps listening until music plays', () => {
+  it('a refused first gesture leaves it armed; the next one starts it; then it stops listening', async () => {
+    const { api, player, refuse, loadApi } = await setup({ api: createFakeApi({ allowPlay: false }) });
+    clickElsewhere();
+    await flush();
+    refuse();
+    await flush();
+    expect(player.getState().playing).toBe(false);
+    api.embeds[0].allowPlay = true;
+    clickElsewhere();
+    await flush();
+    expect(player.getState().playing).toBe(true);
+    const plays = api.embeds[0].calls.filter((c) => c.method === 'play').length;
+    clickElsewhere();
+    await flush();
+    expect(api.embeds[0].calls.filter((c) => c.method === 'play')).toHaveLength(plays);
+    expect(loadApi).toHaveBeenCalledTimes(1);
   });
 });

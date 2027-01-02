@@ -16,7 +16,7 @@ export const features = {
   analytics: true, // Cloudflare Web Analytics, cookie-free
   versionLabel: true,
   music: {
-    enabled: true,
+    enabled: false, // on hold (owner, 2027-01-02): no Spotify, and so no cookies, until he decides
     alwaysVisible: true,
     defaultState: 'collapsed', // 'collapsed' | 'expanded'
     trigger: 'photo', // 'site' | 'event' | 'photo'

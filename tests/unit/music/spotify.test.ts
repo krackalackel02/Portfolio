@@ -75,4 +75,18 @@ describe('createPlayerController', () => {
     c.play();
     expect(embed.play).toHaveBeenCalled();
   });
+
+  it("asks for Spotify's dark embed theme only when dark", () => {
+    const { embed } = embedStub();
+    const api = { createController: vi.fn((_el, _opts, cb) => cb(embed)) };
+    void createPlayerController(api, {} as HTMLElement, 'spotify:track:6lo9RZlnRcTkCRulpVcxdu', { dark: true });
+    void createPlayerController(api, {} as HTMLElement, 'spotify:track:6lo9RZlnRcTkCRulpVcxdu');
+    expect(api.createController.mock.calls[0][1]).toEqual({
+      uri: 'spotify:track:6lo9RZlnRcTkCRulpVcxdu',
+      theme: 'dark',
+      width: '100%',
+      height: 80,
+    });
+    expect(api.createController.mock.calls[1][1]).not.toHaveProperty('theme');
+  });
 });
