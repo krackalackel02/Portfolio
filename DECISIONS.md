@@ -96,3 +96,25 @@ Series, gigs, events and artists have optional `tags`, stored lowercase, de-dupl
 ### YAML in tests goes through Astro's public API
 
 Tests parse fixtures with `parseYamlFile()` in `config/content-loaders.ts`, which runs Astro's public `file()` loader from `astro/loaders` with a minimal context, so dates and other YAML types come out exactly as in the build. Importing `@astrojs/internal-helpers/yaml` or `yaml` directly was rejected because neither is a declared dependency (both only arrive through Astro), and adding one needs approval. Running the whole content layer per test was rejected as slow. The same function reads gig artists for the artist-file check.
+
+## Phase 2: design system
+
+### Font: Geist Mono, one face for everything
+
+The wordmark, nav and body text all use Geist Mono (`@fontsource-variable/geist-mono`, OFL). It's a clean, evenly spaced variable monospace (weights 100–900 in one file) that reads as editorial rather than "code" at large sizes, and stays legible for short prose and captions. One face keeps the page sparse and means a single ~23 KB download. Only the latin subset is declared, with `font-display: swap`, and that one file is preloaded. The `@font-face` rule is inlined in `BaseLayout.astro`, not `global.css`, so the preload and the rule share the same hashed URL. JetBrains Mono and IBM Plex Mono were rejected as more "developer" in tone (Plex also has no variable package), and a second text face was rejected as unnecessary weight for a site that is mostly images.
+
+### Colour tokens
+
+Light: paper `#ffffff`, ink `#111111` (18.9:1), muted `#666666` (5.7:1), image block `#f2f1ee`, hairline `#e6e6e6`. Dark: paper `#111111`, ink `#ececec` (16.0:1), muted `#9e9e9e` (7.1:1), block `#1c1c1c`, hairline `#2a2a2a`. There's no accent colour: the photos supply the colour. Muted text also passes AA on the image block in both themes, and `tests/unit/tokens.test.ts` checks every pair so a later tweak can't quietly break contrast. Radii are left at 0 by convention (square images and blocks); Tailwind's default radius scale stays available for the round music button in Phase 7.
+
+### Theme mechanism
+
+An inline script in `<head>` (`THEME_INIT_SCRIPT` in `src/lib/theme.ts`) reads `localStorage.theme` in try/catch, falls back to `prefers-color-scheme`, and sets `data-theme` on `<html>` before the body is parsed, so there's no flash. The CSS overrides the colour variables for `[data-theme='dark']`, and for `prefers-color-scheme: dark` when no `data-theme` is set (JavaScript off, or the `themeToggle` flag off, in which case the script isn't emitted and the site simply follows the system). The toggle is a real button with a fixed name ("Dark theme") and `aria-pressed`; its `title` names the next mode ("Switch to light theme"). A changing name combined with `aria-pressed` was rejected because screen readers would announce contradictory states. The icon is chosen by CSS from `data-theme`, so it's right from first paint, and the toggle is hidden without JavaScript. The toggle lives in the header (spec §10 and the owner's brief); spec §7 also lists it in the footer, but one control is simpler than two kept in sync.
+
+### Navigation: two header links, the rest in the footer
+
+Spec §7 lists four nav items (About me, Events, Gallery, Contact); the owner's brief asks for a header with two text links (About, Gallery) and two icons (Instagram, theme). The header follows the brief; Events and Contact sit in the footer nav with Licensing and Instagram, so all four spec items are on every page. `src/lib/nav.ts` keeps the spec's list and order with a `header` flag per item, and links are labelled "about"/"gallery" in lowercase to match the wordmark. This is a deviation from §7 the owner should confirm.
+
+### Mobile nav: inline, no menu button
+
+With only two links and two icons, the nav fits inline at 360px: the wordmark takes the first row and the nav the second (links left, icons right), wrapping with flexbox. Every control is at least 44×44px. A menu button was rejected because it would hide just two links behind an extra tap and needs JavaScript; inline works with JavaScript off.
