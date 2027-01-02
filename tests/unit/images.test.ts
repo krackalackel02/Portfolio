@@ -61,7 +61,10 @@ describe('image URLs', () => {
 describe('sizesAttr', () => {
   it('returns the named layout', () => {
     expect(sizesAttr('full-bleed')).toBe('100vw');
-    expect(sizesAttr('hero')).toBe('(orientation: portrait) 99vh, 100vw');
+    expect(sizesAttr('hero')).toBe(
+      '(orientation: portrait) and (min-width: 1024px) calc(150vh - 11rem), (orientation: portrait) 99vh, 100vw',
+    );
+    expect(sizesAttr('split')).toBe('(min-width: 1280px) 56vw, (min-width: 1024px) 47vw, 94vw');
     expect(sizesAttr('grid-3')).toBe('(min-width: 1024px) 30vw, (min-width: 768px) 46vw, 94vw');
   });
 

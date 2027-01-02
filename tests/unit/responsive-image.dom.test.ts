@@ -51,8 +51,8 @@ describe('ResponsiveImage', () => {
     expect(img.hasAttribute('fetchpriority')).toBe(false);
   });
 
-  it('can be eager and high priority, with a named layout', async () => {
-    const { img } = await render({ loading: 'eager', fetchpriority: 'high', layout: 'grid-3' });
+  it('priority makes it eager and high priority, with a named layout', async () => {
+    const { img } = await render({ priority: true, layout: 'grid-3' });
     expect(img.getAttribute('loading')).toBe('eager');
     expect(img.getAttribute('fetchpriority')).toBe('high');
     expect(img.getAttribute('sizes')).toBe(SIZES_LAYOUTS['grid-3']);
@@ -89,6 +89,10 @@ describe('ResponsiveImage', () => {
     expect(filled.img.className).toContain('grayscale');
     expect(filled.img.getAttribute('style')).toContain('object-position:60% 40%');
     expect(filled.box.className).toContain('h-svh');
+    // The caller positions a filled box; the component doesn't add `relative` on top of it.
+    expect(filled.box.classList.contains('relative')).toBe(false);
+    expect(intrinsic.box.classList.contains('relative')).toBe(true);
+    await expect(render({ fill: true })).rejects.toThrow(/needs a class that sizes its box/);
   });
 
   it('passes extra img attributes through', async () => {

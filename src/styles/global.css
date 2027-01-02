@@ -42,6 +42,22 @@
     --duration-fast: 150ms;
     --duration-base: 300ms;
     --duration-slow: 600ms;
+    /*
+     * The header's height (Header.astro), so the home hero can fill the rest of the screen exactly.
+     * Stacked below lg: top padding, wordmark row (at least 44px), 0.5rem gap, 44px nav row, 1rem bottom
+     * padding. From lg it's one row. Keep in step with Header.astro; pages.spec.ts checks it.
+     */
+    --header-h: calc(
+      max(var(--spacing-page), env(safe-area-inset-top)) + max(var(--spacing-tap), var(--text-wordmark) * 1.1) + 4.25rem
+    );
+  }
+
+  @media (min-width: 64rem) {
+    :root {
+      --header-h: calc(
+        max(var(--spacing-page), env(safe-area-inset-top)) + max(var(--spacing-tap), var(--text-wordmark) * 1.1) + 1rem
+      );
+    }
   }
 
   /* Colour: dark theme. Contrast on paper: ink 16.0:1, muted 7.1:1; muted on block 6.4:1. */

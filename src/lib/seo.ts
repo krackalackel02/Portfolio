@@ -19,12 +19,17 @@ export interface OgImage {
 }
 
 /**
- * The page's canonical URL on `site`, with no query or hash. Trailing slashes are dropped (except on
- * the root), so `/about/` and `/about` share one canonical URL.
+ * The page's canonical URL on `site`, with no query or hash. It matches the sitemap: pages build as
+ * `<route>/index.html` (Astro's directory format), so every path except a file (e.g. `/robots.txt`)
+ * ends in a slash, and `/about` and `/about/` share `/about/`. Repeated slashes collapse to one, so a
+ * path like `//example.com` stays on `site` instead of being read as another host.
  */
 export function canonicalUrl(pathname: string, site: URL | string): string {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-  return new URL(path || '/', site).href;
+  let path = `/${pathname}`.replace(/\/{2,}/g, '/');
+  if (!/\.[a-z0-9]+$/i.test(path) && !path.endsWith('/')) path += '/';
+  const url = new URL(path, site);
+  if (url.origin !== new URL(site).origin) throw new Error(`Canonical path left the site: ${pathname}`);
+  return url.href;
 }
 
 /**

@@ -10,14 +10,14 @@
  *
  * Two layouts:
  * - default: the box takes the photo's aspect ratio at the width its container gives it.
- * - `fill`: the box fills a size the caller sets through `class` (e.g. `absolute inset-0` or `h-svh`)
- *   and the photo covers it, cropped around `position`.
+ * - `fill`: the box fills a size the caller sets through `class` (required, e.g. `absolute inset-0` or
+ *   `relative h-svh`) and the photo covers it, cropped around `position`.
  *
  * Usage with a series image (extra fields such as caption or specs are ignored):
  *   <ResponsiveImage slug={entry.id} {...image} layout="grid-3" />
  *
- * Only the page's first visible photo passes `loading="eager"` and `fetchpriority="high"`; every other
- * photo keeps the lazy default. Pages that show photos pass `images` to BaseLayout for the preconnect.
+ * Only the page's first visible photo passes `priority` (eager, high fetch priority); every other photo
+ * keeps the lazy default. Pages that show photos pass `images` to BaseLayout for the preconnect.
  */
 import type { HTMLAttributes } from 'astro/types';
 import { isEnabled } from '../../config/features';
@@ -40,22 +40,26 @@ export interface Props {
   decorative?: boolean;
   /** Named `sizes` layout (see SIZES_LAYOUTS in src/lib/images.ts). Default `content`. */
   layout?: SizesLayout;
-  /** `lazy` (default) below the fold; `eager` for the first visible photo, such as the hero. */
-  loading?: 'lazy' | 'eager';
-  /** `high` for the page's main (LCP) photo. Left off by default. */
-  fetchpriority?: 'high' | 'low' | 'auto';
-  /** Fill the box set by `class` and crop to cover it, instead of keeping the photo's aspect ratio. */
+  /**
+   * The page's first visible (LCP) photo, such as the hero: `loading="eager"` and `fetchpriority="high"`.
+   * Every other photo leaves it off and is lazy. Use it on one photo per page.
+   */
+  priority?: boolean;
+  /**
+   * Fill the box set by `class` and crop to cover it, instead of keeping the photo's aspect ratio.
+   * The box isn't positioned, so `class` must size it, e.g. `absolute inset-0` or `relative h-svh`.
+   */
   fill?: boolean;
   /** With `fill`: the CSS `object-position` to crop around. Default `50% 50%`. */
   position?: string;
   /** Show the blurred 24px placeholder while loading. Defaults to the `placeholders` flag. */
   placeholder?: boolean;
-  /** Classes for the outer box (size, margins, rounding). */
+  /** Classes for the outer box (size, margins, rounding). Required with `fill`. */
   class?: string;
   /** Classes for the `<img>` itself. */
   imgClass?: string;
   /** Extra attributes for the `<img>`, e.g. `data-*` hooks for the maximised view. */
-  imgAttrs?: HTMLAttributes<'img'>;
+  imgAttrs?: Omit<HTMLAttributes<'img'>, 'class' | 'src' | 'srcset' | 'sizes' | 'alt'>;
 }
 
 const {
@@ -67,8 +71,7 @@ const {
   alt,
   decorative = false,
   layout = 'content',
-  loading = 'lazy',
-  fetchpriority,
+  priority = false,
   fill = false,
   position = '50% 50%',
   placeholder = isEnabled('placeholders'),
@@ -81,12 +84,15 @@ const altText = decorative ? '' : alt?.trim();
 if (!decorative && !altText) {
   throw new Error(`ResponsiveImage ${slug}/${file} needs alt text, or decorative: true`);
 }
+if (fill && !className?.trim()) {
+  throw new Error(`ResponsiveImage ${slug}/${file} uses fill, so it needs a class that sizes its box`);
+}
 if (sizes.length === 0) throw new Error(`ResponsiveImage ${slug}/${file} needs at least one size`);
 
 const image = { file, sizes: [...sizes] };
 ---
 
-<span class:list={['relative block overflow-hidden bg-block', className]} data-responsive-image>
+<span class:list={['block overflow-hidden bg-block', !fill && 'relative', className]} data-responsive-image>
   {placeholder && (
     <img
       src={placeholderUrl(slug, file)}
@@ -109,8 +115,8 @@ const image = { file, sizes: [...sizes] };
     width={width}
     height={height}
     alt={altText}
-    loading={loading}
-    fetchpriority={fetchpriority}
+    loading={priority ? 'eager' : 'lazy'}
+    fetchpriority={priority ? 'high' : undefined}
     decoding="async"
     class:list={[fill ? 'absolute inset-0 size-full object-cover' : 'relative block h-auto w-full', imgClass]}
     style={fill ? `object-position:${position}` : undefined}

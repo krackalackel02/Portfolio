@@ -218,15 +218,34 @@ Every photo goes through `src/components/ResponsiveImage.astro`, and the gallery
 
 - One `<img>` for the photo with `srcset` (the listed WebP widths), `sizes`, `width`, `height`, alt text (or `alt=""` with `decorative`) and `decoding="async"`. No `<picture>` and no other formats.
 - `sizes` always comes from a named layout, `sizesAttr(layout)` in `src/lib/images.ts` (`full-bleed`, `hero`, `content`, `split`, `grid-2`, `grid-3`). Pages never hand-write one; a new layout gets added there, with a test.
-- Only the page's first visible photo gets `loading="eager"` and `fetchpriority="high"`. Every other photo keeps the lazy default.
+- Only the page's first visible photo passes `priority` (`loading="eager"` and `fetchpriority="high"` together). Every other photo is lazy.
+- With `fill` the component doesn't position its box: the caller's `class` must size it (it throws without one).
 - While a photo loads, its box shows the flat `--color-block` colour. With the `placeholders` flag on, the 24px `-placeholder.webp` sits under the photo as a hidden `<img>` (`alt=""`, `aria-hidden`, lazy, `fetchpriority="low"`), blurred by CSS. So the spec's "one `<img>` per photo" still holds for the photo itself, and off-screen placeholders aren't fetched early. It was rejected as a CSS background because that gets fetched for every photo on the page, and it needs an inline style. No JavaScript, so no fade: the photo paints over the placeholder as it arrives.
 - Pages with photos pass `images` to `BaseLayout`, which adds `<link rel="preconnect">` to the gallery origin. It has no `crossorigin`, because `<img>` requests are no-CORS and couldn't use a CORS connection.
 - With `fill`, the hero's crop point is an inline `object-position` style. A future CSP needs `style-src-attr` for it, or the crop moves into a class.
 
 ### Hero sizing
 
-The hero covers 66% of the viewport height on portrait screens and 78% (or the viewport less the header from 1024px up) on landscape ones. Its `sizes` is the `hero` layout, `(orientation: portrait) 99vh, 100vw`, because the 3:2 photo is cropped to cover a tall box. Keeping the portrait box at 66% means a mid-range phone fetches the 1600px file rather than 2400px. The text sits on a black gradient, white in both themes. The entrance (text only, never the photo, so LCP isn't delayed) runs once per session inside `gsap.matchMedia('(prefers-reduced-motion: no-preference)')`.
+On portrait screens below 1024px the hero is at least 66% of the viewport tall. On landscape phones, and on every screen from 1024px up, it fills the screen below the header exactly (`calc(100svh - var(--header-h))`). It only grows past that if its text needs the room. `--header-h` in `global.css` is worked out from the header's own tokens (padding, wordmark size, 44px rows), and `pages.spec.ts` checks it against the rendered header. The Enter link is therefore on screen without scrolling on every device project, 320×568 and landscape phones included.
+
+The `hero` sizes layout is tied to that box. The 3:2 photo is cropped to cover it, so it's drawn wider than the screen in portrait:
+
+- portrait from 1024px up: about 150vh − 11rem
+- other portrait screens: 99vh
+- landscape: full width
+
+In practice phones at 2–3× pixel density (most iPhones and Pixels) fetch the 2400px file, and 1.75× phones (Lighthouse's test phone) fetch 1600px. Lying in `sizes` to force a smaller file was rejected, because the photo would look soft.
+
+The crop point is `85% 40%`. At 320–430px that keeps the two masked figures on the right whole, instead of cutting the nearest one in half.
+
+The text sits on two black gradients: one over the lower photo, and one on the text block itself. It also has a soft text shadow. Measured against the brightest 2% of pixels behind each line of text (with the shadow off), contrast is at least 8.2:1 from 320×568 to 1440×900, and 9.4:1 on a landscape phone. It's white in both themes.
+
+The entrance (text only, never the photo, so LCP isn't delayed) runs once per session inside `gsap.matchMedia('(prefers-reduced-motion: no-preference)')`. When the page lifecycle helper (`onPage()` in `src/lib/lifecycle.ts`, #14) lands, the script moves to it and keeps the cleanup `initHeroEntrance` returns.
 
 ### SEO
 
-`BaseLayout` renders a canonical URL (no trailing slash), Open Graph and Twitter card tags. The OG image is a page's own photo at 1600px, falling back to the site hero. Descriptions over 155 characters fail the build (`checkDescription` in `src/lib/seo.ts`).
+`BaseLayout` renders a canonical URL, Open Graph and Twitter card tags, and with `noindex` a robots noindex tag instead of the canonical and `og:url` (for the 404 page).
+
+- Canonical URLs end in a slash (`/about/`), matching the sitemap and Astro's directory build format (`about/index.html`). `trailingSlash: 'never'` with `build.format: 'file'` was rejected, because it would change every URL the site builds. Repeated slashes collapse, so a path can't turn into another host.
+- The OG image is a page's own photo at 1600px, falling back to the site hero. It's the WebP, because the only JPEG in R2 is the full-size download (14–38 MB, served as an attachment), far over crawler limits. Most link previews (Facebook, iMessage, Slack, X, LinkedIn) accept WebP. If one that matters doesn't, the sync skill can add a `-1600.jpg`.
+- Descriptions over 155 characters fail the build (`checkDescription` in `src/lib/seo.ts`).

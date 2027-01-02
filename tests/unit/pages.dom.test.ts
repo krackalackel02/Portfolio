@@ -75,6 +75,18 @@ describe('index page', () => {
 });
 
 describe('BaseLayout SEO', () => {
+  it('noindex adds robots noindex and leaves out canonical and og:url', async () => {
+    const doc = loadDocument(
+      await container.renderToString(BaseLayout, { props: { description: 'Short.', noindex: true } }),
+    );
+    expect(doc.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex');
+    expect(doc.querySelector('link[rel="canonical"]')).toBeNull();
+    expect(doc.querySelector('meta[property="og:url"]')).toBeNull();
+    const indexed = loadDocument(await container.renderToString(BaseLayout, { props: { description: 'Short.' } }));
+    expect(indexed.querySelector('meta[name="robots"]')).toBeNull();
+    expect(indexed.querySelector('link[rel="canonical"]')).not.toBeNull();
+  });
+
   it('preconnects to the gallery, without crossorigin, only on pages with photos', async () => {
     const doc = loadDocument(
       await container.renderToString(BaseLayout, { props: { description: 'Short.', images: true } }),

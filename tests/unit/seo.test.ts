@@ -5,15 +5,21 @@ import { canonicalUrl, checkDescription, MAX_DESCRIPTION, ogImage } from '../../
 const SITE = 'https://portfolio.example.com';
 
 describe('canonicalUrl', () => {
-  it('joins the path to the site', () => {
-    expect(canonicalUrl('/about', SITE)).toBe(`${SITE}/about`);
+  it('joins the path to the site with a trailing slash, like the sitemap', () => {
+    expect(canonicalUrl('/about', SITE)).toBe(`${SITE}/about/`);
+    expect(canonicalUrl('/about/', SITE)).toBe(`${SITE}/about/`);
     expect(canonicalUrl('/', new URL(SITE))).toBe(`${SITE}/`);
+    expect(canonicalUrl('', SITE)).toBe(`${SITE}/`);
   });
 
-  it('drops trailing slashes, except on the root', () => {
-    expect(canonicalUrl('/about/', SITE)).toBe(`${SITE}/about`);
-    expect(canonicalUrl('/gallery/some-gig//', SITE)).toBe(`${SITE}/gallery/some-gig`);
-    expect(canonicalUrl('', SITE)).toBe(`${SITE}/`);
+  it('keeps files without a slash', () => {
+    expect(canonicalUrl('/robots.txt', SITE)).toBe(`${SITE}/robots.txt`);
+  });
+
+  it('collapses repeated slashes, so the path never becomes another host', () => {
+    expect(canonicalUrl('//evil.example/x', SITE)).toBe(`${SITE}/evil.example/x/`);
+    expect(canonicalUrl('/gallery//some-gig//', SITE)).toBe(`${SITE}/gallery/some-gig/`);
+    expect(canonicalUrl('about', SITE)).toBe(`${SITE}/about/`);
   });
 });
 

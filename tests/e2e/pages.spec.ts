@@ -9,7 +9,7 @@ const ROUTES = [
     canonical: `${SITE}/`,
     og: 'DSC02597-Edit-2-1600.webp',
   },
-  { path: '/about', h1: 'About', canonical: `${SITE}/about`, og: 'DSC00191-1600.webp' },
+  { path: '/about', h1: 'About', canonical: `${SITE}/about/`, og: 'DSC00191-1600.webp' },
 ];
 
 async function blockingViolations(page: Page): Promise<string[]> {
@@ -69,7 +69,40 @@ for (const route of ROUTES) {
   });
 }
 
+test('the sitemap lists each route at its canonical URL', async ({ page, request }) => {
+  test.skip(test.info().project.name !== 'laptop', 'runs once, on laptop');
+  const xml = await (await request.get('/sitemap-0.xml')).text();
+  const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  for (const route of ROUTES) {
+    await page.goto(route.path);
+    const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
+    expect(locs).toContain(canonical);
+  }
+});
+
 test.describe('home hero', () => {
+  test('the Enter link is fully on screen without scrolling', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const box = (await page.getByRole('link', { name: 'Enter' }).boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+  });
+
+  test('from lg up, or on a landscape phone, the hero fills the screen below the header', async ({ page }) => {
+    await page.goto('/');
+    const viewport = page.viewportSize()!;
+    test.skip(viewport.width < 1024 && viewport.width < viewport.height, 'portrait below lg: the hero is 66% tall');
+    const header = (await page.getByRole('banner').boundingBox())!;
+    const hero = (await page.locator('[data-hero]').boundingBox())!;
+    expect(Math.abs(hero.y - (header.y + header.height))).toBeLessThanOrEqual(2);
+    // The hero may grow past the screen only if its text needs more room than is left.
+    expect(hero.height).toBeGreaterThanOrEqual(viewport.height - header.height - 2);
+    if (viewport.width >= 1024)
+      expect(Math.abs(hero.height - (viewport.height - header.height))).toBeLessThanOrEqual(2);
+  });
+
   test('the Enter link goes to the gallery and is at least 44px tall', async ({ page }) => {
     await page.goto('/');
     const enter = page.getByRole('link', { name: 'Enter' });

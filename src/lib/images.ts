@@ -54,14 +54,16 @@ export const SIZES_LAYOUTS = {
   /** Edge to edge at the photo's own aspect ratio. */
   'full-bleed': '100vw',
   /**
-   * The home hero: edge to edge, cropped to cover a box 66% of a portrait viewport tall, so the 3:2
-   * photo is drawn about 99vh wide there (66 × 1.5). Full width on landscape screens.
+   * The home hero. Tied to the hero box in src/pages/index.astro: edge to edge, and cropped to cover a box
+   * 66% of a portrait viewport tall, so the 3:2 photo is drawn about 99vh wide (66 × 1.5). From lg up in
+   * portrait (e.g. iPad Pro, 1024×1366) the box is the viewport less the header (about 7.4rem), so the
+   * photo is about 150vh − 11rem wide. Landscape screens are wider than the 3:2 crop: full width.
    */
-  hero: '(orientation: portrait) 99vh, 100vw',
+  hero: '(orientation: portrait) and (min-width: 1024px) calc(150vh - 11rem), (orientation: portrait) 99vh, 100vw',
   /** The full content column, inside the page margins. */
   content: '94vw',
-  /** 7 of 12 columns from lg up (the About portrait), the content column below. */
-  split: '(min-width: 1024px) 56vw, 94vw',
+  /** The About portrait: 7 of 12 columns from xl, 6 of 12 from lg, the content column below. */
+  split: '(min-width: 1280px) 56vw, (min-width: 1024px) 47vw, 94vw',
   /** Two columns from md up. */
   'grid-2': '(min-width: 768px) 46vw, 94vw',
   /** Three columns from lg up, two from md. */

@@ -25,9 +25,18 @@ interface Props {
   bleed?: boolean;
   /** The page shows photos: preconnect to the gallery host so the first one starts sooner. */
   images?: boolean;
+  /** Keep the page out of search results (the 404 page): adds robots noindex, drops canonical and og:url. */
+  noindex?: boolean;
 }
 
-const { title, description: rawDescription, image: pageImage, bleed = false, images = false } = Astro.props;
+const {
+  title,
+  description: rawDescription,
+  image: pageImage,
+  bleed = false,
+  images = false,
+  noindex = false,
+} = Astro.props;
 const themeToggle = isEnabled('themeToggle');
 const music = musicEnabled();
 const description = checkDescription(rawDescription);
@@ -54,12 +63,12 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
     <meta name="description" content={description} />
     <meta name="generator" content={Astro.generator} />
     <title>{fullTitle}</title>
-    <link rel="canonical" href={canonical} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
     <meta property="og:site_name" content={SITE_NAME} />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
+    {!noindex && <meta property="og:url" content={canonical} />}
     {image && (
       <>
         <meta property="og:image" content={image.url} />

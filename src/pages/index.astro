@@ -18,22 +18,17 @@ const entrance = isEnabled('heroEntrance');
 <BaseLayout description={HOME_DESCRIPTION} bleed images={!!hero}>
   {hero ? (
     <section
-      class="relative isolate flex h-[66svh] min-h-[26rem] items-end overflow-hidden landscape:h-[78svh] lg:h-[calc(100svh-8rem)]"
+      class="relative isolate flex min-h-[66svh] items-end overflow-hidden max-lg:landscape:min-h-[calc(100svh-var(--header-h))] lg:min-h-[calc(100svh-var(--header-h))]"
       aria-labelledby="hero-title"
       data-hero
     >
-      <ResponsiveImage
-        {...hero}
-        layout="hero"
-        loading="eager"
-        fetchpriority="high"
-        fill
-        position="60% 40%"
-        class="absolute! inset-0 -z-10"
-      />
-      {/* Darkens the lower part of the photo so the white text stays above 7:1 on any pixel, in both themes. */}
-      <div aria-hidden="true" class="absolute inset-0 -z-10 bg-linear-to-t from-black/80 via-black/40 to-black/0" />
-      <div class="w-full px-page-safe pt-16 pb-page-safe text-white">
+      <ResponsiveImage {...hero} layout="hero" priority fill position="85% 40%" class="absolute inset-0 -z-10" />
+      {/*
+       * Darkens the lower part of the photo, and the text block has its own gradient and a soft shadow,
+       * so the white text stays above 4.5:1 even where a narrow screen wraps it up into the bright haze.
+       */}
+      <div aria-hidden="true" class="absolute inset-0 -z-10 bg-linear-to-t from-black/70 via-black/30 to-black/0" />
+      <div class="w-full bg-linear-to-t from-black/75 via-black/60 via-75% to-black/0 px-page-safe pt-16 pb-page-safe text-white [text-shadow:0_1px_10px_rgb(0_0_0/0.6)] max-lg:landscape:pt-8 max-lg:landscape:via-90%">
         <h1
           id="hero-title"
           class="max-w-[34ch] text-lg leading-snug text-balance sm:text-xl lg:text-2xl"
@@ -72,7 +67,8 @@ const entrance = isEnabled('heroEntrance');
   import { gsap } from 'gsap';
   import { initHeroEntrance, sessionStore } from '../lib/hero-entrance';
 
-  // Phase 7 adds view transitions; re-run this on astro:page-load then.
+  // Once #14 merges, move this to onPage() in src/lib/lifecycle.ts, keeping the cleanup it returns, so it
+  // re-runs after view-transition navigations.
   const hero = document.querySelector('[data-hero]');
   if (hero) initHeroEntrance(hero, gsap, sessionStore());
 </script>
