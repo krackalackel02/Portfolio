@@ -1,7 +1,7 @@
 # Copy to .dev.vars (gitignored) for `npm run dev`. Values here are placeholders.
 # In production these are set with `wrangler secret put`, see docs/ANALYTICS.md.
-ANALYTICS_SALT_SECRET=dev-salt
-DASHBOARD_PASSWORD=dev-pass
+# At least 20 characters, or the dashboard stays off.
+DASHBOARD_PASSWORD="local dev password, not for production"
 # Only needed to load the dashboard locally against real data.
 CF_ACCOUNT_ID=00000000000000000000000000000000
 CF_API_TOKEN=replace-me

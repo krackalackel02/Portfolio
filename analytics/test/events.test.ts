@@ -124,6 +124,9 @@ describe('parseEvent: rejected events', () => {
     expect(err({ name: 'music', path: '/', action: 'play', kind: 'podcast' })).toBe('bad:kind');
     expect(err({ name: 'contact', path: '/', status: 'maybe' })).toBe('bad:status');
     expect(err({ name: 'outbound', path: '/', host: 'not a host' })).toBe('bad:host');
+    expect(err({ name: 'outbound', path: '/', host: 'a..b' })).toBe('bad:host');
+    expect(err({ name: 'outbound', path: '/', host: '-x.com' })).toBe('bad:host');
+    expect(err({ name: 'filter', path: '/', key: 'genre', value: 'Drum <b>' })).toBe('bad:value');
   });
 });
 
@@ -132,11 +135,23 @@ describe('parseBatch', () => {
 
   it('accepts 1 to MAX events', () => {
     const r = parseBatch({ events: Array(MAX_EVENTS_PER_BATCH).fill(pv) });
-    expect(r.ok && r.value).toHaveLength(MAX_EVENTS_PER_BATCH);
+    expect(r.ok && r.value.events).toHaveLength(MAX_EVENTS_PER_BATCH);
   });
 
-  it('is all or nothing', () => {
-    expect(parseBatch({ events: [pv, { name: 'nope', path: '/' }] })).toEqual({ ok: false, error: 'unknown_event' });
+  it('skips invalid events and keeps the valid ones', () => {
+    const r = parseBatch({
+      events: [
+        pv,
+        { name: 'nope', path: '/' },
+        { ...pv, stray: 1 },
+        { name: 'outbound', path: '/', host: 'a..b' },
+        { name: 'outbound', path: '/', host: '-x.com' },
+        { name: 'filter', path: '/gallery', key: 'genre', value: 'Drum & Bass' },
+        'not an object',
+      ],
+    });
+    expect(r.ok && r.value.skipped).toBe(5);
+    expect(r.ok && r.value.events.map((e) => e.name)).toEqual(['pageview', 'filter']);
   });
 
   it('rejects bad envelopes', () => {

@@ -6,12 +6,13 @@ import { parseBatch } from './events';
 import { networkKey } from './ip';
 import { corsHeaders, isAllowedOrigin, parseAllowedOrigins } from './origin';
 import { isBot, parseUserAgent } from './ua';
-import { visitId } from './visit';
+import { dailySalt, reserveWrites } from './store';
+import { networkHash, utcDate, visitId } from './visit';
 
 /** A full batch of 20 events is about 2.5 KB of JSON. */
 export const MAX_BODY_BYTES = 4 * 1024;
 
-export type DropReason = 'bot' | 'gpc' | 'dnt' | 'rate_limited' | 'misconfigured';
+export type DropReason = 'bot' | 'gpc' | 'dnt' | 'rate_limited' | 'daily_cap';
 
 /** Reads the body as text, stopping as soon as it passes the cap, so a huge body is never buffered. */
 export async function readCapped(request: Request, max = MAX_BODY_BYTES): Promise<string | 'too_large'> {
@@ -81,6 +82,8 @@ export async function handleCollect(
   const batch = parseBatch(raw);
   if (!batch.ok) return status(400, cors);
 
+  if (batch.value.events.length === 0) return status(400, cors);
+
   // From here every answer is 204: a dropped batch looks the same as a recorded one.
   const optOut = optedOut(request.headers);
   if (optOut) {
@@ -92,27 +95,25 @@ export async function handleCollect(
     onDrop('bot');
     return status(204, cors);
   }
-  if (!env.ANALYTICS_SALT_SECRET) {
-    onDrop('misconfigured');
-    return status(204, cors);
-  }
 
   const host = new URL(origin).hostname;
   const receivedAt = now();
-  const id = await visitId({
-    secret: env.ANALYTICS_SALT_SECRET,
-    now: new Date(receivedAt),
-    ip: networkKey(request.headers.get('CF-Connecting-IP')),
-    userAgent: userAgent ?? '',
-    host,
-  });
+  const date = utcDate(new Date(receivedAt));
+  const salt = await dailySalt(env.STORE, date);
+  // The IP is reduced to its network (IPv4 address or IPv6 /64) and only ever hashed.
+  const network = networkKey(request.headers.get('CF-Connecting-IP'));
 
-  const { success } = await env.EVENT_RATE_LIMIT.limit({ key: `visit:${id}` });
+  const { success } = await env.EVENT_RATE_LIMIT.limit({ key: await networkHash(salt, 'net', network) });
   if (!success) {
     onDrop('rate_limited');
     return status(204, cors);
   }
+  if (!(await reserveWrites(env.STORE, date, batch.value.events.length, receivedAt))) {
+    onDrop('daily_cap');
+    return status(204, cors);
+  }
 
+  const id = await visitId({ salt, network, userAgent: userAgent ?? '', host });
   const ctx = {
     visitId: id,
     host,
@@ -120,6 +121,6 @@ export async function handleCollect(
     geo: geoFrom((request as { cf?: unknown }).cf),
     now: receivedAt,
   };
-  for (const ev of batch.value) env.EVENTS.writeDataPoint(toDataPoint(ev, ctx));
+  for (const ev of batch.value.events) env.EVENTS.writeDataPoint(toDataPoint(ev, ctx));
   return status(204, cors);
 }

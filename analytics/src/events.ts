@@ -1,4 +1,4 @@
-// Event schema. Only the names and fields below are accepted; anything else rejects the batch.
+// Event schema. Only the names and fields below are accepted; any other event is skipped.
 // The site's client (src/lib/analytics.ts) sends the same names; tests/unit/analytics.test.ts
 // checks the two lists match.
 
@@ -48,9 +48,12 @@ export interface TrackedEvent {
 const PATH_RE = /^\/[A-Za-z0-9\-._~/%!$&()*+,;=:@]{0,199}$/;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,99}$/;
 const FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,149}$/;
-const HOST_RE = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+/** Shared with the client (src/lib/analytics.ts); a test checks they're identical. */
+export const HOST_RE = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 const TOKEN_RE = /^[a-z0-9][a-z0-9._-]{0,39}$/;
-const FILTER_VALUE_RE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,59}$/;
+// Letters, digits and a few punctuation marks (for values like "Drum & Bass"). The dashboard
+// escapes everything it shows, and no value ever reaches SQL.
+const FILTER_VALUE_RE = /^[A-Za-z0-9][A-Za-z0-9 ._&'+,()/-]{0,59}$/;
 const LANG_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
 
 /** Fields each event may carry, beyond the common name, path and age. Required ones are marked. */
@@ -199,18 +202,20 @@ export function parseEvent(raw: unknown): Result<TrackedEvent> {
   return { ok: true, value: ev };
 }
 
-/** Validates a whole batch: `{ "events": [ ... ] }` with 1 to MAX_EVENTS_PER_BATCH events. All or nothing. */
-export function parseBatch(raw: unknown): Result<TrackedEvent[]> {
+/**
+ * Validates a batch: `{ "events": [ ... ] }` with 1 to MAX_EVENTS_PER_BATCH events. Invalid events
+ * are skipped and counted; a malformed envelope or an oversized batch rejects the whole request.
+ */
+export function parseBatch(raw: unknown): Result<{ events: TrackedEvent[]; skipped: number }> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'not_object' };
   const o = raw as Record<string, unknown>;
   if (Object.keys(o).some((k) => k !== 'events')) return { ok: false, error: 'unknown_field' };
   if (!Array.isArray(o.events) || o.events.length === 0) return { ok: false, error: 'no_events' };
   if (o.events.length > MAX_EVENTS_PER_BATCH) return { ok: false, error: 'too_many_events' };
-  const out: TrackedEvent[] = [];
+  const events: TrackedEvent[] = [];
   for (const e of o.events) {
     const parsed = parseEvent(e);
-    if (!parsed.ok) return parsed;
-    out.push(parsed.value);
+    if (parsed.ok) events.push(parsed.value);
   }
-  return { ok: true, value: out };
+  return { ok: true, value: { events, skipped: o.events.length - events.length } };
 }

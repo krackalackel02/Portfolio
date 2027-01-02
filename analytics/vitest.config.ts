@@ -5,5 +5,7 @@ export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
     environment: 'node',
+    // Clears the in-memory salt and counter caches between tests.
+    setupFiles: ['test/setup.ts'],
   },
 });

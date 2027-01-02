@@ -14,7 +14,7 @@ export interface Deps {
 export async function handleRequest(request: Request, env: Env, deps: Deps): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === COLLECT_PATH) return handleCollect(request, env, deps.now, deps.onDrop);
-  if (pathname === DASHBOARD_PATH) return handleDashboard(request, env, { fetch: deps.fetch });
+  if (pathname === DASHBOARD_PATH) return handleDashboard(request, env, { fetch: deps.fetch, now: deps.now });
   return new Response('Not found', {
     status: 404,
     headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },

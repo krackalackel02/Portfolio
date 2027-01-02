@@ -33,9 +33,14 @@ import {
   type QueryScope,
 } from './sql';
 import { createSqlClient, type Row, type SqlClient } from './sqlapi';
-import { hashedIpKey, safeEqual } from './visit';
+import { networkKey } from './ip';
+import { dailySalt } from './store';
+import { networkHash, safeEqual, utcDate } from './visit';
 
 export const DASHBOARD_PATH = '/dashboard';
+/** A shorter DASHBOARD_PASSWORD leaves the dashboard switched off. */
+export const MIN_PASSWORD_LENGTH = 20;
+export const QUERY_FAILED_MESSAGE = 'The analytics query failed. Try again in a minute.';
 
 const SECURITY_HEADERS: Record<string, string> = {
   'Cache-Control': 'no-store',
@@ -274,18 +279,26 @@ export function renderVisitPage(visit: Visit | undefined, scope: QueryScope, hos
 
 export interface DashboardDeps {
   fetch: typeof fetch;
+  now: () => number;
 }
 
 export async function handleDashboard(request: Request, env: Env, deps: DashboardDeps): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return page(405, shell('Method not allowed', '<h1>Method not allowed</h1>'), { Allow: 'GET, HEAD' });
   }
-  if (!env.DASHBOARD_PASSWORD || !env.ANALYTICS_SALT_SECRET) {
-    return page(503, shell('Not set up', '<h1>Dashboard not set up</h1><p>Set the secrets in docs/ANALYTICS.md.</p>'));
+  if ((env.DASHBOARD_PASSWORD ?? '').length < MIN_PASSWORD_LENGTH) {
+    return page(
+      503,
+      shell(
+        'Not set up',
+        `<h1>Dashboard not set up</h1><p>Set DASHBOARD_PASSWORD (at least ${MIN_PASSWORD_LENGTH} random characters) as in docs/ANALYTICS.md.</p>`,
+      ),
+    );
   }
 
-  const ipKey = await hashedIpKey(env.ANALYTICS_SALT_SECRET, request.headers.get('CF-Connecting-IP'));
-  const { success } = await env.DASHBOARD_RATE_LIMIT.limit({ key: ipKey });
+  const salt = await dailySalt(env.STORE, utcDate(new Date(deps.now())));
+  const network = networkKey(request.headers.get('CF-Connecting-IP'));
+  const { success } = await env.DASHBOARD_RATE_LIMIT.limit({ key: await networkHash(salt, 'dash', network) });
   if (!success) {
     return page(429, shell('Too many attempts', '<h1>Too many attempts</h1><p>Wait a minute.</p>'), {
       'Retry-After': '60',
@@ -322,11 +335,11 @@ export async function handleDashboard(request: Request, env: Env, deps: Dashboar
       return page(200, renderVisitPage(groupVisits(rows)[0], scope, hosts));
     }
     return page(200, renderDashboard(await loadDashboard(client, scope), scope, hosts));
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'unknown error';
+  } catch {
+    // A fixed message: SQL API errors can echo the query or account details.
     return page(
       502,
-      shell('Query failed', `<h1>Query failed</h1><p class="err">${escapeHtml(message)}</p>${controls(scope, hosts)}`),
+      shell('Query failed', `<h1>Query failed</h1><p class="err">${QUERY_FAILED_MESSAGE}</p>${controls(scope, hosts)}`),
     );
   }
 }

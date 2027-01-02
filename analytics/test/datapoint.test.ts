@@ -3,7 +3,7 @@ import { geoFrom, toDataPoint } from '../src/datapoint';
 import { parseEvent } from '../src/events';
 
 describe('geoFrom', () => {
-  it('keeps only the agreed geo fields', () => {
+  it('keeps only country and city', () => {
     expect(
       geoFrom({
         country: 'NL',
@@ -15,14 +15,7 @@ describe('geoFrom', () => {
         latitude: '52.37',
         postalCode: '1012',
       }),
-    ).toEqual({
-      country: 'NL',
-      city: 'Amsterdam',
-      region: 'North Holland',
-      continent: 'EU',
-      timezone: 'Europe/Amsterdam',
-      asOrganization: 'Example ISP',
-    });
+    ).toEqual({ country: 'NL', city: 'Amsterdam' });
   });
 
   it('handles a missing cf object and non-string values', () => {
@@ -47,14 +40,7 @@ describe('toDataPoint', () => {
       visitId: '0123456789abcdef',
       host: 'portfolio.paulkallarackel.com',
       ua: { device: 'mobile', browser: 'Safari', os: 'iOS' },
-      geo: {
-        country: 'GB',
-        city: 'London',
-        region: 'England',
-        continent: 'EU',
-        timezone: 'Europe/London',
-        asOrganization: 'Example ISP',
-      },
+      geo: { country: 'GB', city: 'London' },
       now: 10_000,
     });
     expect(p.indexes).toEqual(['0123456789abcdef']);
@@ -67,14 +53,14 @@ describe('toDataPoint', () => {
       '',
       'GB',
       'London',
-      'England',
-      'EU',
-      'Europe/London',
+      '',
+      '',
+      '',
       'mobile',
       'Safari',
       'iOS',
       '',
-      'Example ISP',
+      '',
       'portfolio.paulkallarackel.com',
     ]);
     expect(p.doubles).toEqual([4200, 0, 0, 8500]);

@@ -16,6 +16,28 @@ export function fakeDataset() {
   return { points, writeDataPoint: vi.fn((p?: AnalyticsEngineDataPoint) => void points.push(p ?? {})) };
 }
 
+/** An in-memory KV namespace. `failing` makes every call throw, like KV over its limit. */
+export function fakeKV(opts: { failing?: boolean } = {}) {
+  const data = new Map<string, string>();
+  const puts: Array<{ key: string; value: string; ttl?: number }> = [];
+  const check = () => {
+    if (opts.failing) throw new Error('KV unavailable');
+  };
+  return {
+    data,
+    puts,
+    get: vi.fn(async (key: string) => {
+      check();
+      return data.get(key) ?? null;
+    }),
+    put: vi.fn(async (key: string, value: string, o?: KVNamespacePutOptions) => {
+      check();
+      puts.push({ key, value, ttl: o?.expirationTtl });
+      data.set(key, value);
+    }),
+  };
+}
+
 /** Counts calls per key like the real binding, minus the per-location approximation. */
 export function fakeRateLimit(limit = 60) {
   const counts = new Map<string, number>();
@@ -32,21 +54,22 @@ export function fakeRateLimit(limit = 60) {
 
 export function makeEnv(overrides: Partial<Env> = {}) {
   const events = fakeDataset();
-  const eventLimit = fakeRateLimit();
+  const store = fakeKV();
+  const eventLimit = fakeRateLimit(10);
   const dashLimit = fakeRateLimit(20);
   const env = {
     EVENTS: events as unknown as AnalyticsEngineDataset,
+    STORE: store as unknown as KVNamespace,
     EVENT_RATE_LIMIT: eventLimit as unknown as RateLimit,
     DASHBOARD_RATE_LIMIT: dashLimit as unknown as RateLimit,
     ALLOWED_ORIGINS: `${PROD_ORIGIN},${DEV_ORIGIN}`,
     ANALYTICS_DATASET: 'portfolio_analytics',
-    ANALYTICS_SALT_SECRET: 'test-salt',
-    DASHBOARD_PASSWORD: 'correct horse',
+    DASHBOARD_PASSWORD: 'correct horse battery staple',
     CF_ACCOUNT_ID: ACCOUNT_ID,
     CF_API_TOKEN: 'test-token',
     ...overrides,
   } satisfies Env;
-  return { env, events, eventLimit, dashLimit };
+  return { env, events, store, eventLimit, dashLimit };
 }
 
 export const pageview = {

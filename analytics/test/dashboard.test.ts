@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { basicPassword, escapeHtml, handleDashboard } from '../src/dashboard';
+import { basicPassword, escapeHtml, handleDashboard, QUERY_FAILED_MESSAGE } from '../src/dashboard';
 import { handleRequest } from '../src/handler';
 import { basic, makeEnv, NOW, sqlFetch } from './helpers';
 
@@ -9,7 +9,7 @@ function get(query = '', headers: Record<string, string> = {}, method = 'GET') {
     headers: { 'CF-Connecting-IP': '198.51.100.4', ...headers },
   });
 }
-const auth = { Authorization: basic('correct horse') };
+const auth = { Authorization: basic('correct horse battery staple') };
 
 /** Answers each dashboard query with plausible rows, picked by a fragment of its SQL. */
 function fakeData(sql: string): unknown {
@@ -67,39 +67,55 @@ describe('GET /dashboard: auth', () => {
       { Authorization: 'Bearer x' },
       { Authorization: 'Basic !!!' },
     ]) {
-      const res = await handleDashboard(get('', headers), env, { fetch: f });
+      const res = await handleDashboard(get('', headers), env, { now: () => NOW, fetch: f });
       expect(res.status).toBe(401);
       expect(res.headers.get('WWW-Authenticate')).toMatch(/^Basic realm=/);
     }
     expect(f).not.toHaveBeenCalled();
   });
 
-  it('429 after too many requests from one address, keyed by a hash not the IP', async () => {
+  it('429 after too many requests from one network, keyed by a salted hash not the IP', async () => {
     const { env, dashLimit } = makeEnv();
     const f = sqlFetch(fakeData);
     let last = 0;
-    for (let i = 0; i < 21; i++) last = (await handleDashboard(get(), env, { fetch: f })).status;
+    for (let i = 0; i < 21; i++) last = (await handleDashboard(get(), env, { now: () => NOW, fetch: f })).status;
     expect(last).toBe(429);
     const [key] = [...dashLimit.counts.keys()];
     expect(key).toMatch(/^dash:[0-9a-f]{16}$/);
     expect(key).not.toContain('198.51');
   });
 
-  it('503 when the password or salt is not set, and never opens', async () => {
-    for (const missing of [{ DASHBOARD_PASSWORD: '' }, { ANALYTICS_SALT_SECRET: '' }]) {
-      const { env } = makeEnv(missing);
-      expect((await handleDashboard(get('', auth), env, { fetch: sqlFetch(fakeData) })).status).toBe(503);
+  it('503 when the password is missing or shorter than 20 characters, and never opens', async () => {
+    for (const DASHBOARD_PASSWORD of ['', 'short password']) {
+      const { env } = makeEnv({ DASHBOARD_PASSWORD });
+      const f = sqlFetch(fakeData);
+      const res = await handleDashboard(get('', { Authorization: basic(DASHBOARD_PASSWORD) }), env, {
+        now: () => NOW,
+        fetch: f,
+      });
+      expect(res.status).toBe(503);
+      expect(f).not.toHaveBeenCalled();
     }
+  });
+
+  it('counts an IPv6 /64 as one network', async () => {
+    const { env, dashLimit } = makeEnv();
+    for (const ip of ['2001:db8:1:2::a', '2001:db8:1:2::b']) {
+      await handleDashboard(get('', { 'CF-Connecting-IP': ip }), env, { now: () => NOW, fetch: sqlFetch(fakeData) });
+    }
+    expect(dashLimit.counts.size).toBe(1);
   });
 
   it('503 after sign-in when the SQL API secrets are missing', async () => {
     const { env } = makeEnv({ CF_API_TOKEN: '' });
-    expect((await handleDashboard(get('', auth), env, { fetch: sqlFetch(fakeData) })).status).toBe(503);
+    expect((await handleDashboard(get('', auth), env, { now: () => NOW, fetch: sqlFetch(fakeData) })).status).toBe(503);
   });
 
   it('405 for other methods', async () => {
     const { env } = makeEnv();
-    expect((await handleDashboard(get('', auth, 'POST'), env, { fetch: sqlFetch(fakeData) })).status).toBe(405);
+    expect(
+      (await handleDashboard(get('', auth, 'POST'), env, { now: () => NOW, fetch: sqlFetch(fakeData) })).status,
+    ).toBe(405);
   });
 });
 
@@ -147,12 +163,12 @@ describe('GET /dashboard: content', () => {
   it('filters by an allowed site and ignores unknown ones', async () => {
     const { env } = makeEnv();
     const f = sqlFetch(fakeData);
-    await handleDashboard(get('?site=dev.portfolio.paulkallarackel.com', auth), env, { fetch: f });
+    await handleDashboard(get('?site=dev.portfolio.paulkallarackel.com', auth), env, { now: () => NOW, fetch: f });
     expect(String((f.mock.calls[0]?.[1] as RequestInit).body)).toContain(
       "blob17 = 'dev.portfolio.paulkallarackel.com'",
     );
     const g = sqlFetch(fakeData);
-    await handleDashboard(get('?site=evil.example&days=bogus', auth), env, { fetch: g });
+    await handleDashboard(get('?site=evil.example&days=bogus', auth), env, { now: () => NOW, fetch: g });
     const body = String((g.mock.calls[0]?.[1] as RequestInit).body);
     expect(body).not.toContain('blob17');
     expect(body).toContain("INTERVAL '7' DAY");
@@ -162,6 +178,7 @@ describe('GET /dashboard: content', () => {
     const { env } = makeEnv();
     const f = sqlFetch(fakeData);
     const res = await handleDashboard(get('?visit=abcdefabcdefabcd&site=portfolio.paulkallarackel.com', auth), env, {
+      now: () => NOW,
       fetch: f,
     });
     expect(res.status).toBe(200);
@@ -176,6 +193,7 @@ describe('GET /dashboard: content', () => {
   it('says so when a visit has no events', async () => {
     const { env } = makeEnv();
     const res = await handleDashboard(get('?visit=0000000000000000', auth), env, {
+      now: () => NOW,
       fetch: sqlFetch(() => ({ data: [] })),
     });
     expect(await res.text()).toContain('No events for this visit');
@@ -183,31 +201,39 @@ describe('GET /dashboard: content', () => {
 
   it('renders empty states', async () => {
     const { env } = makeEnv();
-    const html = await (await handleDashboard(get('', auth), env, { fetch: sqlFetch(() => ({ data: [] })) })).text();
+    const html = await (
+      await handleDashboard(get('', auth), env, { now: () => NOW, fetch: sqlFetch(() => ({ data: [] })) })
+    ).text();
     expect(html).toContain('No data yet.');
     expect(html).toContain('No visits in this range.');
   });
 
-  it('502 with the error when the SQL API fails', async () => {
+  it('502 with a fixed message when the SQL API fails', async () => {
     const { env } = makeEnv();
-    const res = await handleDashboard(get('', auth), env, { fetch: sqlFetch(() => ({ errors: [] }), 500) });
+    const res = await handleDashboard(get('', auth), env, {
+      now: () => NOW,
+      fetch: sqlFetch(() => ({ errors: [] }), 500),
+    });
     expect(res.status).toBe(502);
-    expect(await res.text()).toContain('SQL API returned 500');
+    const html = await res.text();
+    expect(html).toContain(QUERY_FAILED_MESSAGE);
+    expect(html).not.toContain('SQL API returned');
   });
 
   it('502 when CF_ACCOUNT_ID is malformed', async () => {
     const { env } = makeEnv({ CF_ACCOUNT_ID: 'nope' });
-    expect((await handleDashboard(get('', auth), env, { fetch: sqlFetch(fakeData) })).status).toBe(502);
+    expect((await handleDashboard(get('', auth), env, { now: () => NOW, fetch: sqlFetch(fakeData) })).status).toBe(502);
   });
 
-  it('502 with a generic message for non-Error failures', async () => {
+  it('502 with the same fixed message for non-Error failures', async () => {
     const { env } = makeEnv();
     const res = await handleDashboard(get('', auth), env, {
+      now: () => NOW,
       fetch: (async () => {
         throw 'boom';
       }) as unknown as typeof fetch,
     });
-    expect(await res.text()).toContain('unknown error');
+    expect(await res.text()).toContain(QUERY_FAILED_MESSAGE);
   });
 });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { handleCollect, MAX_BODY_BYTES, optedOut, readCapped } from '../src/collect';
+import { DAILY_WRITE_CAP } from '../src/store';
 import { handleRequest } from '../src/handler';
 import worker from '../src/index';
 import { DEV_ORIGIN, makeEnv, MAC_CHROME_UA, NOW, pageview, post, PROD_ORIGIN } from './helpers';
@@ -93,23 +94,50 @@ describe('POST /e: dropped without writing (still 204)', () => {
     expect(onDrop).toHaveBeenCalledWith('bot');
   });
 
-  it('drops everything when the salt secret is missing', async () => {
-    const { env, events } = makeEnv({ ANALYTICS_SALT_SECRET: '' });
-    const onDrop = vi.fn();
-    expect((await handleCollect(post({ events: [pageview] }), env, now, onDrop)).status).toBe(204);
-    expect(events.points).toHaveLength(0);
-    expect(onDrop).toHaveBeenCalledWith('misconfigured');
-  });
-
-  it('rate-limits per visit ID, not per IP', async () => {
+  it('rate-limits per network (hashed), so rotating user agents or IPv6 addresses does not help', async () => {
     const { env, events, eventLimit } = makeEnv();
     const onDrop = vi.fn();
-    for (let i = 0; i < 61; i++) await handleCollect(post({ events: [pageview] }), env, now, onDrop);
-    expect(events.points).toHaveLength(60);
+    for (let i = 0; i < 11; i++) {
+      await handleCollect(
+        post({ events: [pageview] }, { ip: `2001:db8:1:2::${i + 1}`, ua: `${MAC_CHROME_UA} v${i}` }),
+        env,
+        now,
+        onDrop,
+      );
+    }
+    expect(events.points).toHaveLength(10);
     expect(onDrop).toHaveBeenCalledWith('rate_limited');
     const keys = [...eventLimit.counts.keys()];
     expect(keys).toHaveLength(1);
-    expect(keys[0]).toMatch(/^visit:[0-9a-f]{16}$/);
+    expect(keys[0]).toMatch(/^net:[0-9a-f]{16}$/);
+    expect(keys[0]).not.toContain('2001');
+  });
+
+  it('stops writing once the daily cap is reached', async () => {
+    const { env, events, store } = makeEnv();
+    store.data.set('count:2027-01-02', String(DAILY_WRITE_CAP - 1));
+    const onDrop = vi.fn();
+    await handleCollect(post({ events: [pageview] }), env, now, onDrop);
+    await handleCollect(post({ events: [pageview, photoOpen] }, { ip: '198.51.100.1' }), env, now, onDrop);
+    expect(events.points).toHaveLength(1);
+    expect(onDrop).toHaveBeenCalledWith('daily_cap');
+  });
+});
+
+describe('POST /e: salt and storage', () => {
+  it('stores only today’s salt, with a 48-hour expiry, and never the IP', async () => {
+    const { env, store } = makeEnv();
+    await handleCollect(post({ events: [pageview] }, { ip: '198.51.100.23' }), env, now);
+    expect([...store.data.keys()]).toEqual(['salt:2027-01-02']);
+    expect(store.puts[0]?.ttl).toBe(48 * 60 * 60);
+    expect(JSON.stringify([...store.data])).not.toContain('198.51');
+  });
+
+  it('gives the same visitor a different, unlinkable ID the next day', async () => {
+    const { env, events } = makeEnv();
+    await handleCollect(post({ events: [pageview] }), env, now);
+    await handleCollect(post({ events: [pageview] }), env, () => NOW + 24 * 60 * 60 * 1000);
+    expect(events.points[0]?.indexes).not.toEqual(events.points[1]?.indexes);
   });
 });
 
@@ -173,14 +201,19 @@ describe('POST /e: rejected', () => {
     expect((await handleCollect(streamed, env, now)).status).toBe(413);
   });
 
-  it('400 for malformed JSON or an invalid batch, and writes nothing', async () => {
+  it('400 for malformed JSON or a batch with no valid events, and writes nothing', async () => {
     const { env, events } = makeEnv();
     expect((await handleCollect(post('{not json'), env, now)).status).toBe(400);
     expect((await handleCollect(post({ events: [{ name: 'purchase', path: '/' }] }), env, now)).status).toBe(400);
-    expect((await handleCollect(post({ events: [pageview, { ...pageview, ip: '1.2.3.4' }] }), env, now)).status).toBe(
-      400,
-    );
+    expect((await handleCollect(post([pageview]), env, now)).status).toBe(400);
     expect(events.points).toHaveLength(0);
+  });
+
+  it('writes the valid events of a batch and skips the rest', async () => {
+    const { env, events } = makeEnv();
+    const res = await handleCollect(post({ events: [pageview, { ...pageview, ip: '1.2.3.4' }, photoOpen] }), env, now);
+    expect(res.status).toBe(204);
+    expect(events.points.map((p) => p.blobs?.[0])).toEqual(['pageview', 'photo_open']);
   });
 });
 
