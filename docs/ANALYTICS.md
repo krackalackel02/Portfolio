@@ -45,13 +45,13 @@ So that one script can't use up the account's free quotas:
 
 | Event         | Sent when                                                          | Fields                                                                                                                                                                                |
 | ------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pageview`    | Page load, and each `astro:page-load` navigation                   | `path`; `sw`, `sh` (screen size); `lang`. The first pageview of a page load also has `ref` (referrer host, only when it's another site) and `src` (`utm_source` or `ref` query value) |
+| `pageview`    | Page load, and each client-side navigation (Astro's ClientRouter)  | `path`; `sw`, `sh` (screen size); `lang`. The first pageview of a page load also has `ref` (referrer host, only when it's another site) and `src` (`utm_source` or `ref` query value) |
 | `photo_open`  | A photo opens in the maximised view                                | `slug`, `file`                                                                                                                                                                        |
 | `photo_close` | The maximised view closes, another photo opens, or the page closes | `slug`, `file`, `dwell` (ms the photo was open, at most one hour)                                                                                                                     |
 | `download`    | The download button is used                                        | `slug`, `file`                                                                                                                                                                        |
 | `share`       | A photo is shared                                                  | `slug`, `file`, `method` (`native` or `copy`)                                                                                                                                         |
 | `filter`      | A gallery filter changes                                           | `key`, `value`                                                                                                                                                                        |
-| `music`       | The player is used                                                 | `action` (`play`, `pause`, `next`), optional `kind` (`track`, `playlist`, `album`, `artist`, `episode`, `show`)                                                                       |
+| `music`       | The player is used (it's off for now, so none are sent yet)        | `action` (`play`, `pause`, `next`), optional `kind` (`track`, `playlist`, `album`, `artist`, `episode`, `show`)                                                                       |
 | `contact`     | The contact form gets its answer                                   | `status` (`sent` or `error`)                                                                                                                                                          |
 | `outbound`    | A link to another site is clicked                                  | `host` only                                                                                                                                                                           |
 
@@ -178,10 +178,10 @@ Rules:
 - `slug` is the content slug (lowercase letters, digits and hyphens). `file` is the photo's file name (letters, digits, `.`, `_`, `-`).
 - `filter` keys are lowercase tokens. Values are up to 60 characters: letters, digits, spaces and `. _ - & ' + , ( ) /` (so "Drum & Bass" works).
 - Outbound links need nothing: a click on a link to another host is sent as `outbound` with the host only. A link that has its own `data-analytics` sends only that event, not an extra `outbound`.
-- Pageviews are automatic, including view-transition navigations (`astro:page-load`).
+- Pageviews are automatic, including client-side navigations: each `astro:page-load` that follows an `astro:after-swap` counts once. The router's `astro:page-load` on the first load is ignored, because the page load itself was already counted. `tests/e2e/analytics.spec.ts` checks this in a real browser against a mocked collector.
 - An event the Worker doesn't accept is skipped on its own. The Worker's tests (`analytics/test/events.test.ts`) list what's accepted.
 
-`<Analytics />` is in the base layout (`src/layouts/BaseLayout.astro`), after the footer. It renders nothing when `features.analytics.enabled` is false. When the site gets a Content Security Policy, `connect-src` must allow `https://stats.paulkallarackel.com`; the component's JSON config block isn't executable, so it needs no hash. The browser script is about 1.7 KB gzipped; a unit test fails above 2 KB.
+`<Analytics />` is in the base layout's `<head>` (`src/layouts/BaseLayout.astro`), after `<ClientRouter />`, with the same markup on every page so the router leaves it in place; its module script runs once per full page load. It renders nothing when `features.analytics.enabled` is false. The Playwright test build turns it on with `TEST_ANALYTICS_ON=true` (`src/lib/analytics-flag.ts`); never set that in production. When the site gets a Content Security Policy, `connect-src` must allow `https://stats.paulkallarackel.com`; the component's JSON config block isn't executable, so it needs no hash. The browser script is about 1.7 KB gzipped; a unit test fails above 2 KB.
 
 ## Configuration
 
