@@ -11,6 +11,7 @@ import functools
 import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DIR = ROOT / ".gallery-cache"
@@ -35,9 +36,17 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             super().log_message(format, *args)
 
 
+class GalleryServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer.server_bind does a reverse DNS lookup (getfqdn), which can stall startup for
+        # seconds on macOS. The name is only used in logs, so skip it.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def make_server(directory, host="127.0.0.1", port=4330, verbose=False):
     handler = functools.partial(GalleryHandler, directory=str(directory))
-    server = ThreadingHTTPServer((host, port), handler)
+    server = GalleryServer((host, port), handler)
     server.verbose = verbose
     return server
 
