@@ -44,6 +44,11 @@ export interface Props {
   /** Named `sizes` layout (see SIZES_LAYOUTS in src/lib/images.ts). Default `content`. */
   layout?: SizesLayout;
   /**
+   * A computed `sizes` value from a helper in src/lib/images.ts (e.g. `rowSizes`), for layouts whose
+   * width depends on the photo itself. Overrides `layout`. Never hand-write one.
+   */
+  sizesValue?: string;
+  /**
    * The page's first visible (LCP) photo, such as the hero: `loading="eager"` and `fetchpriority="high"`.
    * Every other photo leaves it off and is lazy. Use it on one photo per page.
    */
@@ -74,6 +79,7 @@ const {
   alt,
   decorative = false,
   layout = 'content',
+  sizesValue,
   priority = false,
   fill = false,
   position = '50% 50%',
@@ -114,7 +120,7 @@ const image = { file, sizes: [...sizes] };
     {...imgAttrs}
     src={largestUrl(slug, image)}
     srcset={srcset(slug, image)}
-    sizes={sizesAttr(layout)}
+    sizes={sizesValue ?? sizesAttr(layout)}
     width={width}
     height={height}
     alt={altText}

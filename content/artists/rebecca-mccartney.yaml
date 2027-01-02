@@ -1,0 +1,5 @@
+# Artist page details (docs/PHOTOS.md). Band member: name and links only.
+name: 'Rebecca McCartney'
+# Instagram handle given by the photographer (see PR #19).
+links:
+  instagram: 'https://www.instagram.com/rebeccamccartneymusic/'

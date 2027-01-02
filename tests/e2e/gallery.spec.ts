@@ -124,8 +124,10 @@ test.describe('/gallery', () => {
     await elmiene.focus();
     await page.keyboard.press('Space');
     await expect(page).toHaveURL(/\?artist=elmiene$/);
-    await expectCount(page, 14);
+    // 16 photos, less Jahson Paynter's 2 and the backing singers' DSC02046, which Elmiene isn't in.
+    await expectCount(page, 13);
     expect(await visibleFiles(page)).not.toContain('DSC01666');
+    expect(await visibleFiles(page)).not.toContain('DSC02046');
 
     await page.keyboard.press('Space');
     await expect(page).toHaveURL(/\/gallery\/$/);

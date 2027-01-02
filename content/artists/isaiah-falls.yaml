@@ -1,2 +1,7 @@
 # Artist page details (docs/PHOTOS.md). Spotify music to be added later.
 name: 'Isaiah Falls'
+# Official links, checked against the artist's own site, label or agency (see PR #19).
+links:
+  instagram: 'https://www.instagram.com/isaiahfalls/'
+  website: 'https://www.isaiah-falls.com/'
+  spotify: 'https://open.spotify.com/artist/0ocxWXtgr9tJW60xV5ZufT'

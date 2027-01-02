@@ -8,6 +8,7 @@ import {
   galleryFilterOptions,
   galleryHref,
   galleryPhotos,
+  lineup,
   photoArtists,
   photoCount,
   placeLine,
@@ -73,6 +74,22 @@ describe('photo helpers', () => {
   it('billOf: headliner first, then support; none for a series', () => {
     expect(billOf(lumen)).toEqual(['Lumen Kid', 'Opening Act']);
     expect(billOf(harbour)).toEqual([]);
+  });
+
+  it('lineup: headliner, support, then band with roles, each once', () => {
+    const gig = {
+      kind: 'gig' as const,
+      artist: 'Lumen Kid',
+      support: ['Opening Act', 'lumen kid'],
+      band: [{ name: 'Sam Example', role: 'backing vocals' }, { name: 'Opening Act' }],
+    };
+    expect(lineup(gig)).toEqual([
+      { name: 'Lumen Kid', slug: 'lumen-kid', billing: 'headliner' },
+      { name: 'Opening Act', slug: 'opening-act', billing: 'support' },
+      { name: 'Sam Example', slug: 'sam-example', billing: 'band', role: 'backing vocals' },
+    ]);
+    expect(billOf(gig)).toEqual(['Lumen Kid', 'Opening Act', 'Sam Example']);
+    expect(lineup(harbour)).toEqual([]);
   });
 
   it('galleryPhotos: newest entry first, YAML order within each', () => {

@@ -1,0 +1,262 @@
+---
+/**
+ * A series or gig page (build spec §7): a meta line that doubles as the breadcrumb, the title,
+ * description, artist, support, band and tags, then the photos in an editorial rhythm (photoRows: landscapes
+ * full width, portraits in pairs at their natural aspect ratio, never cropped), then previous and next.
+ * Gig pages carry the artist's music for the player (DECISIONS "Phase 7: Integration contract").
+ */
+import { getCollection } from 'astro:content';
+import ArtistLinks from '../../components/ArtistLinks.astro';
+import Breadcrumb from '../../components/Breadcrumb.astro';
+import GalleryPhoto from '../../components/GalleryPhoto.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { artistSlug, findArtist, musicForGig } from '../../lib/artists';
+import type { Series } from '../../lib/content-schema';
+import { coverDate, coverImage, galleryHref, lineup, photoArtists, placeLine } from '../../lib/gallery';
+import {
+  artistHref,
+  aspectRatio,
+  bandGroups,
+  gigPageTitle,
+  musicJson,
+  neighbourLabel,
+  photoRows,
+  prevNext,
+  tagHref,
+} from '../../lib/gig-page';
+import { ogImage, trimDescription } from '../../lib/seo';
+import { toSlug } from '../../lib/slugify';
+
+export async function getStaticPaths() {
+  const entries = (await getCollection('series')).map((entry) => entry.data);
+  return entries.map((entry) => ({ params: { slug: entry.slug }, props: { entry, entries } }));
+}
+
+interface Props {
+  entry: Series;
+  entries: Series[];
+}
+
+const { entry, entries } = Astro.props;
+const artists = (await getCollection('artists')).map((a) => a.data);
+const date = coverDate(entry);
+const place = placeLine(entry);
+const { prev, next } = prevNext(entries, entry.slug);
+const rows = photoRows(entry.images);
+const isGig = entry.kind === 'gig';
+const artist = isGig
+  ? {
+      slug: artistSlug(entry.artist),
+      name: findArtist(artists, artistSlug(entry.artist))?.name ?? entry.artist,
+      links: findArtist(artists, artistSlug(entry.artist))?.links,
+    }
+  : undefined;
+const music = isGig ? musicForGig(entry, artists) : undefined;
+// Support acts and the band are extra links only: the gig stays keyed to its headliner (title,
+// music, prev/next).
+const others = lineup(entry)
+  .filter((member) => member.billing !== 'headliner')
+  .map((member) => ({
+    ...member,
+    name: findArtist(artists, member.slug)?.name ?? member.name,
+    links: findArtist(artists, member.slug)?.links,
+  }));
+const support = others.filter((member) => member.billing === 'support');
+const band = bandGroups(others.filter((member) => member.billing === 'band'));
+
+const tapLink =
+  'inline-flex min-h-tap min-w-tap items-center px-2 underline underline-offset-4 decoration-1 hover:decoration-2';
+---
+
+<BaseLayout
+  title={gigPageTitle(entry)}
+  description={trimDescription(entry.description)}
+  image={ogImage({ slug: entry.slug, ...coverImage(entry) })}
+  images
+>
+  <article class="flex flex-col gap-16 pt-8 pb-16 md:gap-24">
+    <header class="flex max-w-prose flex-col gap-4">
+      <Breadcrumb
+        items={[
+          { label: 'gallery', href: '/gallery/' },
+          { label: 'gigs', href: '/gallery/gigs/' },
+          { label: date.label, datetime: date.datetime, detail: place },
+        ]}
+      />
+      <h1 class="text-2xl">{entry.title}</h1>
+      <p class="leading-relaxed">{entry.description}</p>
+      {(artist || support.length > 0 || band.length > 0 || entry.tags.length > 0) && (
+        <dl class="grid grid-cols-[5rem_1fr] items-start text-sm">
+          {artist && (
+            <>
+              <dt class="flex min-h-tap items-center text-muted">artist</dt>
+              <dd class="-ml-2 flex flex-wrap items-center">
+                <a href={artistHref(artist.slug)} class={tapLink}>
+                  {artist.name}
+                </a>
+                <ArtistLinks name={artist.name} links={artist.links} />
+              </dd>
+            </>
+          )}
+          {support.length > 0 && (
+            <>
+              <dt class="flex min-h-tap items-center text-muted">support</dt>
+              <dd>
+                <ul class="-ml-2 flex flex-wrap">
+                  {support.map((act) => (
+                    <li class="flex flex-wrap items-center">
+                      <a href={artistHref(act.slug)} class={tapLink}>
+                        {act.name}
+                      </a>
+                      <ArtistLinks name={act.name} links={act.links} />
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </>
+          )}
+          {band.length > 0 && (
+            <>
+              <dt class="flex min-h-tap items-center text-muted">with</dt>
+              <dd data-gig-band>
+                {/* One line per role, as running text: "A and B (backing vocals)". Their accounts are on their artist pages. */}
+                {band.map((group) => (
+                  <p class="-ml-2 leading-11">
+                    {group.members.map((member, i) => (
+                      <>
+                        {i > 0 && <span class="text-muted">{i === group.members.length - 1 ? 'and' : ','}</span>}
+                        <a href={artistHref(member.slug)} class={`${tapLink} align-top`}>
+                          {member.name}
+                        </a>
+                      </>
+                    ))}
+                    {group.role && <span class="pr-2 text-muted">({group.role})</span>}
+                  </p>
+                ))}
+              </dd>
+            </>
+          )}
+          {entry.tags.length > 0 && (
+            <>
+              <dt class="flex min-h-tap items-center text-muted">tags</dt>
+              <dd>
+                <ul class="-ml-2 flex flex-wrap">
+                  {entry.tags.map((tag) => (
+                    <li>
+                      <a href={tagHref(toSlug(tag))} class={tapLink}>
+                        {tag}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </>
+          )}
+        </dl>
+      )}
+    </header>
+
+    <div
+      class="flex flex-col gap-y-12 md:gap-y-24"
+      data-gallery-photos
+      data-slug={entry.slug}
+      data-artist={artist?.slug}
+    >
+      {rows.map((row) => (
+        <div
+          class:list={['photo-row', `photo-row--${row.kind}`]}
+          style={`--row-ratio:${row.items.reduce((sum, item) => sum + aspectRatio(item.image), 0)}`}
+        >
+          {row.items.map(({ image, index }) => (
+            <GalleryPhoto
+              slug={entry.slug}
+              image={image}
+              index={index}
+              artists={photoArtists(entry, image)}
+              row={row.kind}
+              priority={index === 0}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+
+    {(prev || next) && (
+      <nav aria-label="More from the gallery" class="grid grid-cols-2 gap-4 border-t border-line pt-8">
+        {prev && (
+          <a href={galleryHref(prev.slug)} rel="prev" class="group col-start-1 flex min-h-tap flex-col gap-1">
+            <span class="text-sm text-muted">
+              <span aria-hidden="true">← </span>
+              {neighbourLabel('older', prev)}
+            </span>
+            <span class="underline-offset-4 decoration-1 group-hover:underline">{prev.title}</span>
+          </a>
+        )}
+        {next && (
+          <a
+            href={galleryHref(next.slug)}
+            rel="next"
+            class="group col-start-2 flex min-h-tap flex-col items-end gap-1 text-right"
+          >
+            <span class="text-sm text-muted">
+              {neighbourLabel('newer', next)}
+              <span aria-hidden="true"> →</span>
+            </span>
+            <span class="underline-offset-4 decoration-1 group-hover:underline">{next.title}</span>
+          </a>
+        )}
+      </nav>
+    )}
+  </article>
+  {artist && (
+    <script
+      type="application/json"
+      data-music
+      set:html={musicJson({ artist: artist.slug, title: artist.name, music })}
+    />
+  )}
+</BaseLayout>
+
+<style>
+  /*
+   * Natural aspect ratios, never cropped. Each row is capped so its photos fit about 85% of the screen
+   * height (--row-ratio is the sum of the photos' width/height), and centred, which leaves the
+   * whitespace around tall portraits. Below md every photo stacks; from md a pair shares the row, each
+   * photo's width in proportion to its aspect ratio so both are the same height.
+   */
+  .photo-row {
+    /* Keep in step with ROW_CAP_VH in src/lib/images.ts, which rowSizes uses for `sizes`. */
+    --row-cap: 85svh;
+    display: flex;
+    flex-direction: column;
+    gap: 3rem;
+    width: 100%;
+    margin-inline: auto;
+  }
+  .photo-row :global(.gallery-photo) {
+    width: 100%;
+    max-width: calc(var(--ratio) * var(--row-cap));
+    margin-inline: auto;
+  }
+  /* Keep the box at the photo's ratio even if it fails to load (WebKit shrinks a broken image). */
+  .photo-row :global(.gallery-photo img[srcset]) {
+    aspect-ratio: var(--ratio);
+  }
+  @media (width >= 48rem) {
+    .photo-row--pair {
+      flex-direction: row;
+      align-items: flex-start;
+      gap: calc(var(--spacing-gutter) * 2);
+      max-width: calc(var(--row-ratio) * var(--row-cap) + var(--spacing-gutter) * 2);
+    }
+    .photo-row--pair :global(.gallery-photo) {
+      flex: var(--ratio) 1 0%;
+      max-width: none;
+      min-width: 0;
+    }
+    /* A lone portrait is as wide as it would be in a pair. */
+    .photo-row--single :global(.gallery-photo) {
+      max-width: min(calc(var(--ratio) * var(--row-cap)), calc(50% - var(--spacing-gutter)));
+    }
+  }
+</style>

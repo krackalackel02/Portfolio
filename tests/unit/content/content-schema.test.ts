@@ -523,3 +523,22 @@ describe('per-photo artists and support acts', () => {
     expect(problems(seriesSchema, data)).toContainEqual('slug: is reserved for a site route, pick another');
   });
 });
+
+describe('band', () => {
+  it('a gig may list band members, each with an optional role', () => {
+    const data = gig();
+    data.band = [{ name: 'Sam Example', role: 'backing vocals' }, { name: 'Alex Sample' }];
+    expect(problems(seriesSchema, data)).toEqual([]);
+  });
+
+  it('rejects bare names, unknown keys and an empty list; a series may not have one', () => {
+    for (const band of [['Sam Example'], [{ name: 'Sam Example', instrument: 'bass' }], []]) {
+      const data = gig();
+      data.band = band;
+      expect(problems(seriesSchema, data).some((p) => p.startsWith('band'))).toBe(true);
+    }
+    const s = series();
+    s.band = [{ name: 'Sam Example' }];
+    expect(problems(seriesSchema, s)).not.toEqual([]);
+  });
+});

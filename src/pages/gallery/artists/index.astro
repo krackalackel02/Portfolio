@@ -1,0 +1,35 @@
+---
+/** /gallery/artists/: every artist with a page (artistPages), in name order, each with a gig count. */
+import { getCollection } from 'astro:content';
+import Breadcrumb from '../../../components/Breadcrumb.astro';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { artistPages } from '../../../lib/artist-pages';
+import { countLabel } from '../../../lib/count';
+import { artistHref } from '../../../lib/gig-page';
+
+const entries = (await getCollection('series')).map((entry) => entry.data);
+const artists = (await getCollection('artists')).map((entry) => entry.data);
+const groups = artistPages(entries, artists);
+---
+
+<BaseLayout title="Artists" description="Every artist I have photographed live, with all of their gigs on one page.">
+  <div class="flex flex-col gap-8 pt-8 pb-16">
+    <header class="flex flex-col gap-4">
+      <Breadcrumb items={[{ label: 'gallery', href: '/gallery/' }, { label: 'artists' }]} />
+      <h1 class="text-2xl lowercase">Artists</h1>
+    </header>
+    <ul class="flex flex-col">
+      {groups.map((group) => (
+        <li>
+          <a
+            href={artistHref(group.slug)}
+            class="-ml-2 inline-flex min-h-tap items-center gap-3 px-2 underline-offset-4 hover:underline"
+          >
+            <span>{group.name}</span>
+            <span class="text-sm text-muted">{countLabel(group.gigs.length, 'gig', 'gigs')}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+</BaseLayout>

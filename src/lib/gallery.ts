@@ -4,6 +4,7 @@
  */
 import { findArtist } from './artists';
 import type { Artist, Image, Series } from './content-schema';
+import { countLabel } from './count';
 import { formatDate, isoDay } from './dates';
 import { filterOptions, type FilterOptions } from './filters';
 import { toSlug } from './slugify';
@@ -31,7 +32,7 @@ export function placeLine(entry: Placed): string | undefined {
 
 /** "1 photo", "12 photos". */
 export function photoCount(count: number): string {
-  return `${count} ${count === 1 ? 'photo' : 'photos'}`;
+  return countLabel(count, 'photo', 'photos');
 }
 
 /** The series or gig page, with the trailing slash its canonical URL has. */
@@ -53,11 +54,44 @@ export function coverDate(entry: Pick<Series, 'year'> & { date?: Date }): CoverD
     : { datetime: String(entry.year), label: String(entry.year) };
 }
 
-type Billed = Pick<Series, 'kind'> & { artist?: string; support?: readonly string[] };
+type BandMember = { name: string; role?: string };
+type Billed = Pick<Series, 'kind'> & {
+  artist?: string;
+  support?: readonly string[];
+  band?: readonly BandMember[];
+};
 
-/** Everyone on a gig's bill, headliner first, then the support acts. A series has none. */
+export type Billing = 'headliner' | 'support' | 'band';
+
+export interface LineupMember {
+  name: string;
+  slug: string;
+  billing: Billing;
+  /** A band member's `role`, e.g. "backing vocals". */
+  role?: string;
+}
+
+/**
+ * Everyone on a gig: the headliner, then the support acts, then the band, each once (by slug, first
+ * billing wins). A series has none. The gig itself stays keyed to the headliner: its title, folder,
+ * music and previous/next never use the others, who only get links and artist pages.
+ */
+export function lineup(entry: Billed): LineupMember[] {
+  if (entry.kind !== 'gig' || !entry.artist) return [];
+  const members: LineupMember[] = [];
+  const add = (name: string, billing: Billing, role?: string) => {
+    const slug = toSlug(name);
+    if (slug && !members.some((m) => m.slug === slug)) members.push({ name, slug, billing, ...(role && { role }) });
+  };
+  add(entry.artist, 'headliner');
+  for (const name of entry.support ?? []) add(name, 'support');
+  for (const member of entry.band ?? []) add(member.name, 'band', member.role);
+  return members;
+}
+
+/** Everyone on a gig's bill (lineup), headliner first, then the support acts and the band. A series has none. */
 export function billOf(entry: Billed): string[] {
-  return entry.kind === 'gig' && entry.artist ? [entry.artist, ...(entry.support ?? [])] : [];
+  return lineup(entry).map((member) => member.name);
 }
 
 /** Who is in a photo: its own `artists`, else the gig's headliner. A series photo has nobody by default. */

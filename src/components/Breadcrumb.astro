@@ -1,0 +1,56 @@
+---
+/**
+ * The meta line that doubles as the breadcrumb on gallery pages: "gallery / 29 November 2026 · Melkweg,
+ * Amsterdam". An `<ol>` in a `<nav aria-label="Breadcrumb">`; the last item is the current page
+ * (`aria-current="page"`). Links are at least 44px tall; a link's own padding is the gap beside it, so a
+ * separator only pads the sides that face plain text. An item may render its label in a `<time>`
+ * and add a plain-text `detail` after it (" · Melkweg, Amsterdam").
+ */
+export interface Crumb {
+  label: string;
+  href?: string;
+  /** Render the label in `<time datetime>`. */
+  datetime?: string;
+  /** Plain text after the label, e.g. the place. */
+  detail?: string;
+}
+
+export interface Props {
+  items: Crumb[];
+}
+
+const { items } = Astro.props;
+---
+
+<nav aria-label="Breadcrumb" class="text-sm text-muted">
+  <ol class="leading-11">
+    {items.map((item, i) => {
+      const last = i === items.length - 1;
+      return (
+        <li class="inline" aria-current={last ? 'page' : undefined}>
+          {item.href ? (
+            <a
+              href={item.href}
+              class:list={[
+                'inline-flex min-h-tap min-w-tap items-center px-2 align-top underline underline-offset-4 decoration-1 hover:decoration-2',
+                i === 0 && '-ml-2',
+              ]}
+            >
+              {item.label}
+            </a>
+          ) : item.datetime ? (
+            <time datetime={item.datetime}>{item.label}</time>
+          ) : (
+            <span>{item.label}</span>
+          )}
+          {item.detail && <span> · {item.detail}</span>}
+          {!last && (
+            <span aria-hidden="true" class:list={[!item.href && 'pl-2', !items[i + 1]?.href && 'pr-2']}>
+              /
+            </span>
+          )}
+        </li>
+      );
+    })}
+  </ol>
+</nav>

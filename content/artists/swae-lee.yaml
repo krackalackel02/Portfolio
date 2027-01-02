@@ -1,2 +1,6 @@
 # Artist page details (docs/PHOTOS.md). Spotify music to be added later.
 name: 'Swae Lee'
+# Official links, checked against the artist's own site, label or agency (see PR #19).
+links:
+  instagram: 'https://www.instagram.com/swaelee/'
+  spotify: 'https://open.spotify.com/artist/1zNqQNIdeOUZHb8zbZRFMX'

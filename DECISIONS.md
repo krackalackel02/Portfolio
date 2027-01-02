@@ -306,3 +306,59 @@ The owner's admin panel (`/admin/`, docs/ADMIN.md) is a static page plus a scrip
 - **Rate limit: the Workers rate-limiting binding, on failures only.** 10 failed checks per IP (IPv6 by /64) per 60 seconds, then 429. The KV/HMAC counters from the contact Worker were rejected here: KV's free plan allows 1,000 writes a day, so an attacker's failed attempts could use up the quota the admin's own saves need later. A valid token can't be guessed, so the limit only cuts noise.
 - **Bindings ahead of use.** R2 `portfolio-images` (`IMAGES`), a KV namespace (`ADMIN_KV`) and Workers AI (`AI`) are declared now so later PRs don't change the deploy shape. The GitHub App secrets for saves are reserved names in docs/ADMIN.md, not read yet.
 - **Tests never touch Clerk.** The Worker's tests generate a 3072-bit RSA key per run (Clerk's size). Playwright runs a third build (`TEST_ADMIN_ON=true TEST_CLERK_STUB=true`, `dist-admin/`) where Vite aliases `@clerk/clerk-js` to `tests/e2e/support/clerk-stub.ts`, serves a fake UI script, and answers `/me` with `page.route`. Both switches fail a Vercel production build.
+
+## Phase 5B: gig and artist pages
+
+### Gig page
+
+`/gallery/<slug>/` (`src/pages/gallery/[slug].astro`) renders every series and gig. At the top is a meta line that doubles as the breadcrumb, a `<nav aria-label="Breadcrumb">` reading "gallery / gigs / 29 November 2026 · Melkweg, Amsterdam". It goes through `/gallery/gigs/` because, since #18, `/gallery` is every photo and the covers index is the page that lists gigs, so "gigs" is the gig's real parent and "gallery" the section. Then the title (the one `h1`), the full description, and a small `<dl>`: artist (linked to the artist page), "support", "with" (the band) and tags. The tags are plain links to `/gallery/?tag=<slug>`, the photo grid filtered by that tag. Every link there is at least 44×44px. The meta description is the series description cut to 155 characters at a word boundary with "…" (`trimDescription` in `src/lib/seo.ts`). The OG image is the cover at 1600px, like /gallery.
+
+### Support acts and band (approved 2027-01-02, option b)
+
+Gigs take an optional `support: [Name, …]` (from #18) and `band: [{ name, role? }, …]` (e.g. backing singers), both above `images:`; series reject them. `lineup()` in `src/lib/gallery.ts` returns everyone on a gig, headliner first, then the support acts, then the band, each once, and `billOf()` (#18's filter list) is built on it. Everyone in a lineup or in a photo's `artists` gets an artist page and appears in the /gallery artist filter. On the gig page each support act and band member links to their artist page; the band reads "with Rebecca McCartney and Aaron Wesly (backing vocals)", grouped by role (`bandGroups`). The gig itself stays keyed to its headliner (`artist`) for data handling: the slug and R2 folder, the title, the music (`musicForGig` and the page's `data-music`), previous/next and any analytics all use the headliner, and the others are only extra associations. The artist-file check (`config/content-loaders.ts`) counts all of them, so their artist files aren't flagged as unused. A name's spelling comes from the artist file, else the newest headline gig, else the newest spelling anywhere. No artist files are created automatically.
+
+### Unique titles
+
+Every `<title>` is unique. A gig is "<title>, <date>" (`gigPageTitle`, e.g. "Elmiene, 29 November 2026"), an artist page "<name>: all gigs" (`artistPageTitle`), and a series keeps its title. An e2e check reads every URL in the sitemap and fails on a repeated title.
+
+### Photo rhythm
+
+`photoRows` (`src/lib/gig-page.ts`) decides the layout from width and height alone, in YAML order. A landscape or square photo gets a full-width row. Two portraits in a row share one. A portrait with no portrait after it sits alone, as wide as it would be in a pair. Photos keep their natural aspect ratio and are never cropped. Each row is capped so its photos fit about 85% of the screen height: `--row-ratio` is the sum of width/height, and each `<figure>` has its own `--ratio`. In a pair, each photo's width is proportional to its ratio, so both photos are the same height. Below md everything stacks. Rows sit 3rem apart on phones and 6rem from md, for the whitespace. `sizes` comes from `rowSizes(kind, ratio)` in `src/lib/images.ts`, so it matches the height cap: a full row is `min(94vw, ratio × 85vh)`, and a pair or lone portrait is `min(46vw, ratio × 85vh)` from md and the column below. It uses `vh`, because `svh` isn't read everywhere in `sizes`. `ResponsiveImage` takes the value as `sizesValue`, which must come from a helper in `images.ts` and is never hand-written. The cap is one number: `ROW_CAP_VH` in `images.ts` and `--row-cap` in the page's CSS. The ratio variables are inline `style` attributes, so a future CSP needs `style-src-attr` (as the hero's crop point does). The first photo alone has `priority`.
+
+The specs line under a photo is `specsLine()` (`src/lib/specs.ts`): focal · aperture · shutter · iso, e.g. "72mm · f/4.5 · 1/250 · iso 3200". It leaves out the camera and lens, drops a fractional shutter's "s", and is hidden when none of the four fields is present or when `hoverSpecs` is off. The full hover/tap specs panel stays with the maximised-view stream.
+
+### Maximised-view hooks
+
+Each photo is `GalleryPhoto.astro`: a `<figure data-photo-figure>` holding an `<a data-photo>` around the `<img>`, and a `<figcaption>` with `[data-photo-caption]` and `[data-photo-specs-line]` when present. Without JavaScript the link opens the largest listed WebP (usually 2400) in the same tab, as spec §7 says. The link carries:
+
+- `data-photo-index`: the position in the YAML `images` list, from 0 (the page order).
+- `data-photo-slug`, `data-photo-file`: the R2 folder and base name, for `?photo=<file>`.
+- `data-photo-full`: the largest WebP (the same as `href`).
+- `data-photo-width`, `data-photo-height`: the photo's pixel size.
+- `data-photo-download`: the JPEG URL, only when `download` is on for the photo and the flag.
+- `data-photo-specs`: the photo's full `specs` as JSON, only when it has some.
+
+- `data-photo-gig`: the gig (or series) slug, the same as `data-photo-slug` here.
+- `data-photo-artists`: a JSON array of the slugs of the people in it (`photoArtists`: its `artists`, else the headliner).
+
+These are exactly the /gallery grid's hooks (DECISIONS "Phase 5A"), so one maximised view serves the grid, the artist pages and the gig pages. The photo list is `[data-gallery-photos]`, with `data-slug` and, for gigs, `data-artist` (the headliner's slug). The view should call `preventDefault()` on the link's click and open the modal from these values. It gets the artist's music from the page's `data-music` JSON (`readPageMusic`).
+
+### Previous and next
+
+`prevNext` uses /gallery's order (`sortSeries`). The links are labelled "← older gig" and "newer series →", each named from its target's own kind (`neighbourLabel`), under `<nav aria-label="More from the gallery">`. They keep `rel="prev"` (older) and `rel="next"` (newer), and the ends don't wrap.
+
+### Artist pages
+
+`/gallery/artists/<slug>/` shows the artist's name, a breadcrumb ("gallery / artists / 4 photos"), their links, and the gigs they were on, each marked "support" or with their band role. Below that are only the photos they are in, in the /gallery grid (`GalleryGrid` with `only=<slug>` and no filters), each linking to its gig and carrying the same hooks. So a support act's page shows their own set, not the headliner's, and a headliner's page leaves out the support set. `artistPages()` (`src/lib/artist-pages.ts`) builds every page from the lineups and photo tags. Someone billed but not yet tagged gets "No photos of <name> tagged yet." The page also carries the artist's `data-music` JSON. `/gallery/artists/` is a plain list of artists with gig counts. Gig pages and artist pages both emit `{"artist": "<slug>", "title": "<name>", "music"?: {…}}` through `musicJson()`, which escapes `<`, `>` and `&` so a title can't end the script early. `music` is left out when the artist file has none.
+
+### Artist links
+
+Artist files take an optional `links` block: `instagram` (a profile on instagram.com), `website` (any https URL) and `spotify` (an `open.spotify.com/artist/<id>` page). Each is checked for the right host and page type (`artistLinksSchema`). They show on the artist page under the name, and next to the headliner and each support act on gig pages (band members, listed as running text, have theirs on their artist pages), through `ArtistLinks.astro` and `artistLinks()` in `src/lib/artist-links.ts`. The visible text is short ("instagram", "website", "spotify") and the accessible name names the artist ("Elmiene on Instagram"), so the links stay clear when a headliner and a support act sit side by side. They open in the same tab with `rel="noopener"`. Only official accounts are listed, each confirmed from the artist's own site, label, agency or a maintained music database, or given by the photographer (the two backing singers' Instagram handles); the sources are in PR #19. A support act's or band member's artist file may hold just `name` and `links`. TikTok, X and YouTube were left out to keep the row short; they can be added to the schema later.
+
+### Shared pieces
+
+`countLabel(n, one, many)` (`src/lib/count.ts`) words every count: the cover photo count, the artist breadcrumb and description, and the artists list. `Breadcrumb.astro` is the meta line on gallery pages: an `<ol>` in `<nav aria-label="Breadcrumb">`, whose last item has `aria-current="page"`. `trimDescription` and `checkDescription` count code points, so an emoji is never split.
+
+### No page script
+
+The gig and artist pages ship no JavaScript of their own. The player reads `data-music` itself, and the maximised view will add its own script through `onPage()` (#14).

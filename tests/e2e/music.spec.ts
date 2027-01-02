@@ -11,7 +11,17 @@ import { spotifyCalls, spotifyOptions, stubSpotify } from './support/spotify-stu
 test.use({ baseURL: MUSIC_BASE_URL });
 
 /** Every built route. Other streams add theirs here as their pages land. */
-const ROUTES = ['/', '/about/', '/gallery/', '/gallery/gigs/'];
+const ROUTES = [
+  '/',
+  '/about/',
+  '/gallery/',
+  '/gallery/gigs/',
+  // A gig page and an artist page (both carry data-music), a support act's page and the artists list.
+  '/gallery/2026-11-29-concert-elmiene/',
+  '/gallery/artists/elmiene/',
+  '/gallery/artists/raahiim/',
+  '/gallery/artists/',
+];
 
 const player = (page: Page) => page.getByRole('complementary', { name: 'Music' });
 const toggle = (page: Page) => player(page).locator('[data-music-toggle]');

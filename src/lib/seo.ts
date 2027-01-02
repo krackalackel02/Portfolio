@@ -39,8 +39,9 @@ export function canonicalUrl(pathname: string, site: URL | string): string {
 export function checkDescription(description: string): string {
   const text = description.trim().replace(/\s+/g, ' ');
   if (!text) throw new Error('A page description must not be empty');
-  if (text.length > MAX_DESCRIPTION) {
-    throw new Error(`A page description is ${text.length} characters; keep it to ${MAX_DESCRIPTION}: "${text}"`);
+  const length = Array.from(text).length; // code points, matching trimDescription
+  if (length > MAX_DESCRIPTION) {
+    throw new Error(`A page description is ${length} characters; keep it to ${MAX_DESCRIPTION}: "${text}"`);
   }
   return text;
 }
@@ -58,4 +59,22 @@ export function ogImage(image: Pick<SiteImage, 'slug' | 'file' | 'width' | 'heig
     height: Math.round((width * image.height) / image.width),
     alt: image.alt,
   };
+}
+
+/**
+ * A description cut to fit MAX_DESCRIPTION (or `max`) for the meta tag, e.g. a series description
+ * written for the page. Whitespace collapses; a longer text is cut at the last word that fits and
+ * ends in "…", with any trailing punctuation before it dropped. A text that fits is returned as is.
+ */
+export function trimDescription(description: string, max = MAX_DESCRIPTION): string {
+  const text = description.trim().replace(/\s+/g, ' ');
+  // Count code points, not UTF-16 units, so an emoji is never split in half.
+  const chars = Array.from(text);
+  if (chars.length <= max) return text;
+  // Leave one character for the ellipsis. If the first character that doesn't fit is a space, the cut
+  // already ends on a whole word; otherwise step back to the last space.
+  const cut = chars.slice(0, max - 1).join('');
+  const boundary = chars[max - 1] === ' ' ? cut.length : cut.lastIndexOf(' ');
+  const words = (boundary > 0 ? cut.slice(0, boundary) : cut).replace(/[\s.,;:!?·–—-]+$/u, '');
+  return `${words}…`;
 }

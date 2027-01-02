@@ -1,4 +1,7 @@
-import { fileURLToPath } from 'node:url';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { gigArtistSlugsOnDisk, parseYamlFile, seriesSlugsOnDisk } from '../../../config/content-loaders';
 import {
@@ -101,6 +104,33 @@ describe('artist files', () => {
     expect(artistsWithoutGigs([...ARTISTS, orphan], gigArtists)).toEqual([
       'content/artists/nobody-yet.yaml: no gig has artist "Nobody Yet"',
     ]);
+  });
+});
+
+describe('gigArtistSlugsOnDisk', () => {
+  it('counts support acts, band members and tagged photos, so their artist files are used', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'gig-artists-'));
+    try {
+      await mkdir(join(root, 'content/series'), { recursive: true });
+      await writeFile(
+        join(root, 'content/series/a-gig.yaml'),
+        [
+          'kind: gig',
+          "artist: 'Lumen Kid'",
+          "support: ['Opening Act']",
+          'band:',
+          "  - name: 'Sam Example'",
+          '    role: backing vocals',
+          'images:',
+          '  - file: DSC00001',
+          "    artists: ['Guest Star']",
+        ].join('\n'),
+      );
+      const slugs = await gigArtistSlugsOnDisk(pathToFileURL(`${root}/`));
+      expect(slugs.sort()).toEqual(['guest-star', 'lumen-kid', 'opening-act', 'sam-example']);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
 

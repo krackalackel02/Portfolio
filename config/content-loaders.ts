@@ -65,12 +65,26 @@ export async function seriesSlugsOnDisk(root: URL): Promise<string[]> {
   return (await yamlFiles(root, SERIES_DIR)).map(fileId);
 }
 
-/** artistSlug of every gig's `artist` in content/series. */
+/** artistSlug of everyone with an artist page: each gig's `artist`, `support` and `band`, and every photo's `artists`. */
 export async function gigArtistSlugsOnDisk(root: URL): Promise<string[]> {
   const slugs: string[] = [];
   for (const name of await yamlFiles(root, SERIES_DIR)) {
     const data = await parseYamlFile(fileURLToPath(new URL(`${SERIES_DIR}/${name}`, root)));
-    if (data.kind === 'gig' && typeof data.artist === 'string') slugs.push(toSlug(data.artist));
+    if (data.kind !== 'gig') continue;
+    if (typeof data.artist === 'string') slugs.push(toSlug(data.artist));
+    if (Array.isArray(data.support)) {
+      for (const act of data.support) if (typeof act === 'string') slugs.push(toSlug(act));
+    }
+    if (Array.isArray(data.band)) {
+      for (const member of data.band) if (typeof member?.name === 'string') slugs.push(toSlug(member.name));
+    }
+    if (Array.isArray(data.images)) {
+      for (const image of data.images) {
+        for (const name of Array.isArray(image?.artists) ? image.artists : []) {
+          if (typeof name === 'string') slugs.push(toSlug(name));
+        }
+      }
+    }
   }
   return slugs;
 }
