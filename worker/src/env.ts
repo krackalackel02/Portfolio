@@ -12,4 +12,10 @@ export interface Env {
   ALLOWED_ORIGINS: string;
   /** Variable: sender address; must be in the binding's allowed_sender_addresses. */
   CONTACT_FROM_EMAIL: string;
+  /**
+   * Optional variable: comma-separated hostnames a Turnstile token may come from. Defaults to
+   * the hostnames of ALLOWED_ORIGINS. Only needed locally, where Turnstile's test keys report
+   * their own hostname.
+   */
+  TURNSTILE_HOSTNAMES?: string;
 }

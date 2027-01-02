@@ -17,11 +17,11 @@ For each request, the Worker:
 
 1. Accepts `POST /send` and the `OPTIONS /send` preflight only. Other paths return 404, and other methods return 405.
 2. Checks the `Origin` header against `ALLOWED_ORIGINS`. Other origins get 403 with no CORS headers.
-3. Reads the body as JSON, urlencoded or multipart form data, up to 16 KB.
+3. Reads the body as JSON, urlencoded or multipart form data. It stops reading after 16 KB, even when there's no `Content-Length`.
 4. Honeypot: if the hidden `website` field is filled, it returns success and sends nothing.
 5. Validates the fields (below). Errors return 400 with a message per field.
-6. Rate limits by visitor IP (`CF-Connecting-IP`): 3 per 60 seconds. Over the limit it returns 429 with `Retry-After: 60`.
-7. Verifies the Turnstile token with Siteverify. A rejected token returns 403, and an unreachable Siteverify returns 502.
+6. Rate limits by visitor IP (`CF-Connecting-IP`; IPv6 grouped by /64): 3 per 60 seconds. Over the limit it returns 429 with `Retry-After: 60`.
+7. Verifies the Turnstile token with Siteverify and checks that the token's hostname is one of the allowed origins' hostnames. A rejected token returns 403, and an unreachable Siteverify returns 502.
 8. Sends one plain-text email through the `EMAIL` binding. If sending fails, it returns 502.
 
 Nothing is stored: there's no KV, D1 or Durable Object, and Workers invocation logs are off. On failures the Worker logs an event name and error code only (for example `{"event":"send_failed","code":"E_RECIPIENT_NOT_ALLOWED"}`), never names, addresses or message text.
@@ -34,8 +34,8 @@ The code is in small pure modules (`validate.ts`, `origin.ts`, `turnstile.ts`, `
 
 | Field                   | Required | Rules                                                                                                                                                       |
 | ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                  | no       | Up to 100 characters. Whitespace collapses to single spaces.                                                                                                |
-| `email`                 | yes      | A valid address, up to 254 characters. Becomes the reply-to.                                                                                                |
+| `name`                  | no       | Up to 100 characters. Control, zero-width and bidi characters and `< > "` are removed, and whitespace collapses to single spaces.                           |
+| `email`                 | yes      | A valid printable-ASCII address, up to 254 characters. Becomes the reply-to.                                                                                |
 | `type`                  | no       | `Commission`, `Print sale`, `Licence`, `Press` or `Other` (case-insensitive). The slugs `print-sale`, `print` and `license` also work. Defaults to `Other`. |
 | `message`               | yes      | 1 to 500 characters after trimming. CRLF counts as one character, like the browser's `maxlength`.                                                           |
 | `website`               | no       | Honeypot. Hide it from people and leave it empty.                                                                                                           |
@@ -71,14 +71,15 @@ The subject line is `[<type>] from <name or email>`.
 
 ## Configuration
 
-| Name                 | Kind                 | Where                                  | Value                                                                             |
-| -------------------- | -------------------- | -------------------------------------- | --------------------------------------------------------------------------------- |
-| `EMAIL`              | `send_email` binding | `wrangler.jsonc`                       | Restricted by `allowed_sender_addresses` to `no-reply@paulkallarackel.com`        |
-| `CONTACT_RATE_LIMIT` | `ratelimits` binding | `wrangler.jsonc`                       | 3 per 60 seconds, `namespace_id` `1001`                                           |
-| `ALLOWED_ORIGINS`    | variable             | `wrangler.jsonc` (`.dev.vars` locally) | `https://portfolio.paulkallarackel.com,https://dev.portfolio.paulkallarackel.com` |
-| `CONTACT_FROM_EMAIL` | variable             | `wrangler.jsonc`                       | `no-reply@paulkallarackel.com`                                                    |
-| `CONTACT_TO_EMAIL`   | secret               | `wrangler secret put`                  | The owner's verified inbox. Never commit it: the repo is public.                  |
-| `TURNSTILE_SECRET`   | secret               | `wrangler secret put`                  | The Turnstile widget's secret key                                                 |
+| Name                  | Kind                 | Where                                  | Value                                                                                                                                               |
+| --------------------- | -------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EMAIL`               | `send_email` binding | `wrangler.jsonc`                       | Restricted by `allowed_sender_addresses` to `no-reply@paulkallarackel.com`                                                                          |
+| `CONTACT_RATE_LIMIT`  | `ratelimits` binding | `wrangler.jsonc`                       | 3 per 60 seconds, `namespace_id` `1001`                                                                                                             |
+| `ALLOWED_ORIGINS`     | variable             | `wrangler.jsonc` (`.dev.vars` locally) | `https://portfolio.paulkallarackel.com,https://dev.portfolio.paulkallarackel.com`                                                                   |
+| `CONTACT_FROM_EMAIL`  | variable             | `wrangler.jsonc`                       | `no-reply@paulkallarackel.com`                                                                                                                      |
+| `CONTACT_TO_EMAIL`    | secret               | `wrangler secret put`                  | The owner's verified inbox. Never commit it: the repo is public.                                                                                    |
+| `TURNSTILE_SECRET`    | secret               | `wrangler secret put`                  | The Turnstile widget's secret key                                                                                                                   |
+| `TURNSTILE_HOSTNAMES` | optional variable    | `.dev.vars` only                       | Hostnames a Turnstile token may come from. Defaults to the `ALLOWED_ORIGINS` hostnames. Set locally because the test keys report their own hostname |
 
 `http://localhost:4321` is allowed only in local development, through `worker/.dev.vars`.
 

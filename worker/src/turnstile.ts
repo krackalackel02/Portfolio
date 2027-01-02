@@ -8,12 +8,15 @@ export type TurnstileResult =
 interface SiteverifyResponse {
   success?: boolean;
   'error-codes'?: string[];
+  hostname?: string;
 }
 
 export async function verifyTurnstile(options: {
   token: string;
   secret: string;
   remoteIp?: string;
+  /** Hostnames the widget may run on. A token minted anywhere else is rejected. */
+  allowedHostnames: readonly string[];
   fetch: typeof fetch;
 }): Promise<TurnstileResult> {
   const body = new FormData();
@@ -29,6 +32,11 @@ export async function verifyTurnstile(options: {
   } catch {
     return { status: 'unavailable' };
   }
-  if (data.success === true) return { status: 'ok' };
+  if (data.success === true) {
+    if (data.hostname === undefined || !options.allowedHostnames.includes(data.hostname)) {
+      return { status: 'rejected', errorCodes: ['hostname-mismatch'] };
+    }
+    return { status: 'ok' };
+  }
   return { status: 'rejected', errorCodes: data['error-codes'] ?? [] };
 }

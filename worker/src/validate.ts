@@ -43,9 +43,17 @@ const TYPE_ALIASES: Record<string, EnquiryType> = {
   other: 'Other',
 };
 
-// Deliberately simple: one @, no whitespace or header-breaking characters, a dot in the domain.
+// Deliberately simple: printable ASCII only, one @, no header-breaking characters, a dot in the domain.
 const EMAIL_RE = /^[^\s@<>()[\]",;:\\]+@[^\s@<>()[\]",;:\\]+\.[^\s@<>()[\]",;:\\]+$/;
-const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+const PRINTABLE_ASCII_RE = /^[\x21-\x7E]+$/;
+// C0 and C1 controls, DEL, zero-width and bidi controls, and Unicode line/paragraph separators.
+// These could break or spoof header lines (subject, display name) in the owner's inbox.
+const CONTROL_RE =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+// Address punctuation is dropped from names so they can't fake an extra address in a header.
+const NAME_PUNCT_RE = /[<>"]/g;
+/** Cloudflare documents 2048 characters as the maximum Turnstile token length. */
+export const TURNSTILE_TOKEN_MAX = 2048;
 
 function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
@@ -61,7 +69,7 @@ export function parseEnquiryType(value: string): EnquiryType | undefined {
 }
 
 export function isValidEmail(value: string): boolean {
-  return value.length <= EMAIL_MAX && EMAIL_RE.test(value);
+  return value.length <= EMAIL_MAX && PRINTABLE_ASCII_RE.test(value) && EMAIL_RE.test(value);
 }
 
 /**
@@ -76,7 +84,12 @@ export function parseSubmission(raw: Record<string, unknown>): ParseResult {
   const errors: FieldErrors = {};
 
   // Names go into the subject and display name, so collapse all whitespace to single spaces.
-  const name = str(raw[FIELDS.name]).replace(CONTROL_RE, '').replace(/\s+/g, ' ').trim();
+  const name = str(raw[FIELDS.name])
+    .replace(/[\r\n\t\u0085]+/g, ' ')
+    .replace(CONTROL_RE, '')
+    .replace(NAME_PUNCT_RE, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (name.length > NAME_MAX) errors.name = `Name must be ${NAME_MAX} characters or fewer.`;
 
   const email = str(raw[FIELDS.email]).trim();
@@ -94,6 +107,8 @@ export function parseSubmission(raw: Record<string, unknown>): ParseResult {
 
   const turnstileToken = str(raw[FIELDS.turnstile]).trim();
   if (turnstileToken === '') errors.turnstile = 'Complete the verification check.';
+  else if (turnstileToken.length > TURNSTILE_TOKEN_MAX)
+    errors.turnstile = 'The verification check failed. Please try again.';
 
   if (Object.keys(errors).length > 0 || !type) return { ok: false, errors };
   return { ok: true, value: { name, email, type, message, turnstileToken } };

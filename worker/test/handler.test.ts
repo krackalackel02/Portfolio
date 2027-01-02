@@ -3,7 +3,7 @@ import { handleRequest, MAX_BODY_BYTES } from '../src/handler';
 import worker from '../src/index';
 import { fakeEmail, makeEnv, OWNER, post, PROD_ORIGIN, siteverify, validBody } from './helpers';
 
-const ok = () => ({ fetch: siteverify({ success: true }) });
+const ok = (hostname = 'portfolio.paulkallarackel.com') => ({ fetch: siteverify({ success: true, hostname }) });
 const noLog = () => {};
 
 async function json(res: Response) {
@@ -119,6 +119,46 @@ describe('handleRequest: validation (400)', () => {
     expect(res.status).toBe(415);
   });
 
+  it('stops reading a chunked body with no Content-Length once it passes the cap', async () => {
+    const { env } = makeEnv();
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(new Uint8Array(4096).fill(97));
+        if (pulled > 1000) controller.close();
+      },
+    });
+    const req = new Request('https://contact.paulkallarackel.com/send', {
+      method: 'POST',
+      headers: { Origin: PROD_ORIGIN, 'Content-Type': 'application/json' },
+      body: stream,
+      duplex: 'half',
+    } as RequestInit);
+    expect(req.headers.get('Content-Length')).toBeNull();
+    expect((await handleRequest(req, env, ok(), noLog)).status).toBe(413);
+    expect(pulled).toBeLessThan(10);
+  });
+
+  it('rejects a non-numeric Content-Length with 400', async () => {
+    const { env } = makeEnv();
+    const req = new Request('https://contact.paulkallarackel.com/send', {
+      method: 'POST',
+      headers: { Origin: PROD_ORIGIN, 'Content-Type': 'application/json', 'Content-Length': 'abc' },
+      body: '{}',
+    });
+    expect((await handleRequest(req, env, ok(), noLog)).status).toBe(400);
+  });
+
+  it('reads an empty body as a validation error', async () => {
+    const { env } = makeEnv();
+    const req = new Request('https://contact.paulkallarackel.com/send', {
+      method: 'POST',
+      headers: { Origin: PROD_ORIGIN, 'Content-Type': 'application/x-www-form-urlencoded' },
+    });
+    expect((await handleRequest(req, env, ok(), noLog)).status).toBe(400);
+  });
+
   it('rejects oversized bodies with 413, by header or by actual size', async () => {
     const { env } = makeEnv();
     const big = post({ ...validBody, message: 'a'.repeat(MAX_BODY_BYTES) });
@@ -151,9 +191,8 @@ describe('handleRequest: origin (403) and CORS', () => {
     const local = post(validBody, { origin: 'http://localhost:4321' });
     expect((await handleRequest(local, makeEnv().env, ok(), noLog)).status).toBe(403);
     const dev = makeEnv({ ALLOWED_ORIGINS: 'http://localhost:4321' }).env;
-    expect((await handleRequest(post(validBody, { origin: 'http://localhost:4321' }), dev, ok(), noLog)).status).toBe(
-      200,
-    );
+    const res = await handleRequest(post(validBody, { origin: 'http://localhost:4321' }), dev, ok('localhost'), noLog);
+    expect(res.status).toBe(200);
   });
 
   it('answers the preflight with 204 and CORS for an allowed origin', async () => {
@@ -198,6 +237,14 @@ describe('handleRequest: rate limit (429)', () => {
     await handleRequest(post(validBody, { ip: '192.0.2.9' }), env, ok(), noLog);
     expect(rate.limit).toHaveBeenCalledWith({ key: 'ip:192.0.2.9' });
   });
+
+  it('groups IPv6 visitors by /64', async () => {
+    const { env } = makeEnv();
+    for (let i = 1; i <= 3; i++) {
+      expect((await handleRequest(post(validBody, { ip: `2001:db8:1:2::${i}` }), env, ok(), noLog)).status).toBe(200);
+    }
+    expect((await handleRequest(post(validBody, { ip: '2001:db8:1:2::99' }), env, ok(), noLog)).status).toBe(429);
+  });
 });
 
 describe('handleRequest: Turnstile', () => {
@@ -236,6 +283,21 @@ describe('handleRequest: Turnstile', () => {
     expect((await handleRequest(req, env, deps, noLog)).status).toBe(200);
     const init = (deps.fetch.mock.calls[0] as [string, RequestInit])[1];
     expect((init.body as FormData).has('remoteip')).toBe(false);
+  });
+});
+
+describe('handleRequest: Turnstile hostname', () => {
+  it('rejects a token minted on another hostname', async () => {
+    const { env, email } = makeEnv();
+    const res = await handleRequest(post(validBody), env, ok('evil.example'), noLog);
+    expect(res.status).toBe(403);
+    expect(email.send).not.toHaveBeenCalled();
+  });
+
+  it('uses TURNSTILE_HOSTNAMES when set', async () => {
+    const { env } = makeEnv({ TURNSTILE_HOSTNAMES: ' example.com , localhost ' });
+    expect((await handleRequest(post(validBody), env, ok('example.com'), noLog)).status).toBe(200);
+    expect((await handleRequest(post(validBody, { ip: '192.0.2.50' }), env, ok(), noLog)).status).toBe(403);
   });
 });
 
@@ -302,7 +364,9 @@ describe('handleRequest: routing and configuration', () => {
 
 describe('worker entry point', () => {
   it('wires the handler to the global fetch', async () => {
-    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ success: true })));
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ success: true, hostname: 'portfolio.paulkallarackel.com' })));
     const { env, email } = makeEnv();
     const res = await worker.fetch(post(validBody) as Parameters<typeof worker.fetch>[0], env);
     expect(res.status).toBe(200);

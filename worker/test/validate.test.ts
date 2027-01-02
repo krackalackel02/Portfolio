@@ -68,6 +68,16 @@ describe('parseSubmission', () => {
     expect(r.ok && r.value.name).toBe('Ada Bcc: x@example.com');
   });
 
+  it('strips Unicode controls, bidi overrides and address punctuation from the name', () => {
+    const r = parseSubmission({ ...validBody, name: 'Ada\u0085Bcc: x <e@v.l>, "q";\u202E\u200B' });
+    expect(r.ok && r.value.name).toBe('Ada Bcc: x e@v.l, q;');
+  });
+
+  it('rejects an overlong Turnstile token', () => {
+    const r = parseSubmission({ ...validBody, 'cf-turnstile-response': 'x'.repeat(2049) });
+    expect(!r.ok && r.errors.turnstile).toBeDefined();
+  });
+
   it('defaults a missing type to Other and rejects unknown types', () => {
     const r = parseSubmission({ ...validBody, type: '' });
     expect(r.ok && r.value.type).toBe('Other');
@@ -93,10 +103,18 @@ describe('parseEnquiryType', () => {
 
 describe('isValidEmail', () => {
   it.each(['a@b.co', 'first.last+tag@sub.example.org'])('accepts %s', (e) => expect(isValidEmail(e)).toBe(true));
-  it.each(['', 'a@b', 'a b@c.com', 'a@b.com\r\nBcc: x@y.z', '<a@b.com>', 'a@@b.com', `${'a'.repeat(250)}@b.com`])(
-    'rejects %j',
-    (e) => expect(isValidEmail(e)).toBe(false),
-  );
+  it.each([
+    '',
+    'a@b',
+    'a b@c.com',
+    'a@b.com\r\nBcc: x@y.z',
+    '<a@b.com>',
+    'a@@b.com',
+    `${'a'.repeat(250)}@b.com`,
+    'a\u0085b@c.co',
+    'a\u202Eb@c.co',
+    'jos\u00e9@b.co',
+  ])('rejects %j', (e) => expect(isValidEmail(e)).toBe(false));
 });
 
 describe('honeypot and normalisation', () => {

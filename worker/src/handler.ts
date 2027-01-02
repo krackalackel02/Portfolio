@@ -3,6 +3,7 @@
 import { buildEmail } from './email';
 import type { Env } from './env';
 import { corsHeaders, isAllowedOrigin, parseAllowedOrigins } from './origin';
+import { rateLimitKey } from './ratelimit';
 import { respond, SUCCESS_MESSAGE, type ContactResponse } from './responses';
 import { verifyTurnstile } from './turnstile';
 import { isHoneypotFilled, parseSubmission } from './validate';
@@ -21,12 +22,41 @@ type Logger = (event: string, detail?: Record<string, string>) => void;
 // Logs event names and error codes only, never names, addresses or message text.
 const defaultLog: Logger = (event, detail) => console.warn(JSON.stringify({ event, ...detail }));
 
+/** Reads the body as text, stopping as soon as it passes the cap, so a huge body is never buffered. */
+async function readCapped(request: Request): Promise<string | 'too_large'> {
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return 'too_large';
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const c of chunks) {
+    bytes.set(c, offset);
+    offset += c.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 async function readFields(request: Request): Promise<Record<string, unknown> | 'too_large' | 'unsupported' | 'bad'> {
-  const declared = Number(request.headers.get('Content-Length') ?? '0');
-  if (declared > MAX_BODY_BYTES) return 'too_large';
+  const lengthHeader = request.headers.get('Content-Length');
+  if (lengthHeader !== null) {
+    const declared = Number(lengthHeader);
+    if (!Number.isFinite(declared)) return 'bad';
+    if (declared > MAX_BODY_BYTES) return 'too_large';
+  }
   const type = (request.headers.get('Content-Type') ?? '').toLowerCase();
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return 'too_large';
+  const text = await readCapped(request);
+  if (text === 'too_large') return 'too_large';
   try {
     if (type.startsWith('application/json')) {
       const parsed: unknown = JSON.parse(text);
@@ -49,6 +79,15 @@ async function readFields(request: Request): Promise<Record<string, unknown> | '
     return 'bad';
   }
   return 'unsupported';
+}
+
+/** TURNSTILE_HOSTNAMES overrides, otherwise the hostnames of the allowed origins. */
+function turnstileHostnames(env: Env, allowedOrigins: readonly string[]): string[] {
+  const override = (env.TURNSTILE_HOSTNAMES ?? '')
+    .split(',')
+    .map((h) => h.trim())
+    .filter((h) => h !== '');
+  return override.length > 0 ? override : allowedOrigins.map((o) => new URL(o).hostname);
 }
 
 function emailErrorCode(error: unknown): string {
@@ -129,8 +168,8 @@ export async function handleRequest(
     });
   }
 
-  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-  const { success: underLimit } = await env.CONTACT_RATE_LIMIT.limit({ key: `ip:${ip}` });
+  const ip = request.headers.get('CF-Connecting-IP');
+  const { success: underLimit } = await env.CONTACT_RATE_LIMIT.limit({ key: rateLimitKey(ip) });
   if (!underLimit) {
     return reply(
       429,
@@ -146,7 +185,8 @@ export async function handleRequest(
   const turnstile = await verifyTurnstile({
     token: parsed.value.turnstileToken,
     secret: env.TURNSTILE_SECRET,
-    remoteIp: ip === 'unknown' ? undefined : ip,
+    remoteIp: ip ?? undefined,
+    allowedHostnames: turnstileHostnames(env, allowed),
     fetch: deps.fetch,
   });
   if (turnstile.status === 'unavailable') {
