@@ -12,7 +12,7 @@ import {
 const slug = '2026-11-30-concert-lumen-kid';
 
 describe('image URLs', () => {
-  it('serves everything from gallery.paulkallarackel.com', () => {
+  it('serves everything from gallery.paulkallarackel.com by default', () => {
     expect(GALLERY_BASE).toBe('https://gallery.paulkallarackel.com');
   });
 

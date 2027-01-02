@@ -31,23 +31,47 @@ won't run any hooks.
 
 ## Scripts
 
-| Script                 | What it does                                                           |
-| ---------------------- | ---------------------------------------------------------------------- |
-| `npm run dev`          | Local dev server                                                       |
-| `npm run build`        | Static build into `dist/`                                              |
-| `npm run preview`      | Serve the built `dist/`                                                |
-| `npm run lint`         | ESLint (typescript-eslint and eslint-plugin-astro)                     |
-| `npm run format`       | Prettier, writing changes                                              |
-| `npm run format:check` | Prettier check only (CI runs this)                                     |
-| `npm run check`        | `astro check` (TypeScript and Astro diagnostics)                       |
-| `npm test`             | Vitest unit and component tests (`tests/unit`)                         |
-| `npm run test:unit`    | Same as `npm test`, used by the pre-commit hook                        |
-| `npm run test:e2e`     | Playwright across the device matrix (`tests/e2e`), builds and previews |
+| Script                  | What it does                                                           |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `npm run dev`           | Local dev server                                                       |
+| `npm run dev:photos`    | Dev server showing real photos from the local cache (see below)        |
+| `npm run gallery:cache` | Copy the site's photos from R2 into `.gallery-cache/` (see below)      |
+| `npm run gallery:serve` | Serve `.gallery-cache/` at `http://127.0.0.1:4330` (see below)         |
+| `npm run build`         | Static build into `dist/`                                              |
+| `npm run preview`       | Serve the built `dist/`                                                |
+| `npm run lint`          | ESLint (typescript-eslint and eslint-plugin-astro)                     |
+| `npm run format`        | Prettier, writing changes                                              |
+| `npm run format:check`  | Prettier check only (CI runs this)                                     |
+| `npm run check`         | `astro check` (TypeScript and Astro diagnostics)                       |
+| `npm test`              | Vitest unit and component tests (`tests/unit`)                         |
+| `npm run test:unit`     | Same as `npm test`, used by the pre-commit hook                        |
+| `npm run test:e2e`      | Playwright across the device matrix (`tests/e2e`), builds and previews |
 
 Run one device project with `npx playwright test --project=pixel-8`. Projects are listed in
 `playwright.config.ts`.
 
-Skill tests: `for d in .claude/skills/*/tests; do python3 -m unittest discover -s "$d"; done`.
+Skill and script tests: `for d in .claude/skills/*/tests scripts/tests; do python3 -m unittest discover -s "$d"; done`.
+
+## See real photos locally
+
+Photos are served from `gallery.paulkallarackel.com`. Until that domain is live (or when offline), local
+previews can show real photos from a local copy instead:
+
+```bash
+npm run gallery:cache   # copy the photos the site uses from R2 (needs the rclone remote r2), once
+npm run gallery:serve   # serve them at http://127.0.0.1:4330, leave this running
+npm run dev:photos      # in a second terminal: the dev server, pointed at that local server
+```
+
+`gallery:cache` copies only the 800 and 1600 WebPs, the placeholder and `meta.json` for each photo listed in
+`content/series/*.yaml` (plus the About portrait) into `.gallery-cache/` (git-ignored). It skips files it
+already has, so run it again after adding photos. Add `-- --dry-run` to see what it would copy. It only
+ever copies from R2, never writes to it. The 2400 size and download JPGs aren't copied, so those links
+stay broken locally.
+
+`dev:photos` just sets `PUBLIC_GALLERY_BASE=http://127.0.0.1:4330`. Any build can use the same variable,
+e.g. `PUBLIC_GALLERY_BASE=http://127.0.0.1:4330 npm run build`. It must be an http(s) URL, and the build
+fails if it's set on a Vercel production build (`src/lib/gallery-base.ts`).
 
 ## Layout
 

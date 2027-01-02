@@ -2,10 +2,12 @@
  * Image URLs on gallery.paulkallarackel.com (build spec §6). R2 holds, per photo, what
  * portfolio-image-sync uploads: <file>-<size>.webp for each listed size, <file>-placeholder.webp
  * and <file>.jpg. Only sizes listed in the YAML are used, so the site never asks for a missing file.
+ * Local previews can point elsewhere with PUBLIC_GALLERY_BASE (see gallery-base.ts).
  */
 import type { Image } from './content-schema';
+import { resolveGalleryBase } from './gallery-base';
 
-export const GALLERY_BASE = 'https://gallery.paulkallarackel.com';
+export const GALLERY_BASE = resolveGalleryBase(import.meta.env.PUBLIC_GALLERY_BASE, import.meta.env.VERCEL_ENV);
 
 type Photo = Pick<Image, 'file' | 'sizes'>;
 

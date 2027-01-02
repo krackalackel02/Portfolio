@@ -8,7 +8,7 @@ python3 .claude/skills/checklist/check.py
 
 # Hooks export GIT_INDEX_FILE (absolute in worktrees). Skill tests create temp repos, so clear it.
 unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE
-for d in .claude/skills/*/tests; do
+for d in .claude/skills/*/tests scripts/tests; do
   python3 -m unittest discover -s "$d" >/dev/null 2>&1 || {
     echo "pre-commit: tests failed in $d"
     python3 -m unittest discover -s "$d"
