@@ -44,13 +44,13 @@ describe('index page', () => {
     const doc = loadDocument(html);
     expect(doc.documentElement.lang).toBe('en');
     expect(doc.title).toBe('Paul Kallarackel — portfolio coming soon');
-    expect(doc.querySelector('h1')?.textContent).toBe('Paul Kallarackel — portfolio coming soon');
+    expect(doc.querySelector('h1')?.textContent).toBe('Portfolio coming soon.');
     expect(doc.querySelector('[data-testid="app-version"]')?.textContent).toMatch(VERSION_LABEL_RE);
   });
 
   it('exposes one level-1 heading and a skip link by role', async () => {
     const doc = loadDocument(await container.renderToString(Index));
-    expect(getByRole(doc.body, 'heading', { level: 1 }).textContent).toContain('Paul Kallarackel');
+    expect(getByRole(doc.body, 'heading', { level: 1 }).textContent).toContain('Portfolio coming soon');
     expect(getByRole(doc.body, 'link', { name: 'Skip to content' }).getAttribute('href')).toBe('#main');
   });
 

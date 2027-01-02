@@ -1,0 +1,57 @@
+---
+import { isEnabled } from '../../config/features';
+import { INSTAGRAM_URL, SITE_NAV, ariaCurrent } from '../lib/nav';
+import VersionLabel from './VersionLabel.astro';
+
+interface Props {
+  /** Defaults to the current URL's path. */
+  pathname?: string;
+  /** Copyright line. Phase 3 can pass it from content/site.yaml. */
+  copyright?: string;
+  /** Show the analytics privacy line. Defaults to the `analytics` flag. */
+  analytics?: boolean;
+  /** Show the Licensing link. Defaults to the `licensing` flag. */
+  licensing?: boolean;
+  /** Passed to VersionLabel; defaults to the `versionLabel` flag. */
+  versionLabel?: boolean;
+}
+
+const {
+  pathname = Astro.url.pathname,
+  copyright = '© 2027 Paul Kallarackel. All rights reserved.',
+  analytics = isEnabled('analytics'),
+  licensing = isEnabled('licensing'),
+  versionLabel,
+} = Astro.props;
+
+const links = [
+  ...SITE_NAV.filter((item) => !item.header),
+  ...(licensing ? [{ href: '/licensing', label: 'Licensing' }] : []),
+];
+const linkClass =
+  'inline-flex min-h-tap items-center px-2 text-ink lowercase underline-offset-4 hover:underline aria-[current]:underline';
+---
+
+<footer class="mt-16 flex flex-col gap-4 px-page pt-8 pb-page text-sm text-muted">
+  <nav aria-label="Footer">
+    <ul class="-mx-2 flex flex-wrap items-center gap-x-2">
+      {links.map((item) => (
+        <li>
+          <a href={item.href} aria-current={ariaCurrent(item.href, pathname)} class={linkClass}>
+            {item.label}
+          </a>
+        </li>
+      ))}
+      <li>
+        <a href={INSTAGRAM_URL} rel="me noopener" class={linkClass}>
+          Instagram
+        </a>
+      </li>
+    </ul>
+  </nav>
+  <p>{copyright}</p>
+  {analytics && (
+    <p>This site uses Cloudflare Web Analytics, which sets no cookies and doesn't track you across sites.</p>
+  )}
+  <VersionLabel enabled={versionLabel} />
+</footer>

@@ -1,5 +1,10 @@
 ---
 import '../styles/global.css';
+import fontUrl from '@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?url';
+import { isEnabled } from '../../config/features';
+import { THEME_INIT_SCRIPT } from '../lib/theme';
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
 
 interface Props {
   title: string;
@@ -7,6 +12,10 @@ interface Props {
 }
 
 const { title, description } = Astro.props;
+const themeToggle = isEnabled('themeToggle');
+
+// Latin subset only, declared here (not in global.css) so the preload and @font-face use the same hashed URL.
+const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal;font-display:swap;font-weight:100 900;src:url(${fontUrl}) format('woff2-variations');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}`;
 ---
 
 <!doctype html>
@@ -14,16 +23,34 @@ const { title, description } = Astro.props;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)" />
+    {/* Sets data-theme before first paint, so there's no flash. Only with the toggle: otherwise CSS follows the system. */}
+    {themeToggle && <script is:inline set:html={THEME_INIT_SCRIPT} />}
     <meta name="description" content={description} />
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
+    <link rel="preload" href={fontUrl} as="font" type="font/woff2" crossorigin />
+    <style is:inline set:html={fontFace}></style>
+    {/* Phase 4 adds canonical, Open Graph and the analytics snippet here; Phase 7 adds <ClientRouter />. */}
   </head>
-  <body class="bg-paper text-ink font-sans">
-    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:bg-paper focus:p-2">
+  <body class="flex min-h-svh flex-col bg-paper font-mono text-ink">
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-paper focus:px-4 focus:py-3 focus:text-ink focus:outline-2 focus:outline-ink"
+    >
       Skip to content
     </a>
-    <main id="main">
+    <Header themeToggle={themeToggle} />
+    <main id="main" tabindex="-1" class="grow px-page focus:outline-none">
       <slot />
     </main>
+    <Footer />
+    {/*
+     * MUSIC PLAYER MOUNT POINT (Phase 7). Mount <MusicPlayer transition:persist /> here, as the last
+     * child of <body>, outside <main>, so it's fixed bottom-right and persists across view-transition
+     * navigations. Not imported yet on purpose.
+     */}
   </body>
 </html>

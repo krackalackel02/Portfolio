@@ -1,0 +1,17 @@
+---
+/** The site name as a large monospace wordmark, linking home. Not a heading: each page has its own h1. */
+interface Props {
+  name?: string;
+}
+
+const { name = 'paul kallarackel' } = Astro.props;
+const onHome = Astro.url.pathname === '/';
+---
+
+<a
+  href="/"
+  class="text-wordmark inline-flex min-h-tap items-center text-ink no-underline"
+  aria-current={onHome ? 'page' : undefined}
+>
+  {name}
+</a>
