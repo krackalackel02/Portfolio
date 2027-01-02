@@ -63,7 +63,7 @@ npm run gallery:serve   # serve them at http://127.0.0.1:4330, leave this runnin
 npm run dev:photos      # in a second terminal: the dev server, pointed at that local server
 ```
 
-`gallery:cache` copies the 800, 1600 and 2400 WebPs (every size the site asks for, so a sharp screen picks the same file as in production), the placeholder and `meta.json` for each photo listed in
+`gallery:cache` copies the 400, 800, 1600 and 2400 WebPs (every size the site asks for, so a sharp screen picks the same file as in production; 400 only exists once `sync.py add-size 400` has run), the placeholder and `meta.json` for each photo listed in
 `content/series/*.yaml` (plus the About portrait) into `.gallery-cache/` (git-ignored). It skips files it
 already has, so run it again after adding photos. Add `-- --dry-run` to see what it would copy. It only
 ever copies from R2, never writes to it. Download JPGs aren't copied (they're 10–40 MB each), so download

@@ -39,11 +39,16 @@ is the R2 folder and becomes `/gallery/<slug>` and `content/series/<slug>.yaml`.
    python3 .claude/skills/portfolio-content/content.py check <slug>
    ```
    It must report 0 problems: no TODOs left, and every listed file is in R2. Once the site exists, also run the site's content validation or build.
-8. **Commit** with the `checklist` skill: `content: add <slug>` (a patch release), on a branch, never straight to `main`.
+8. **Refreshing sizes.** When `portfolio-image-sync` adds a size to photos already in R2 (`sync.py add-size`), run
+   `python3 .claude/skills/portfolio-content/content.py refresh-sizes [<slug>]`. For every listed photo it rewrites
+   only the `sizes:` line, from that photo's meta.json, and leaves every other line alone. Then run `check` and commit
+   it as `content: refresh image sizes`.
+9. **Commit** with the `checklist` skill: `content: add <slug>` (a patch release), on a branch, never straight to `main`.
 
 ## Don'ts
 
 - Never upload, delete or rename anything in R2 or Drive.
 - Never list a photo that isn't in R2, because the site would show a broken image.
-- Never overwrite the owner's existing text or alt text. Only append.
+- Never overwrite the owner's existing text or alt text. Only append. The one exception is `refresh-sizes`, which
+  rewrites `sizes:` lines from R2's meta.json and nothing else.
 - Don't rename a slug or remove a content field without a `feat!:` breaking-change commit and the owner's approval.

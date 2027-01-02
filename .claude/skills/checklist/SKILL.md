@@ -139,7 +139,7 @@ affect the change, and don't silently pick one.
   whichever layout the owner confirms.
 - **Namecheap.** It has no MCP server, and its API needs an IP allow-list. The one
   manual portal step is setting the custom nameservers.
-- **Image sizes.** The site needs `-800/-1600/-2400.webp`, `-placeholder.webp` and a
+- **Image sizes.** The site needs `-400/-800/-1600/-2400.webp`, `-placeholder.webp` and a
   full `.jpg` per photo. The `portfolio-image-sync` skill produces these. Check that
   what's in R2 matches the `sizes` listed in the YAML.
 

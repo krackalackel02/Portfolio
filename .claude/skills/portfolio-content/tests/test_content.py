@@ -99,6 +99,26 @@ class TestPure(unittest.TestCase):
         self.assertEqual(by["c"]["missing_in_r2"], ["9"])
 
 
+class TestRefreshSizes(unittest.TestCase):
+    YAML = ("kind: gig\ntitle: 'X'\nimages:\n"
+            "  - file: DSC1\n    width: 2400\n    height: 1600\n    sizes: [800, 1600, 2400]\n"
+            "    alt: 'Owner alt, with sizes: [1] in it'\n    specs:\n      iso: 200\n"
+            "  - file: DSC2\n    width: 1600\n    height: 1000\n    sizes: [800, 1600]\n    alt: 'b'\n")
+
+    def test_new_drafts_list_400_when_meta_has_it(self):
+        self.assertIn("    sizes: [400, 800, 1600, 2400]\n", content.image_yaml(meta("DSC1", sizes=[400, 800, 1600, 2400])))
+
+    def test_only_the_sizes_lines_change(self):
+        new, changed = content.refresh_sizes(self.YAML, {"DSC1": [400, 800, 1600, 2400], "DSC2": [400, 800, 1600]})
+        self.assertEqual(changed, ["DSC1", "DSC2"])
+        self.assertEqual(new, self.YAML.replace("sizes: [800, 1600, 2400]", "sizes: [400, 800, 1600, 2400]")
+                         .replace("sizes: [800, 1600]\n", "sizes: [400, 800, 1600]\n"))
+
+    def test_unchanged_or_unknown_photos_are_left_alone(self):
+        new, changed = content.refresh_sizes(self.YAML, {"DSC1": [800, 1600, 2400]})
+        self.assertEqual((new, changed), (self.YAML, []))
+
+
 class TestCommands(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp()) / "content/series"
@@ -137,6 +157,17 @@ class TestCommands(unittest.TestCase):
             self.run_main("draft", META["slug"], "--files", "NOPE")
         with self.assertRaises(SystemExit):
             self.run_main("draft", "2030-01-01-nothing")
+
+    def test_refresh_sizes_updates_existing_file_after_a_backfill(self):
+        self.run_main("draft", META["slug"])
+        path = self.dir / f"{META['slug']}.yaml"
+        before = path.read_text()
+        for m in self.r2[META["slug"]].values():
+            m["sizes"] = [400, 800, 1600, 2400]
+        _, out = self.run_main("refresh-sizes", META["slug"])
+        self.assertIn("2 photos' sizes updated", out)
+        self.assertEqual(path.read_text(), before.replace("sizes: [800, 1600, 2400]", "sizes: [400, 800, 1600, 2400]"))
+        self.assertIn("0 photos' sizes updated", self.run_main("refresh-sizes")[1])
 
     def test_check_flags_photo_missing_from_r2(self):
         self.run_main("draft", META["slug"])
