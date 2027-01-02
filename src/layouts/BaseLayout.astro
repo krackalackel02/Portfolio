@@ -62,6 +62,11 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
     <meta name="theme-color" content={THEME_COLOR.dark} media="(prefers-color-scheme: dark)" />
     {/* Sets data-theme before first paint, so there's no flash. Only with the toggle: otherwise CSS follows the system. */}
     {themeToggle && <script is:inline set:html={THEME_INIT_SCRIPT} />}
+    {/* Before <ClientRouter /> (Phase 7), so pages can claim their own popstates first (history-guard.ts). */}
+    <script>
+      import { installPopStateGuard } from '../lib/history-guard';
+      installPopStateGuard();
+    </script>
     <meta name="description" content={description} />
     <meta name="generator" content={Astro.generator} />
     <title>{fullTitle}</title>

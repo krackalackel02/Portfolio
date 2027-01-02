@@ -372,3 +372,31 @@ Owner's request: a floating "back to top" button once you've scrolled down, most
 - **Music player.** With music on (`body.pb-player`), it sits 0.5rem above the player's bar, and it hides while the expanded card is open. It also hides behind an open `<dialog>` and in print.
 - **Click.** It focuses `<main>` with `preventScroll` (no focus ring, since main has no outline), then scrolls to the top: smoothly, or instantly under reduced motion. Focus moves first because the button goes inert as it fades out.
 - **No JS.** The button is rendered `hidden` and `inert`, so without JavaScript only the footer link is there.
+
+## Phase 6: maximised photo view
+
+### A native dialog
+
+Each gig and series page has one closed `<dialog data-photo-viewer>` (`PhotoViewer.astro`), opened with `showModal()`. The browser gives the focus trap, the inert page behind and Escape. Clicking a photo link (`a[data-photo]`, see "Phase 5B") calls `preventDefault()` and opens it. Modified clicks (Cmd/Ctrl/Shift/middle) still open the raw WebP, and so does any click without JavaScript. Inside the dialog: a `03 / 24` counter, close, previous/next, the caption, the settings line plus camera and lens, download (only when the photo has `data-photo-download`) and share (with `sharePhoto`). A visually hidden live region announces "Photo 3 of 24". The dialog's accessible name is the caption, or else the alt text. Every control is at least 44×44px. The view follows the theme: paper at 97% with a 24px backdrop blur, so the text contrast is the same as on the page. Previous/next sit beside the photo from md, and in the bottom row on phones. The ends don't wrap: the first and last photo's arrow is `aria-disabled` (not `disabled`, which would drop focus out of the dialog).
+
+### Images
+
+The photo shows straight away from what the grid already loaded (`currentSrc`), or else the blurred placeholder. Then the size that fits the screen loads in an off-screen `<img>` with the grid's `srcset` and a `sizes` of the drawn width (`containedWidth`: `object-fit: contain` inside the safe areas), and replaces it once decoded. On a 1440px laptop at 2× that's the 2400, on a phone the 1600. The previous and next photos preload the same way. If the load fails, the grid image stays.
+
+### URL state and the ClientRouter
+
+Opening from a click pushes `?photo=<file>`. Moving between photos replaces it, and closing goes back (or, for a deep link, replaces the entry with the plain page URL). Both pass the current `history.state` along, so Astro's router keeps its index on these entries and a later Back from another page into `?photo=` still works. Opening a page with `?photo=<file>` opens that photo. An unknown file is ignored.
+
+Back between these entries must not reach the router, which would fetch and swap the same page. A capture listener on window doesn't work: Chromium runs a window's `popstate` listeners in the order they were added, capture or not. So `history-guard.ts` adds one `popstate` listener from a module script in BaseLayout's `<head>`, ahead of where `<ClientRouter />` goes (module scripts run in document order). It dispatches a cancelable `history:claim` event, and stops the popstate when someone cancels it. The view cancels it for moves between its own page's entries. Checked with #14 merged in: Back closes the dialog with no `astro:before-preparation`. Rejected: hash URLs (the spec says `?photo=`), and null-state entries (the router ignores them, which breaks Back into a photo from another page).
+
+### Lazy loading
+
+The page ships only `photo-view-boot.ts` (about 1.7 KB gzipped, with the guard and lifecycle). The view itself (`photo-viewer.ts`, about 3.9 KB gzipped) loads with `import()` on the first pointerdown or focus on a photo, or at once for a deep link. The init uses `onPage('[data-gallery-photos]', …)`. `src/lib/lifecycle.ts` is a byte-for-byte copy of the file in #14, so the two merge cleanly.
+
+### Gestures, keys and music
+
+Touch and pen swipes use pointer events on the photo (`touch-action: none`): left/right move, down closes, with a distance or flick-velocity threshold (`classifySwipe`). A second finger cancels. Pinch and double-tap zoom are skipped for now: the download gives the full-size file. Keys: ←/→ move, Escape closes, and with `shortcuts` on, `i` toggles the info, `d` downloads, `s` shares and `?` shows the list. On close, focus goes to the photo the visitor was last on. That's the opening photo unless they moved. Opening dispatches `photo-open` with the page's `data-music` (`readPageMusic`). It's harmless when the player is off or missing. The dialog fades in and out (CSS `@starting-style`). Reduced motion sets the durations to 0.
+
+### Left out
+
+There's no "Go to the gig page" link: the view only opens on the gig's own page, so close does that. There's no backdrop-click close either, since the photo fills the stage. The grid's hover specs panel isn't here: the view shows the full settings instead.

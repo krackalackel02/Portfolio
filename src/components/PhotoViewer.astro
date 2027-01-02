@@ -1,0 +1,233 @@
+---
+/**
+ * The maximised photo view's markup (build spec §7): a closed native `<dialog>`, filled and opened
+ * by src/lib/photo-viewer.ts (loaded on first use by photo-view-boot.ts). Closed, it renders nothing
+ * and isn't in the accessibility tree, so pages without JavaScript are unchanged.
+ *
+ * Layout: counter and close at the top, the photo in the middle (contained, never cropped, inside the
+ * safe areas), caption and settings below. Previous/next sit beside the photo from md, and in the
+ * bottom row with download and share on phones. Download shows only for photos that allow it; share
+ * only with `sharePhoto` on. Every control is at least 44×44px.
+ */
+import { isEnabled } from '../../config/features';
+
+const share = isEnabled('sharePhoto');
+const shortcuts = isEnabled('shortcuts');
+const button =
+  'inline-flex min-h-tap min-w-tap items-center justify-center px-2 underline-offset-4 decoration-1 hover:underline';
+const SHORTCUTS = [
+  ['← →', 'previous, next'],
+  ['esc', 'close'],
+  ['i', 'show or hide the info'],
+  ['d', 'download'],
+  ['s', 'share'],
+  ['?', 'show or hide this list'],
+] as const;
+---
+
+<dialog class="photo-viewer text-sm" aria-label="Photo" data-photo-viewer data-shortcuts={String(shortcuts)}>
+  <p class="pv-counter flex min-h-tap items-center tabular-nums" data-pv-counter></p>
+  <button type="button" class:list={[button, 'pv-close']} data-pv-close>
+    close
+  </button>
+
+  <div class="pv-stage" data-pv-stage>
+    <div class="pv-frame" data-pv-frame>
+      <img class="pv-placeholder" alt="" aria-hidden="true" hidden data-pv-placeholder />
+      <img class="pv-image" alt="" hidden decoding="async" data-pv-image />
+    </div>
+  </div>
+
+  <button type="button" class:list={[button, 'pv-prev text-lg']} data-pv-prev>
+    <span aria-hidden="true">←</span>
+    <span class="sr-only">Previous photo</span>
+  </button>
+  <button type="button" class:list={[button, 'pv-next text-lg']} data-pv-next>
+    <span aria-hidden="true">→</span>
+    <span class="sr-only">Next photo</span>
+  </button>
+
+  <div class="pv-info flex flex-col gap-0.5 leading-relaxed" data-pv-info>
+    <p hidden data-pv-caption></p>
+    <p class="text-muted" hidden data-pv-specs></p>
+    <p class="text-muted" hidden data-pv-camera></p>
+  </div>
+
+  <div class="pv-actions flex flex-wrap items-center justify-center gap-x-2 md:justify-end">
+    {isEnabled('download') && (
+      <a class={button} download hidden data-pv-download>
+        download
+      </a>
+    )}
+    {share && (
+      <button type="button" class={button} data-pv-share>
+        share
+      </button>
+    )}
+    <span class="pv-status text-muted" role="status" data-pv-status></span>
+  </div>
+
+  <p class="sr-only" role="status" data-pv-live></p>
+
+  {shortcuts && (
+    <div class="pv-help border border-line bg-paper p-4" hidden data-pv-help>
+      <p class="mb-2">keyboard shortcuts</p>
+      <dl class="grid grid-cols-[4rem_1fr] gap-x-4 gap-y-1">
+        {SHORTCUTS.map(([key, action]) => (
+          <>
+            <dt>
+              <kbd>{key}</kbd>
+            </dt>
+            <dd class="text-muted">{action}</dd>
+          </>
+        ))}
+      </dl>
+    </div>
+  )}
+</dialog>
+
+<style>
+  /* No page scroll behind the open view. */
+  :global(html:has(dialog[data-photo-viewer][open])) {
+    overflow: hidden;
+  }
+
+  .photo-viewer {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    color: var(--color-ink);
+    /* Dims and blurs the page behind (spec §7, §12: blur only on the overlay). */
+    background: color-mix(in srgb, var(--color-paper) 97%, transparent);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+    padding: max(0.5rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right))
+      max(0.5rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
+    /* Fade in and out. Reduced motion sets the durations to 0 (global.css). */
+    opacity: 0;
+    transition:
+      opacity var(--duration-base) var(--ease-gentle),
+      display var(--duration-base) allow-discrete,
+      overlay var(--duration-base) allow-discrete;
+  }
+  .photo-viewer::backdrop {
+    background: transparent;
+  }
+  .photo-viewer[open] {
+    opacity: 1;
+    display: grid;
+    grid-template:
+      'count . close' auto
+      'stage stage stage' minmax(0, 1fr)
+      'info info info' auto
+      'prev actions next' auto
+      / auto minmax(0, 1fr) auto;
+    column-gap: 0.5rem;
+    row-gap: 0.5rem;
+  }
+  @starting-style {
+    .photo-viewer[open] {
+      opacity: 0;
+    }
+  }
+  @media (width >= 48rem) {
+    .photo-viewer[open] {
+      grid-template:
+        'count actions close' auto
+        'prev stage next' minmax(0, 1fr)
+        'info info info' auto
+        / auto minmax(0, 1fr) auto;
+      column-gap: 1rem;
+    }
+  }
+
+  .pv-counter {
+    grid-area: count;
+    padding-inline: 0.5rem;
+  }
+  .pv-close {
+    grid-area: close;
+  }
+  .pv-prev {
+    grid-area: prev;
+    align-self: center;
+  }
+  .pv-next {
+    grid-area: next;
+    align-self: center;
+  }
+  .pv-prev[aria-disabled='true'],
+  .pv-next[aria-disabled='true'] {
+    color: var(--color-muted);
+    cursor: default;
+    text-decoration: none;
+  }
+  .pv-info {
+    grid-area: info;
+    padding-inline: 0.5rem;
+    text-align: center;
+  }
+  .pv-actions {
+    grid-area: actions;
+  }
+  .pv-status:empty {
+    display: none;
+  }
+
+  .pv-stage {
+    grid-area: stage;
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+    /* Swipes are ours (pointer events), not the browser's scroll or zoom. */
+    touch-action: none;
+  }
+  .pv-frame {
+    position: absolute;
+    inset: 0;
+    transition: transform var(--duration-base) var(--ease-gentle);
+  }
+  .pv-frame.is-dragging {
+    transition: none;
+  }
+  @starting-style {
+    .photo-viewer[open] .pv-frame {
+      transform: scale(0.98);
+    }
+  }
+  .pv-image,
+  .pv-placeholder {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+  .pv-placeholder {
+    filter: blur(24px);
+  }
+  .pv-image[hidden],
+  .pv-placeholder[hidden] {
+    display: none;
+  }
+
+  .pv-help {
+    position: absolute;
+    left: 50%;
+    bottom: max(5rem, env(safe-area-inset-bottom));
+    translate: -50% 0;
+    width: min(22rem, calc(100% - 2rem));
+  }
+  .pv-help[hidden] {
+    display: none;
+  }
+</style>

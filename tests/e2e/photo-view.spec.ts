@@ -1,0 +1,234 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+// The maximised photo view (build spec §7) on a real gig page, on every device project.
+const SLUG = '2026-11-29-concert-elmiene';
+const PATH = `/gallery/${SLUG}/`;
+
+const photos = (page: Page) => page.locator('[data-gallery-photos] a[data-photo]');
+const viewer = (page: Page) => page.getByRole('dialog');
+
+async function openPhoto(page: Page, index: number) {
+  const link = photos(page).nth(index);
+  await link.scrollIntoViewIfNeeded();
+  await link.click();
+  await expect(viewer(page)).toBeVisible();
+  // Past the fade-in, so contrast checks see the final colours.
+  await expect(viewer(page)).toHaveCSS('opacity', '1');
+  return link;
+}
+
+test.describe('photo view', () => {
+  test('opens the clicked photo with its counter, caption and controls, and sets ?photo=', async ({ page }) => {
+    await page.goto(PATH);
+    const link = await openPhoto(page, 2);
+    const file = await link.getAttribute('data-photo-file');
+    await expect(page).toHaveURL(new RegExp(`\\?photo=${file}$`));
+    const dialog = viewer(page);
+    await expect(dialog.locator('[data-pv-counter]')).toHaveText('03 / 16');
+    await expect(dialog.getByRole('status').filter({ hasText: /^Photo/ })).toHaveText('Photo 3 of 16');
+    await expect(dialog.getByRole('button', { name: 'close' })).toBeFocused();
+    await expect(dialog.getByRole('button', { name: 'Previous photo' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Next photo' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'share' })).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'download' })).toHaveAttribute(
+      'href',
+      (await link.getAttribute('data-photo-download'))!,
+    );
+    await expect(dialog.locator('[data-pv-specs]')).toHaveText(/f\/\d/);
+    // The dialog is named after the photo.
+    const alt = await link.locator('img[srcset]').getAttribute('alt');
+    await expect(dialog).toHaveAttribute('aria-label', alt!);
+  });
+
+  test('every control is at least 44×44px and the photo area fits the screen', async ({ page }) => {
+    await page.goto(PATH);
+    await openPhoto(page, 0);
+    const dialog = viewer(page);
+    for (const name of ['close', 'Previous photo', 'Next photo', 'share']) {
+      const box = (await dialog.getByRole('button', { name }).boundingBox())!;
+      expect(box.width, name).toBeGreaterThanOrEqual(44);
+      expect(box.height, name).toBeGreaterThanOrEqual(44);
+    }
+    const box = (await dialog.locator('[data-pv-stage]').boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test('arrow keys move between photos without adding history, and Escape closes and returns focus', async ({
+    page,
+  }) => {
+    await page.goto(PATH);
+    await openPhoto(page, 0);
+    const counter = viewer(page).locator('[data-pv-counter]');
+    const length = await page.evaluate(() => history.length);
+    await page.keyboard.press('ArrowRight');
+    await expect(counter).toHaveText('02 / 16');
+    await page.keyboard.press('ArrowRight');
+    await expect(counter).toHaveText('03 / 16');
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter).toHaveText('02 / 16');
+    await expect(page).toHaveURL(new RegExp(`\\?photo=${await photos(page).nth(1).getAttribute('data-photo-file')}$`));
+    expect(await page.evaluate(() => history.length)).toBe(length);
+    await page.keyboard.press('Escape');
+    await expect(viewer(page)).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`${PATH}$`));
+    // Focus goes back to the photo the visitor was looking at.
+    await expect(photos(page).nth(1)).toBeFocused();
+  });
+
+  test('the close button closes and returns focus to the opening photo', async ({ page }) => {
+    await page.goto(PATH);
+    const link = await openPhoto(page, 4);
+    await viewer(page).getByRole('button', { name: 'close' }).click();
+    await expect(viewer(page)).toBeHidden();
+    await expect(link).toBeFocused();
+    await expect(page).toHaveURL(new RegExp(`${PATH}$`));
+  });
+
+  test('Back closes the view in the same document, and Forward reopens it', async ({ page }) => {
+    await page.goto(PATH);
+    // A marker for a full reload, and a count of router navigations (Astro's ClientRouter fires
+    // astro:before-preparation for each), so the test holds with or without the router.
+    await page.evaluate(() => {
+      const w = window as unknown as { marker: number; routed: number };
+      w.marker = 1;
+      w.routed = 0;
+      document.addEventListener('astro:before-preparation', () => w.routed++);
+    });
+    const link = await openPhoto(page, 1);
+    await page.goBack();
+    await expect(viewer(page)).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`${PATH}$`));
+    await expect(link).toBeFocused();
+    // No page load happened: the marker set before opening is still there.
+    expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1);
+    await page.goForward();
+    await expect(viewer(page)).toBeVisible();
+    await expect(viewer(page).locator('[data-pv-counter]')).toHaveText('02 / 16');
+    await viewer(page).getByRole('button', { name: 'close' }).click();
+    await expect(viewer(page)).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`${PATH}$`));
+    expect(await page.evaluate(() => (window as unknown as { routed: number }).routed)).toBe(0);
+  });
+
+  test('a shared link opens that photo on load', async ({ page }) => {
+    await page.goto(PATH);
+    const file = await photos(page).nth(5).getAttribute('data-photo-file');
+    await page.goto(`${PATH}?photo=${file}`);
+    await expect(viewer(page)).toBeVisible();
+    await expect(viewer(page).locator('[data-pv-counter]')).toHaveText('06 / 16');
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(new RegExp(`${PATH}$`));
+    await expect(photos(page).nth(5)).toBeFocused();
+  });
+
+  test('share copies the link when the Web Share API is missing', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+      const copied: string[] = [];
+      (window as unknown as { copied: string[] }).copied = copied;
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: async (text: string) => void copied.push(text) },
+        configurable: true,
+      });
+    });
+    await page.goto(PATH);
+    const link = await openPhoto(page, 0);
+    await viewer(page).getByRole('button', { name: 'share' }).click();
+    await expect(viewer(page).getByRole('status').filter({ hasText: 'Link copied' })).toBeVisible();
+    const copied = await page.evaluate(() => (window as unknown as { copied: string[] }).copied);
+    expect(copied).toEqual([new URL(`${PATH}?photo=${await link.getAttribute('data-photo-file')}`, page.url()).href]);
+  });
+
+  test('swipes move between photos and swipe down closes (touch)', async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, 'touch devices only');
+    await page.goto(PATH);
+    await openPhoto(page, 0);
+    const counter = viewer(page).locator('[data-pv-counter]');
+    const stage = viewer(page).locator('[data-pv-stage]');
+    const swipe = (dx: number, dy: number) =>
+      stage.evaluate(
+        (el, [dx, dy]) => {
+          const r = el.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const y = r.top + r.height / 2;
+          const fire = (type: string, px: number, py: number) =>
+            el.dispatchEvent(
+              new PointerEvent(type, {
+                pointerId: 7,
+                pointerType: 'touch',
+                isPrimary: true,
+                clientX: px,
+                clientY: py,
+                bubbles: true,
+              }),
+            );
+          fire('pointerdown', x, y);
+          fire('pointermove', x + dx! / 2, y + dy! / 2);
+          fire('pointerup', x + dx!, y + dy!);
+        },
+        [dx, dy],
+      );
+    await swipe(-150, 0);
+    await expect(counter).toHaveText('02 / 16');
+    await swipe(150, 0);
+    await expect(counter).toHaveText('01 / 16');
+    await swipe(0, 200);
+    await expect(viewer(page)).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`${PATH}$`));
+  });
+
+  test('a modified click still opens the raw image (no view)', async ({ page, browserName, isMobile }) => {
+    test.skip(isMobile, 'no modifier clicks on phones');
+    await page.goto(PATH);
+    const link = photos(page).first();
+    const modifier = browserName === 'webkit' ? 'Meta' : 'Control';
+    const [popup] = await Promise.all([
+      page
+        .context()
+        .waitForEvent('page', { timeout: 5000 })
+        .catch(() => null),
+      link.click({ modifiers: [modifier] }),
+    ]);
+    await expect(viewer(page)).toBeHidden();
+    await popup?.close();
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`has no serious or critical axe violations while open in the ${colorScheme} theme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.goto(PATH);
+      await openPhoto(page, 0);
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      const blocking = violations
+        .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+        .map((v) => `${v.id}: ${v.help}`);
+      expect(blocking).toEqual([]);
+    });
+  }
+});
+
+test.describe('photo view without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('a photo link goes straight to the full-size WebP', async ({ page }) => {
+    await page.goto(PATH);
+    const link = photos(page).first();
+    const href = await link.getAttribute('href');
+    expect(href).toMatch(/\.webp$/);
+    await expect(page.locator('dialog[data-photo-viewer]')).toBeHidden();
+    // Follow the link without loading the (remote) image.
+    let requested = '';
+    await page.route('**/*.webp', (route) => {
+      if (route.request().isNavigationRequest()) requested = route.request().url();
+      return route.fulfill({ status: 200, contentType: 'image/webp', body: '' });
+    });
+    await link.click();
+    await expect.poll(() => requested).toBe(href);
+  });
+});
