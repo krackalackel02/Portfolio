@@ -82,4 +82,6 @@ export default defineConfig({
       'import.meta.env.PUBLIC_APP_VERSION': JSON.stringify(appVersion),
     },
   },
+  // Same for stylesheets: always a file, never an inline <style> (the default 'auto' inlines small ones).
+  build: { inlineStylesheets: 'never' },
 });

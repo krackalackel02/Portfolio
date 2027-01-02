@@ -13,7 +13,7 @@ export const CSP_REPORT_ONLY = 'Content-Security-Policy-Report-Only';
 export const CSP_ENFORCED = 'Content-Security-Policy';
 
 /** `<script type>` values that browsers run, so CSP applies. Anything else (application/json, ld+json) is data. */
-const EXECUTABLE_SCRIPT_TYPES = new Set([
+export const EXECUTABLE_SCRIPT_TYPES: ReadonlySet<string> = new Set([
   '',
   'module',
   'importmap',
@@ -47,7 +47,8 @@ function attr(attrs: string, name: string): string | undefined {
  * and needs no parser dependency. Comments are removed first so commented-out markup isn't counted.
  */
 export function extractInline(html: string): InlineBlocks {
-  const source = html.replace(/<!--[\s\S]*?-->/g, '');
+  // The HTML parser turns CRLF and lone CR into LF before the browser hashes a block, so do the same.
+  const source = html.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '');
   const scripts: string[] = [];
   const styles: string[] = [];
   for (const m of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {

@@ -2,34 +2,34 @@
 
 Vercel sends these headers on every page. They're set in `vercel.json` (the `source: "/(.*)"` rule), and `tests/unit/security-headers.test.ts` checks each one.
 
-| Header                                | What it does                                                                                                                                                                |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Strict-Transport-Security`           | Browsers only use HTTPS for this site (and its subdomains, such as `dev.`) for two years. Not `preload`, which is hard to undo.                                             |
-| `X-Content-Type-Options`              | `nosniff`: browsers trust the file type the server sends and never guess, so an image can't be run as a script.                                                             |
-| `Referrer-Policy`                     | Other sites see only `https://portfolio.paulkallarackel.com` when someone follows a link out, never the full page address.                                                  |
-| `X-Frame-Options`                     | `DENY`: no other site can show these pages in a frame (stops clickjacking). Older browsers read this one.                                                                   |
-| `Content-Security-Policy`             | Only `frame-ancestors 'none'`, the modern, enforced version of `X-Frame-Options`.                                                                                           |
-| `Permissions-Policy`                  | Turns off the camera, microphone, location, payments, USB and other device features. Only autoplay and encrypted media are allowed, for the Spotify player's frame.         |
-| `Content-Security-Policy-Report-Only` | The full allow-list of where scripts, styles, images, frames and requests may come from. Report-only: browsers log what would be blocked in the console, but block nothing. |
+| Header                                | What it does                                                                                                                                                                                                                                  |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Strict-Transport-Security`           | For two years, browsers only use HTTPS for `portfolio.paulkallarackel.com` and hosts under it, such as `dev.portfolio.`. It doesn't cover `gallery.` or `contact.`, which are siblings, not subdomains. Not `preload`, which is hard to undo. |
+| `X-Content-Type-Options`              | `nosniff`: browsers trust the file type the server sends and never guess, so an image can't be run as a script.                                                                                                                               |
+| `Referrer-Policy`                     | Other sites see only `https://portfolio.paulkallarackel.com` when someone follows a link out, never the full page address.                                                                                                                    |
+| `X-Frame-Options`                     | `DENY`: no other site can show these pages in a frame (stops clickjacking). Older browsers read this one.                                                                                                                                     |
+| `Content-Security-Policy`             | Only `frame-ancestors 'none'`, the modern, enforced version of `X-Frame-Options`.                                                                                                                                                             |
+| `Permissions-Policy`                  | Turns off the camera, microphone, location, payments, USB and other device features. Only autoplay and encrypted media are allowed, for the Spotify player's frame.                                                                           |
+| `Content-Security-Policy-Report-Only` | The full allow-list of where scripts, styles, images, frames and requests may come from. Report-only: browsers log what would be blocked in the console, but block nothing.                                                                   |
 
 ## The Content Security Policy
 
-| Directive         | Allows                                                                                                      |
-| ----------------- | ----------------------------------------------------------------------------------------------------------- |
-| `default-src`     | `'self'`: anything not listed below comes from the site itself.                                             |
-| `script-src`      | The site, the Spotify IFrame API (`open.spotify.com`), Turnstile (`challenges.cloudflare.com`), and hashes. |
-| `style-src`       | The site's stylesheet and the inline `@font-face` rule, by hash.                                            |
-| `style-src-attr`  | `'none'`: no `style="…"` attributes (see below).                                                            |
-| `img-src`         | The site and `gallery.paulkallarackel.com`.                                                                 |
-| `font-src`        | The site.                                                                                                   |
-| `connect-src`     | The site, the contact Worker (`contact.`) and analytics (`stats.`).                                         |
-| `frame-src`       | The Spotify player and the Turnstile widget.                                                                |
-| `object-src`      | `'none'`: no plugins.                                                                                       |
-| `base-uri`        | `'self'`: a page can't be tricked into loading its links from elsewhere.                                    |
-| `form-action`     | The site and the contact Worker, the only place a form posts to.                                            |
-| `frame-ancestors` | `'none'`: no framing, same as above.                                                                        |
+| Directive         | Allows                                                                                                                                                                                       |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `default-src`     | `'self'`: anything not listed below comes from the site itself.                                                                                                                              |
+| `script-src`      | The site, the Spotify IFrame API (`open.spotify.com` serves the loader, which injects the real script from `embed-cdn.spotifycdn.com`), Turnstile (`challenges.cloudflare.com`), and hashes. |
+| `style-src`       | The site's stylesheet and the inline `@font-face` rule, by hash.                                                                                                                             |
+| `style-src-attr`  | `'none'`: no `style="…"` attributes (see below).                                                                                                                                             |
+| `img-src`         | The site and `gallery.paulkallarackel.com`.                                                                                                                                                  |
+| `font-src`        | The site.                                                                                                                                                                                    |
+| `connect-src`     | The site, the contact Worker (`contact.`) and analytics (`stats.`).                                                                                                                          |
+| `frame-src`       | The Spotify player and the Turnstile widget.                                                                                                                                                 |
+| `object-src`      | `'none'`: no plugins.                                                                                                                                                                        |
+| `base-uri`        | `'self'`: a page can't be tricked into loading its links from elsewhere.                                                                                                                     |
+| `form-action`     | The site and the contact Worker, the only place a form posts to.                                                                                                                             |
+| `frame-ancestors` | `'none'`: no framing, same as above.                                                                                                                                                         |
 
-There's no `'unsafe-inline'` or `'unsafe-eval'` anywhere. The two inline blocks in `BaseLayout.astro`, the theme script and the `@font-face` style, are allowed by their SHA-256 hashes. Bundled scripts and CSS are never inlined (`build.assetsInlineLimit: 0` in `astro.config.ts`), so they load from the site as files and need no hash.
+There's no `'unsafe-inline'` or `'unsafe-eval'` anywhere. The two inline blocks in `BaseLayout.astro`, the theme script and the `@font-face` style, are allowed by their SHA-256 hashes. Bundled scripts and CSS are never inlined (`vite.build.assetsInlineLimit: 0` and `build.inlineStylesheets: 'never'` in `astro.config.ts`), so they load from the site as files and need no hash.
 
 ### Keeping the hashes right
 
@@ -39,6 +39,8 @@ Changing an inline block changes its hash. After `npm run build`:
 - `npm run csp:write` rewrites the hashes in `vercel.json` from the build. Commit the result.
 
 `tests/e2e/security.spec.ts` serves each built page with the real `vercel.json` headers (`astro preview` doesn't send them) and fails if the browser reports a violation, in Chromium and WebKit.
+
+Astro also writes some inline blocks itself, and they need hashes too: the `<style>` that scopes a `transition:name` or `transition:persist` element (the music player), and the `astro-island` loader script if a framework component is ever hydrated. Astro generates these, so their text, and so their hash, can change when Astro is upgraded or a transition is added. CI's `csp:check` then fails with "inline style … isn't in style-src": run `npm run build && npm run csp:write` and commit `vercel.json`. The same applies when two PRs that both change inline blocks merge: whichever merges second refreshes the hashes.
 
 An inline block must be the same in every build. Don't put the version, commit or an environment value in one, or its hash changes on every deploy.
 

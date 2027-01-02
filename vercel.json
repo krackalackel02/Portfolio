@@ -35,7 +35,7 @@
         },
         {
           "key": "Content-Security-Policy-Report-Only",
-          "value": "default-src 'self'; script-src 'self' https://open.spotify.com https://challenges.cloudflare.com 'sha256-L2sLHpXCT+BTMhF5ILxBsqxxLRAiTqWBzHPy5XwD5nk='; style-src 'self' 'sha256-HjA1A6K5MnyBF6kAQrvvvt/W0U47R9gk18AdAs10gOY='; style-src-attr 'none'; img-src 'self' https://gallery.paulkallarackel.com; font-src 'self'; connect-src 'self' https://contact.paulkallarackel.com https://stats.paulkallarackel.com; frame-src https://open.spotify.com https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self' https://contact.paulkallarackel.com; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self' https://open.spotify.com https://embed-cdn.spotifycdn.com https://challenges.cloudflare.com 'sha256-L2sLHpXCT+BTMhF5ILxBsqxxLRAiTqWBzHPy5XwD5nk='; style-src 'self' 'sha256-HjA1A6K5MnyBF6kAQrvvvt/W0U47R9gk18AdAs10gOY='; style-src-attr 'none'; img-src 'self' https://gallery.paulkallarackel.com; font-src 'self'; connect-src 'self' https://contact.paulkallarackel.com https://stats.paulkallarackel.com; frame-src https://open.spotify.com https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self' https://contact.paulkallarackel.com; frame-ancestors 'none'"
         }
       ]
     }

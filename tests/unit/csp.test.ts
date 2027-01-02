@@ -21,6 +21,12 @@ describe('extractInline', () => {
     expect(found.styles).toEqual(['p{color:red}', '']);
   });
 
+  it('normalises CRLF and lone CR to LF, as the HTML parser does before hashing', () => {
+    const found = extractInline('<script>a()\r\nb()\rc()</script><style>p{}\r\n</style>');
+    expect(found.scripts).toEqual(['a()\nb()\nc()']);
+    expect(found.styles).toEqual(['p{}\n']);
+  });
+
   it('ignores commented-out markup', () => {
     expect(extractInline('<!-- <script>x()</script> --><p>hi</p>').scripts).toEqual([]);
   });

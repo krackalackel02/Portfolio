@@ -16,6 +16,10 @@ const args = process.argv.slice(2);
 const write = args.includes('--write');
 const dirFlag = args.indexOf('--dir');
 const dir = dirFlag >= 0 ? args[dirFlag + 1] : 'dist';
+if (!dir || dir.startsWith('--')) {
+  console.error('Usage: node scripts/csp-hashes.ts [--write] [--dir <build folder>]');
+  process.exit(1);
+}
 const configPath = 'vercel.json';
 
 function htmlFiles(folder: string): string[] {

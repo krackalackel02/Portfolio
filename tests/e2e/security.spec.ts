@@ -1,9 +1,16 @@
-import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { isEnabled } from '../../config/features';
-import { parsePolicy, policyHeader, siteHeaders, type VercelConfig } from '../../scripts/csp.ts';
+import {
+  EXECUTABLE_SCRIPT_TYPES,
+  cspHash,
+  parsePolicy,
+  policyHeader,
+  siteHeaders,
+  type VercelConfig,
+} from '../../scripts/csp.ts';
 
 /*
  * `astro preview` doesn't send vercel.json's headers, so these tests add them to every page response
@@ -17,12 +24,17 @@ const policy = parsePolicy(policyHeader(config).value);
 
 /** Every built page as a URL path: dist/index.html → /, dist/about/index.html → /about/. */
 function builtRoutes(): string[] {
+  // Tests are listed before Playwright's web server builds the site, so on a clean checkout build it
+  // here first. Workers load this file after the server is up, when dist/ already exists.
+  if (!existsSync('dist/index.html')) execSync('npm run build', { stdio: 'inherit' });
   return readdirSync('dist', { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() && e.name.endsWith('.html'))
     .map((e) => relative('dist', join(e.parentPath, e.name)).split(sep).join('/'))
     .map((f) => `/${f.replace(/(^|\/)index\.html$/, '$1')}`)
     .sort();
 }
+
+const ROUTES = builtRoutes();
 
 type Violation = { directive: string; blocked: string; sample: string };
 
@@ -67,36 +79,32 @@ test.beforeEach(() => {
 });
 
 test.describe('content security policy', () => {
-  test('every built page loads with no violations', async ({ page }) => {
-    await withVercelHeaders(page);
-    const routes = builtRoutes();
-    expect(routes.length).toBeGreaterThan(0);
-    for (const route of routes) {
+  for (const route of ROUTES) {
+    test(`${route} loads with no violations`, async ({ page }) => {
+      await withVercelHeaders(page);
       const response = await page.goto(route);
-      expect(response?.headers()['content-security-policy-report-only'], route).toBe(
+      expect(response?.headers()['content-security-policy-report-only']).toBe(
         headers['content-security-policy-report-only'],
       );
       await page.waitForLoadState('load');
-      expect(failing(await violations(page), route), route).toEqual([]);
-    }
-  });
+      expect(failing(await violations(page), route)).toEqual([]);
+    });
 
-  test('every inline script and style on each page has its hash in the policy', async ({ page }) => {
-    const scriptSrc = policy.get('script-src') ?? [];
-    const styleSrc = policy.get('style-src') ?? [];
-    const hash = (text: string) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
-    for (const route of builtRoutes()) {
+    test(`${route} has a hash in the policy for every inline script and style`, async ({ page }) => {
       await page.goto(route);
-      const inline = await page.evaluate(() => ({
-        scripts: [...document.querySelectorAll('script:not([src])')]
-          .filter((s) => ['', 'module', 'text/javascript'].includes(s.getAttribute('type') ?? ''))
-          .map((s) => s.textContent ?? ''),
-        styles: [...document.querySelectorAll('style')].map((s) => s.textContent ?? ''),
-      }));
-      for (const s of inline.scripts) expect(scriptSrc, `${route} script`).toContain(hash(s));
-      for (const s of inline.styles) expect(styleSrc, `${route} style`).toContain(hash(s));
-    }
-  });
+      const inline = await page.evaluate(
+        (types) => ({
+          scripts: [...document.querySelectorAll('script:not([src])')]
+            .filter((s) => types.includes((s.getAttribute('type') ?? '').trim().toLowerCase()))
+            .map((s) => s.textContent ?? ''),
+          styles: [...document.querySelectorAll('style')].map((s) => s.textContent ?? ''),
+        }),
+        [...EXECUTABLE_SCRIPT_TYPES],
+      );
+      for (const s of inline.scripts) expect(policy.get('script-src'), 'inline script').toContain(cspHash(s));
+      for (const s of inline.styles) expect(policy.get('style-src'), 'inline style').toContain(cspHash(s));
+    });
+  }
 
   test('the check catches an inline script with no hash, and a style attribute', async ({ page }) => {
     await withVercelHeaders(page);

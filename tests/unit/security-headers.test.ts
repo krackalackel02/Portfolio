@@ -65,7 +65,8 @@ describe('content security policy', () => {
     const turnstile = 'https://challenges.cloudflare.com';
     const hosts = (name: string) => (csp.get(name) ?? []).filter((s) => !s.startsWith("'sha"));
     expect(hosts('default-src')).toEqual(["'self'"]);
-    expect(hosts('script-src')).toEqual(["'self'", spotify, turnstile]);
+    // The IFrame API loader at open.spotify.com injects the real script from Spotify's CDN.
+    expect(hosts('script-src')).toEqual(["'self'", spotify, 'https://embed-cdn.spotifycdn.com', turnstile]);
     expect(hosts('style-src')).toEqual(["'self'"]);
     // style="…" attributes are reported now and blocked once enforced; docs/SECURITY.md has the follow-up.
     expect(hosts('style-src-attr')).toEqual(["'none'"]);
