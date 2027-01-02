@@ -63,11 +63,12 @@ npm run gallery:serve   # serve them at http://127.0.0.1:4330, leave this runnin
 npm run dev:photos      # in a second terminal: the dev server, pointed at that local server
 ```
 
-`gallery:cache` copies only the 800 and 1600 WebPs, the placeholder and `meta.json` for each photo listed in
+`gallery:cache` copies the 800, 1600 and 2400 WebPs (every size the site asks for, so a sharp screen picks the same file as in production), the placeholder and `meta.json` for each photo listed in
 `content/series/*.yaml` (plus the About portrait) into `.gallery-cache/` (git-ignored). It skips files it
 already has, so run it again after adding photos. Add `-- --dry-run` to see what it would copy. It only
-ever copies from R2, never writes to it. The 2400 size and download JPGs aren't copied, so those links
-stay broken locally.
+ever copies from R2, never writes to it. Download JPGs aren't copied (they're 10–40 MB each), so download
+links stay broken locally. Use `-- --sizes 800,1600` for a smaller cache; a missing size then falls back to
+the next smaller one.
 
 `dev:photos` just sets `PUBLIC_GALLERY_BASE=http://127.0.0.1:4330`. Any build can use the same variable,
 e.g. `PUBLIC_GALLERY_BASE=http://127.0.0.1:4330 npm run build`. It must be an http(s) URL, and the build

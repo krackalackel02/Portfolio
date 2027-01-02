@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import { deflateSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
 
 const SITE = 'https://portfolio.paulkallarackel.com';
@@ -42,6 +43,7 @@ for (const route of ROUTES) {
     });
 
     test('its photo is eager, high priority and has width and height', async ({ page }) => {
+      await stubGallery(page);
       await page.goto(route.path);
       const img = page.locator('main img[srcset]').first();
       await expect(img).toHaveAttribute('width', /^\d+$/);
@@ -78,6 +80,96 @@ test('the sitemap lists each route at its canonical URL', async ({ page, request
     const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
     expect(locs).toContain(canonical);
   }
+});
+
+/**
+ * A 1600×1 grey PNG stands in for every photo (CI has none). It's as wide as a real 1600 file, so the
+ * browser's density-corrected naturalWidth stays above 0 (a 1×1 image listed as 1600w rounds to 0).
+ */
+function stubPng(width = 1600): Buffer {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf: Buffer) => {
+    let c = 0xffffffff;
+    for (const byte of buf) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc(body), body.length + 4);
+    return out;
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(1, 4);
+  ihdr.set([8, 0, 0, 0, 0], 8); // 8-bit greyscale
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width, 0x80)]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(row)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+const PHOTO = stubPng();
+
+/** Serves the stand-in photo for every gallery URL, so pages render as they would with photos. */
+async function stubGallery(page: Page) {
+  await page.route('https://gallery.paulkallarackel.com/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: PHOTO }),
+  );
+}
+
+test.describe('hero on resize', () => {
+  // A desktop window resized narrower, as people do. The 2400px file is missing (as in a cache that
+  // only has 800 and 1600), so the photo must fall back to a smaller width instead of showing alt text.
+  test('keeps showing a photo, never alt text, from laptop to tablet to phone', async ({ page }) => {
+    test.skip(test.info().project.name !== 'laptop', 'runs once, on laptop (2x, so it picks 2400 first)');
+    const requested: string[] = [];
+    await page.route('https://gallery.paulkallarackel.com/**', (route) => {
+      const url = route.request().url();
+      requested.push(url);
+      return url.endsWith('-2400.webp')
+        ? route.fulfill({ status: 404, body: '' })
+        : route.fulfill({ status: 200, contentType: 'image/png', body: PHOTO });
+    });
+    await page.goto('/');
+    const img = page.locator('[data-hero] img[srcset]');
+    for (const [width, height] of [
+      [1440, 900],
+      [820, 1180],
+      [393, 852],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect
+        .poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), {
+          message: `${width}px`,
+        })
+        .toBe(true);
+      expect(await img.evaluate((el: HTMLImageElement) => el.currentSrc)).not.toMatch(/-2400\.webp$/);
+      await expect(img).not.toHaveAttribute('data-failed');
+      await expect(img).toHaveCSS('opacity', '1');
+      // Alt text, if the browser ever paints it, is transparent.
+      await expect(img).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+    }
+    expect(requested.some((url) => url.endsWith('-2400.webp'))).toBe(true);
+  });
+
+  test('a photo missing at every width is hidden, leaving the colour block', async ({ page }) => {
+    test.skip(test.info().project.name !== 'laptop', 'runs once, on laptop');
+    await page.route('https://gallery.paulkallarackel.com/**', (route) => route.fulfill({ status: 404, body: '' }));
+    await page.goto('/');
+    const img = page.locator('[data-hero] img[srcset]');
+    await expect(img).toHaveAttribute('data-failed', '');
+    await expect(img).toHaveCSS('opacity', '0');
+    await expect(img).toHaveAttribute('alt', /masked figures/);
+  });
 });
 
 test.describe('home hero', () => {

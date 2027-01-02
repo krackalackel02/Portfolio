@@ -5,6 +5,8 @@ import {
   GALLERY_BASE,
   largestUrl,
   placeholderUrl,
+  BREAKPOINTS,
+  buildSizes,
   SIZES_LAYOUTS,
   sizesAttr,
   sortedSizes,
@@ -59,17 +61,32 @@ describe('image URLs', () => {
 });
 
 describe('sizesAttr', () => {
-  it('returns the named layout', () => {
+  it('returns the named layout, with one entry per breakpoint that differs', () => {
     expect(sizesAttr('full-bleed')).toBe('100vw');
-    expect(sizesAttr('hero')).toBe(
-      '(orientation: portrait) and (min-width: 1024px) calc(150vh - 11rem), (orientation: portrait) 99vh, 100vw',
-    );
-    expect(sizesAttr('split')).toBe('(min-width: 1280px) 56vw, (min-width: 1024px) 47vw, 94vw');
+    expect(sizesAttr('content')).toBe('94vw');
+    expect(sizesAttr('split')).toBe('(min-width: 1024px) 47vw, 94vw');
+    expect(sizesAttr('grid-2')).toBe('(min-width: 768px) 46vw, 94vw');
     expect(sizesAttr('grid-3')).toBe('(min-width: 1024px) 30vw, (min-width: 768px) 46vw, 94vw');
+    expect(sizesAttr('hero')).toBe(
+      '(min-width: 1024px) and (orientation: portrait) calc(150vh - 11rem), (min-width: 1024px) 100vw, (orientation: portrait) 99vh, 100vw',
+    );
+  });
+
+  it('uses only the three breakpoints: mobile, tablet (768px) and laptop (1024px)', () => {
+    expect(BREAKPOINTS).toEqual({ tablet: 768, laptop: 1024 });
+    for (const value of Object.values(SIZES_LAYOUTS)) {
+      for (const width of value.matchAll(/min-width: (\d+)px/g)) expect(['768', '1024']).toContain(width[1]);
+      expect(value).not.toMatch(/max-width/);
+    }
   });
 
   it('every layout ends with a default width with no media condition', () => {
     for (const value of Object.values(SIZES_LAYOUTS)) expect(value.split(',').at(-1)!.trim()).toMatch(/^\d+v[wh]$/);
+  });
+
+  it('buildSizes keeps a breakpoint only when it differs from the one below', () => {
+    expect(buildSizes({ mobile: '94vw', tablet: '94vw', laptop: '50vw' })).toBe('(min-width: 1024px) 50vw, 94vw');
+    expect(buildSizes({ mobile: '94vw', tablet: '46vw', laptop: '46vw' })).toBe('(min-width: 768px) 46vw, 94vw');
   });
 
   it('throws on an unknown layout', () => {

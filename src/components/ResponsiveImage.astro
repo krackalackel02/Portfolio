@@ -16,6 +16,9 @@
  * Usage with a series image (extra fields such as caption or specs are ignored):
  *   <ResponsiveImage slug={entry.id} {...image} layout="grid-3" />
  *
+ * If the file the browser picks fails to load, a small script retries with the next smaller listed
+ * width (src/lib/image-fallback.ts), and the alt text is never painted over the box.
+ *
  * Only the page's first visible photo passes `priority` (eager, high fetch priority); every other photo
  * keeps the lazy default. Pages that show photos pass `images` to BaseLayout for the preconnect.
  */
@@ -118,7 +121,22 @@ const image = { file, sizes: [...sizes] };
     loading={priority ? 'eager' : 'lazy'}
     fetchpriority={priority ? 'high' : undefined}
     decoding="async"
-    class:list={[fill ? 'absolute inset-0 size-full object-cover' : 'relative block h-auto w-full', imgClass]}
+    data-photo-fallback
+    class:list={[
+      fill ? 'absolute inset-0 size-full object-cover' : 'relative block h-auto w-full',
+      // Alt text is for screen readers; never paint it over the photo box. A photo that fails at every
+      // listed width is hidden (data-failed), leaving the colour block and placeholder.
+      'text-transparent data-failed:opacity-0',
+      imgClass,
+    ]}
     style={fill ? `object-position:${position}` : undefined}
   />
 </span>
+
+<script>
+  // A listed size that fails to load (missing from R2 or the local cache) falls back to the next
+  // smaller one. Bundled once, however many photos the page has.
+  import { initImageFallback } from '../lib/image-fallback';
+
+  initImageFallback();
+</script>
