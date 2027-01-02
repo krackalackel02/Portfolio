@@ -63,7 +63,7 @@ build spec. Confirm they still hold, but don't ask again.
 - [ ] Node.js LTS installed, and Claude Code working locally (check with `node -v`)
 - [ ] Copyright line for the footer (for example: © 2027 Your Name. All rights reserved.)
 - [ ] Decision on watermarking and image downloads *(spec: downloads on, per-image `download: false` to hide)*
-- [ ] Decision on analytics *(spec: Cloudflare Web Analytics, cookie-free)*
+- [ ] Decision on analytics *(spec: first-party, cookie-free analytics Worker + Analytics Engine, docs/ANALYTICS.md)*
 - [ ] Contact method *(spec: form via Cloudflare Worker, email link as fallback)*
 
 ### Open items from the spec (section 19)

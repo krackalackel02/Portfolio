@@ -17,11 +17,12 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    // Two builds: the site as shipped (music off) on PORT, and a music test build (TEST_MUSIC_ON=true,
-    // dist-music/) on MUSIC_PORT for tests/e2e/music.spec.ts. serve.mjs runs both previews.
+    // Two builds: the site as shipped (music and analytics off) on PORT, and a test build with both on
+    // (TEST_MUSIC_ON and TEST_ANALYTICS_ON, dist-music/) on MUSIC_PORT for tests/e2e/music.spec.ts and
+    // tests/e2e/analytics.spec.ts. serve.mjs runs both previews.
     // --ignore-lock keeps `astro preview` in the foreground: Astro 7 backgrounds it when it detects
     // an AI agent, and Playwright needs the process it started to stay running.
-    command: `npm run build && TEST_MUSIC_ON=true npx astro build --outDir dist-music && node tests/e2e/support/serve.mjs ${PORT} ${MUSIC_PORT}`,
+    command: `npm run build && TEST_MUSIC_ON=true TEST_ANALYTICS_ON=true npx astro build --outDir dist-music && node tests/e2e/support/serve.mjs ${PORT} ${MUSIC_PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

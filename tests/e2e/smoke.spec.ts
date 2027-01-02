@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { features } from '../../config/features';
 import { THEME_COLOR } from '../../src/lib/theme';
 import { VERSION_LABEL_RE } from '../../src/lib/version';
 
@@ -58,9 +59,11 @@ test.describe('layout', () => {
 
     const footer = page.getByRole('contentinfo');
     await expect(footer).toContainText('© 2027 Paul Kallarackel. All rights reserved.');
-    await expect(footer).toContainText(
+    // The privacy line follows the analytics flag, which stays off until the Worker is deployed.
+    const privacy = footer.getByText(
       'Visits are counted anonymously. No cookies, and your IP address is never stored.',
     );
+    await (features.analytics.enabled ? expect(privacy).toBeVisible() : expect(privacy).toHaveCount(0));
     for (const name of ['Events', 'Contact', 'Licensing', 'Instagram']) {
       await expect(footer.getByRole('link', { name })).toBeVisible();
     }

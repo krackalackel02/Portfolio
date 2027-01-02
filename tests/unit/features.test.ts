@@ -16,16 +16,15 @@ const booleanFlags: FlagName[] = [
   'licensing',
   'contactForm',
   'contactTypes',
-  'analytics',
   'versionLabel',
 ];
 
 describe('config/features', () => {
   it('has exactly the spec keys', () => {
-    expect(Object.keys(features).sort()).toEqual([...booleanFlags, 'music'].sort());
+    expect(Object.keys(features).sort()).toEqual([...booleanFlags, 'analytics', 'music'].sort());
   });
 
-  it('every top-level flag except music is a boolean', () => {
+  it('every top-level flag except the groups is a boolean', () => {
     for (const flag of booleanFlags) {
       expect(typeof features[flag], flag).toBe('boolean');
     }
@@ -53,6 +52,12 @@ describe('config/features', () => {
       expect(t.title.length, t.uri).toBeGreaterThan(0);
       expect(t.artist.length, t.uri).toBeGreaterThan(0);
     }
+  });
+
+  it('analytics group has an enabled flag and an https endpoint', () => {
+    expect(Object.keys(features.analytics).sort()).toEqual(['enabled', 'endpoint']);
+    expect(typeof features.analytics.enabled).toBe('boolean');
+    expect(features.analytics.endpoint).toMatch(/^https:\/\/[a-z0-9.-]+\/e$/);
   });
 
   it('isEnabled reads a flag from the given source', () => {
