@@ -97,6 +97,9 @@ The logic is in `src/lib/version.ts`.
 - Work on a branch (`feat/…`, `fix/…`, `content/…`, `chore/…`) and open a pull request into `main`.
   Commits follow Conventional Commits.
 - The "Protect main" ruleset requires a PR, passing CI (`.github/workflows/ci.yml`) and an up-to-date branch.
+- Required checks on "Protect main": `Skill scripts`, `Detect site`, `install`, `Lint and type check`, `Unit tests`,
+  `Build` and `E2E (shard 1/4)` to `E2E (shard 4/4)`. The two Worker jobs, `Worker` and `Admin API`, should be added
+  too (the owner changes the ruleset; they only run when their folder exists).
 - Every pull request gets a Vercel preview deploy. Vercel's own deploys for `main` are off (`vercel.json`).
 - Production deploys only from a `vX.Y.Z` tag on `main`: `.github/workflows/deploy.yml` re-runs the full
   CI, then deploys to Vercel. Only admins can create `v*` tags.
@@ -120,6 +123,11 @@ One-time setup (the owner does this; nothing in the repo holds the token):
 
 It signs in with your Claude subscription, not an API key, so there's no separate bill: each review uses
 your plan's usage allowance. Sonnet and a 30-turn cap keep that low.
+
+## Admin panel
+
+`/admin/` is the owner's private panel, signed in with Clerk and backed by the `admin-api/` Worker. It's off
+(`features.admin.enabled`) until the setup in [docs/ADMIN.md](docs/ADMIN.md) is done.
 
 ## Project skills and agents
 

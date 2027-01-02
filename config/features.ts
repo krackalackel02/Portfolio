@@ -58,11 +58,16 @@ export const features = {
     },
     autostartOnFirstClick: true,
   },
+  admin: {
+    // The owner's private admin panel at /admin/ (docs/ADMIN.md). Off: the page isn't built at all.
+    // On: PUBLIC_CLERK_PUBLISHABLE_KEY and PUBLIC_ADMIN_API must be set, or the build fails.
+    enabled: false,
+  },
 } as const;
 
 export type Features = typeof features;
 
-/** Names of the top-level on/off flags (everything except the `analytics` and `music` groups). */
+/** Names of the top-level on/off flags (everything except the `analytics`, `music` and `admin` groups). */
 export type FlagName = {
   [K in keyof Features]: Features[K] extends boolean ? K : never;
 }[keyof Features];

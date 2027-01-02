@@ -21,7 +21,11 @@ const booleanFlags: FlagName[] = [
 
 describe('config/features', () => {
   it('has exactly the spec keys', () => {
-    expect(Object.keys(features).sort()).toEqual([...booleanFlags, 'analytics', 'music'].sort());
+    expect(Object.keys(features).sort()).toEqual([...booleanFlags, 'analytics', 'music', 'admin'].sort());
+  });
+
+  it('admin group is off by default', () => {
+    expect(features.admin).toEqual({ enabled: false });
   });
 
   it('every top-level flag except the groups is a boolean', () => {

@@ -3,6 +3,7 @@ __pycache__/
 node_modules/
 dist/
 dist-music/
+dist-admin/
 .astro/
 .wrangler/
 .dev.vars

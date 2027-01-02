@@ -1,8 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
+import { ADMIN_TEST_ENV } from './tests/e2e/support/admin-build';
 
-const PORT = 4322;
+// PW_PORT lets parallel worktrees run the suite side by side.
+const PORT = Number(process.env.PW_PORT ?? 4322);
 // The music test build's port; tests/e2e/support/music-build.ts reads the same variable.
 const MUSIC_PORT = Number(process.env.PW_MUSIC_PORT ?? 4323);
+// The admin test build's port; tests/e2e/support/admin-build.ts reads the same variable.
+const ADMIN_PORT = Number(process.env.PW_ADMIN_PORT ?? 4324);
 
 // Device matrix from .claude/agents/e2e-tester.md. iOS and iPadOS run in WebKit,
 // Android and desktop in Chromium.
@@ -17,12 +21,13 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    // Two builds: the site as shipped (music and analytics off) on PORT, and a test build with both on
-    // (TEST_MUSIC_ON and TEST_ANALYTICS_ON, dist-music/) on MUSIC_PORT for tests/e2e/music.spec.ts and
-    // tests/e2e/analytics.spec.ts. serve.mjs runs both previews.
+    // Three builds: the site as shipped (music, analytics and admin off) on PORT; a test build with music and
+    // analytics on (TEST_MUSIC_ON and TEST_ANALYTICS_ON, dist-music/) on MUSIC_PORT for tests/e2e/music.spec.ts and
+    // tests/e2e/analytics.spec.ts; and an admin test build (TEST_ADMIN_ON with a stubbed Clerk and made-up keys,
+    // dist-admin/) on ADMIN_PORT for tests/e2e/admin.spec.ts. serve.mjs runs all three.
     // --ignore-lock keeps `astro preview` in the foreground: Astro 7 backgrounds it when it detects
     // an AI agent, and Playwright needs the process it started to stay running.
-    command: `npm run build && TEST_MUSIC_ON=true TEST_ANALYTICS_ON=true npx astro build --outDir dist-music && node tests/e2e/support/serve.mjs ${PORT} ${MUSIC_PORT}`,
+    command: `npm run build && TEST_MUSIC_ON=true TEST_ANALYTICS_ON=true npx astro build --outDir dist-music && ${ADMIN_TEST_ENV} npx astro build --outDir dist-admin && node tests/e2e/support/serve.mjs ${PORT} ${MUSIC_PORT} ${ADMIN_PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

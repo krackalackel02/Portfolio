@@ -1,0 +1,95 @@
+---
+/**
+ * /admin/: the owner's private admin panel. Injected by astro.config.ts only when features.admin is on
+ * (or in the admin test build), so it isn't built otherwise. noindex, not in the sitemap, not in the nav.
+ * Later PRs fill the three sections: each renders inside its `[data-admin-section]` and gets the signed-in
+ * API from `whenSignedIn()` (src/admin/session.ts).
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { adminEnabled, resolveAdminConfig } from './config';
+
+const config = resolveAdminConfig({
+  enabled: adminEnabled(),
+  publishableKey: import.meta.env.PUBLIC_CLERK_PUBLISHABLE_KEY,
+  apiBase: import.meta.env.PUBLIC_ADMIN_API,
+  vercelEnv: import.meta.env.VERCEL_ENV,
+});
+if (!config) throw new Error('The admin page was built with features.admin off.');
+
+const sections = [
+  { id: 'library', text: 'uploaded gigs and photos will show here.' },
+  { id: 'upload', text: 'upload jpegs here.' },
+  { id: 'ratings', text: 'rate photos here.' },
+];
+---
+
+<BaseLayout title="Admin" description="Private admin panel." noindex>
+  <div
+    data-admin
+    data-admin-state="loading"
+    data-publishable-key={config.publishableKey}
+    data-api-base={config.apiBase}
+    class="max-w-5xl pt-8 pb-16"
+  >
+    <h1 class="text-base">admin</h1>
+    <noscript>
+      <p class="mt-4 text-muted">the admin panel needs javascript.</p>
+    </noscript>
+    <p data-admin-status role="status" class="mt-4 text-muted" hidden></p>
+
+    <div data-admin-signin class="mt-6" hidden></div>
+
+    <div data-admin-shell hidden>
+      <div class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line pb-4">
+        <p class="min-w-0 break-all">
+          <span class="sr-only">signed in as </span>
+          <span data-admin-email data-testid="admin-email"></span>
+        </p>
+        <button
+          type="button"
+          data-admin-signout
+          class="-mr-3 ml-auto min-h-11 min-w-11 cursor-pointer px-3 underline-offset-4 hover:underline disabled:opacity-60"
+        >
+          sign out
+        </button>
+      </div>
+      <p data-admin-me data-testid="admin-me" class="mt-4 text-muted" aria-live="polite"></p>
+
+      <div class="mt-8 grid gap-8 md:grid-cols-3">
+        {sections.map(({ id, text }) => (
+          <section
+            id={`admin-${id}`}
+            data-admin-section={id}
+            aria-labelledby={`admin-${id}-title`}
+            class="min-h-40 border border-line p-4"
+          >
+            <h2 id={`admin-${id}-title`} class="text-base">
+              {id}
+            </h2>
+            <p class="mt-2 text-muted">{text}</p>
+          </section>
+        ))}
+      </div>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  import { onPage } from '../lib/lifecycle';
+  import { loadClerk } from './clerk';
+  import { initAdmin } from './shell';
+
+  onPage('[data-admin]', (root) => {
+    let cleanup: (() => void) | undefined;
+    let gone = false;
+    void initAdmin(root, {
+      publishableKey: root.dataset.publishableKey ?? '',
+      apiBase: root.dataset.apiBase ?? '',
+      loadClerk,
+    }).then((c) => (gone ? c() : (cleanup = c)));
+    return () => {
+      gone = true;
+      cleanup?.();
+    };
+  });
+</script>
