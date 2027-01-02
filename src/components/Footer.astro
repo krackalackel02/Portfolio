@@ -52,6 +52,12 @@ const linkClass =
       </li>
     </ul>
   </nav>
+  {/* Plain link to the top: works without JS, and stands in for the floating button, which hides while the footer is on screen. */}
+  <p class="-mx-2">
+    <a href="#top" class={linkClass}>
+      back to top<span aria-hidden="true">&nbsp;↑</span>
+    </a>
+  </p>
   <p>{copyright}</p>
   {analytics && <p>Visits are counted anonymously. No cookies, and your IP address is never stored.</p>}
   <VersionLabel enabled={versionLabel} />

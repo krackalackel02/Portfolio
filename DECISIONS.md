@@ -362,3 +362,13 @@ Artist files take an optional `links` block: `instagram` (a profile on instagram
 ### No page script
 
 The gig and artist pages ship no JavaScript of their own. The player reads `data-music` itself, and the maximised view will add its own script through `onPage()` (#14).
+
+## Back-to-top button
+
+Owner's request: a floating "back to top" button once you've scrolled down, mostly for `/gallery` and gig pages. `BackToTop.astro` is in `BaseLayout`, so every page has it, and `src/lib/back-to-top.ts` decides when it shows.
+
+- **When.** It only exists on pages taller than 2 viewports. It fades in after 1.5 viewports of scrolling and fades out again above that point. An IntersectionObserver watches a 1px sentinel at the top of the document, with the root grown 150% upwards, so there's no scroll handler. It's set up with `onPage()` and torn down before each swap.
+- **Footer: hide, not lift.** It fades out while the footer is on screen. The footer now has a plain "back to top" link (`#top`), so the footer still has a way up, and the button can never cover the footer's links whatever their height on each device. Lifting it by the footer's height was rejected: that needs a scroll-linked position, and it would float over the copyright lines on phones.
+- **Music player.** With music on (`body.pb-player`), it sits 0.5rem above the player's bar, and it hides while the expanded card is open. It also hides behind an open `<dialog>` and in print.
+- **Click.** It focuses `<main>` with `preventScroll` (no focus ring, since main has no outline), then scrolls to the top: smoothly, or instantly under reduced motion. Focus moves first because the button goes inert as it fades out.
+- **No JS.** The button is rendered `hidden` and `inert`, so without JavaScript only the footer link is there.

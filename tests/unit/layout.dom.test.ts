@@ -211,6 +211,13 @@ describe('Footer', () => {
     expect(el.querySelector('[data-testid="app-version"]')).not.toBeNull();
   });
 
+  it('has a plain "back to top" link, outside the footer nav, for when the floating button is hidden or JS is off', async () => {
+    const el = await footer();
+    const link = getByRole(el, 'link', { name: 'back to top' });
+    expect(link.getAttribute('href')).toBe('#top');
+    expect(link.closest('nav')).toBeNull();
+  });
+
   it('marks the current page', async () => {
     const el = await footer({ pathname: '/contact' });
     expect(getByRole(el, 'link', { name: 'Contact' }).getAttribute('aria-current')).toBe('page');

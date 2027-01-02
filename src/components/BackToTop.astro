@@ -1,0 +1,82 @@
+---
+/**
+ * Floating "back to top" button, bottom-right, on long pages (src/lib/back-to-top.ts decides when).
+ * Rendered `hidden`: without JavaScript it never shows, and the footer's "back to top" link stands in.
+ * The sentinel is a 1px marker at the very top of the document that the script observes.
+ */
+import Icon from './Icon.astro';
+---
+
+<span data-back-to-top-sentinel aria-hidden="true" class="pointer-events-none absolute top-0 left-0 size-px"></span>
+<button type="button" data-back-to-top hidden inert aria-label="back to top" title="back to top" class="back-to-top">
+  <Icon name="arrow-up" />
+</button>
+
+<style>
+  .back-to-top {
+    position: fixed;
+    right: max(var(--spacing-page), env(safe-area-inset-right));
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    /* Under the music player (z-index 40), over the page. */
+    z-index: 30;
+    display: inline-flex;
+    width: var(--spacing-tap);
+    height: var(--spacing-tap);
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--color-line);
+    background: var(--color-paper);
+    color: var(--color-ink);
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(0.5rem);
+    /* visibility flips at the end of the fade out, and at the start of the fade in. */
+    transition:
+      opacity var(--duration-base) var(--ease-gentle),
+      transform var(--duration-base) var(--ease-gentle),
+      visibility 0s linear var(--duration-base),
+      border-color var(--duration-fast) var(--ease-gentle);
+  }
+
+  .back-to-top[hidden] {
+    display: none;
+  }
+
+  .back-to-top[data-visible] {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+
+  .back-to-top:hover {
+    border-color: var(--color-ink);
+  }
+
+  .back-to-top:active {
+    opacity: 0.6;
+  }
+
+  /* With music on, sit above the player's bar (48px + border, see pb-player) rather than on it. */
+  :global(body.pb-player) .back-to-top {
+    bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3rem + 2px + 0.5rem);
+  }
+
+  /* The expanded player card grows up over this corner, and a modal photo view covers everything. */
+  :global(body:has(.music-player[data-view='expanded'], dialog[open])) .back-to-top {
+    display: none;
+  }
+
+  @media print {
+    .back-to-top {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  import { initBackToTop } from '../lib/back-to-top';
+
+  initBackToTop();
+</script>
