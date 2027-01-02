@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copy the photos the site uses from R2 into .gallery-cache/, so local previews show real photos.
 
-Usage: gallery_cache.py [--out DIR] [--remote REMOTE] [--sizes 800,1600,2400] [--dry-run]
+Usage: gallery_cache.py [--out DIR] [--remote REMOTE] [--sizes 400,800,1600,2400] [--dry-run]
 
 Reads every slug and file listed in content/series/*.yaml (plus any slug/file image refs in
 content/site.yaml, and the About portrait) and copies, per photo, <file>-<size>.webp for each size,
@@ -23,7 +23,7 @@ CONTENT = ROOT / "content"
 DEFAULT_OUT = ROOT / ".gallery-cache"
 DEFAULT_REMOTE = "r2:portfolio-images"
 # Every size the site asks for, so local previews pick the same files as production.
-DEFAULT_SIZES = (800, 1600, 2400)
+DEFAULT_SIZES = (400, 800, 1600, 2400)  # 400 only exists once sync.py add-size 400 has run
 # Used by the About page but not listed in any series YAML.
 EXTRA_REFS = (("2026-11-07-straat-museum", "DSC00191"),)
 
@@ -117,7 +117,7 @@ def main(argv=None, content_dir=CONTENT, run=subprocess.run):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT, help="cache folder (default: .gallery-cache)")
     ap.add_argument("--remote", default=DEFAULT_REMOTE, help=f"rclone source (default: {DEFAULT_REMOTE})")
-    ap.add_argument("--sizes", type=parse_sizes, default=DEFAULT_SIZES, help="WebP widths (default: 800,1600,2400)")
+    ap.add_argument("--sizes", type=parse_sizes, default=DEFAULT_SIZES, help="WebP widths (default: 400,800,1600,2400)")
     ap.add_argument("--dry-run", action="store_true", help="list what would be copied and stop")
     args = ap.parse_args(argv)
     if not args.remote.split(":", 1)[0] or ":" not in args.remote:
@@ -147,7 +147,7 @@ def main(argv=None, content_dir=CONTENT, run=subprocess.run):
     still = missing_files(todo, args.out)
     print(f"copied {len(todo) - len(still)} files")
     if still:
-        # Usually a size the photo doesn't have (e.g. no 1600 for a small export).
+        # Usually a size the photo doesn't have (e.g. no 1600 for a small export, or no 400 before add-size).
         print(f"{len(still)} not in R2:", *still, sep="\n  ")
     return 0
 

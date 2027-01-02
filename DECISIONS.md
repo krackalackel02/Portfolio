@@ -28,6 +28,10 @@ A gig or series slug is its Drive `Photography/` folder name, lowercased and hyp
 
 The site publishes every JPEG in an event's Drive `Exports/` folder: the finished edits, the same as on Instagram. Each JPEG is one photo, and its file name (made URL-safe) is its name on the site, so `-Edit-2` and `-Duplicate` exports are separate photos. The download is the export itself, and WebPs are made from it. TIFF masters in `Edits/` were dropped for now, because not every concert has them and it avoids guessing which version is final (owner's decision, 2027-01-01). The 4 earlier TIFF-based uploads were deleted from R2.
 
+## A 400px size for phone grids
+
+The owner approved a fourth WebP size, 400px wide, on 2027-01-02, so phone grids load a file about a third the size of the 800. `sync.py` now makes 400, 800, 1600 and 2400 (only sizes no wider than the photo; one below 800 also gets its own width). Photos already in R2 get it with `sync.py add-size 400`: a dry run by default, it shrinks each photo's 1600 WebP, uploads only the new `-400.webp` with `--ignore-existing`, and adds 400 to that photo's meta.json. Re-converting from the Drive JPEGs was rejected because it needs Drive and would re-upload every size. The content YAML only lists 400 once the backfill has run, through `content.py refresh-sizes`, because the site must never ask for a file that isn't in R2. Going from 1600 to 400 re-encodes an already-compressed WebP, which is invisible at 400px.
+
 ## Protecting main with free rulesets
 
 The repo is public, so GitHub Free rulesets can enforce the CI gate: "Protect main" requires a PR, the CI checks, and an up-to-date branch, with no force pushes, deletion or bypass, not even for the admin. Required approvals are 0 because GitHub doesn't let you approve your own PR. "Protect release tags" lets only admins create, move or delete `v*` tags. Going private was rejected, because enforcing this there needs GitHub Pro. The workflow layout copies the owner's Plane repo.

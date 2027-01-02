@@ -70,8 +70,8 @@ class TestParsing(unittest.TestCase):
 
 class TestFiles(unittest.TestCase):
     def test_wanted_files(self):
-        self.assertEqual(gc.wanted_files([("s", "F")]), ["s/F-800.webp", "s/F-1600.webp", "s/F-2400.webp", "s/F-placeholder.webp",
-                                                         "s/F.meta.json"])
+        self.assertEqual(gc.wanted_files([("s", "F")]), ["s/F-400.webp", "s/F-800.webp", "s/F-1600.webp", "s/F-2400.webp",
+                                                         "s/F-placeholder.webp", "s/F.meta.json"])
         self.assertEqual(gc.wanted_files([("s", "F")], (640,))[0], "s/F-640.webp")
 
     def test_missing_files_skips_present_non_empty(self):

@@ -29,7 +29,8 @@ Everything goes through [sync.py](sync.py) (Python 3 stdlib, plus `sips`, `cwebp
   with the same name, both are skipped and reported. Ask the owner to rename one.
 - **Output per photo** (all uploaded to `r2:portfolio-images/<slug>/`):
   - `<file>.jpg`: the export itself, byte for byte, for downloads (`Content-Disposition: attachment`)
-  - `<file>-800/1600/2400.webp`: only sizes ≤ the original width
+  - `<file>-400/800/1600/2400.webp`: only sizes ≤ the original width. 400 is for phone grids. A photo narrower
+    than 800px also gets one at its own width (a 640px export gives `-400` and `-640`)
   - `<file>-placeholder.webp`: 24px wide
   - `<file>.meta.json`: width, height, sizes, source folder and camera specs. It never includes GPS. This is the only thing passed to `portfolio-content`.
 - **Browser caching.** Every file is uploaded with `Cache-Control: public, max-age=2592000` (30 days), so visitors
@@ -56,7 +57,7 @@ Everything goes through [sync.py](sync.py) (Python 3 stdlib, plus `sips`, `cwebp
    python3 .claude/skills/portfolio-image-sync/sync.py apply --only <slug>[,<slug>...] [--replace <slug>/<file> ...]
    ```
    `apply` refuses to run without `--only` or `--all`. Only use `--all` when the user asked for everything. Check the disk space first (`df -h ~`). Drive may download files locally while hashing.
-5. **Verify.** `rclone lsf r2:portfolio-images/<slug>` should list 6 files per photo (3 WebP sizes, placeholder, JPG, meta.json). Once the gallery domain is live, also run `curl -sI https://gallery.paulkallarackel.com/<slug>/<file>-800.webp` and expect a 200. If `apply` warns that a JPG contains GPS data, tell the user.
+5. **Verify.** `rclone lsf r2:portfolio-images/<slug>` should list 7 files per photo (4 WebP sizes, placeholder, JPG, meta.json). Once the gallery domain is live, also run `curl -sI https://gallery.paulkallarackel.com/<slug>/<file>-800.webp` and expect a 200. If `apply` warns that a JPG contains GPS data, tell the user.
 6. **Hand over.** Report what was uploaded, then offer to add it to the site with the **`portfolio-content`** skill.
 
 ## Statuses
@@ -106,9 +107,38 @@ placeholder, the `.jpg` and the `.meta.json`). That clears the edge. Browsers th
 it expires, so if a replacement must show immediately everywhere, upload it under a new name instead (for example, export
 it as `DSC02597-Edit-2`) and update the content file. That's a cache-busting name.
 
+## Adding a new size to photos already in R2 (owner's OK first)
+
+New uploads get every size in `SIZES`. Photos uploaded before a size was added (the 400px size was added on
+2027-01-02) don't have it. `add-size` makes it for them:
+
+```bash
+python3 .claude/skills/portfolio-image-sync/sync.py add-size 400 [--only <slug>[,<slug>...]]   # dry run: prints every command
+python3 .claude/skills/portfolio-image-sync/sync.py add-size 400 --apply [--only <slug>]       # changes R2
+```
+
+It is a dry run unless `--apply` is given, and `--dry-run` always wins. The dry run only lists the bucket and reads
+meta.json files. `--only` must be followed by plain slugs; an empty, missing or odd value is refused rather than
+treated as "everything". The size must be one of `SIZES`. For each photo without `<file>-400.webp` it:
+
+1. downloads `<file>-1600.webp` (or the smallest listed size wider than 400) to a temp folder,
+2. shrinks it to 400px wide with `cwebp` at the usual quality,
+3. uploads only `<file>-400.webp` with `rclone copyto --ignore-existing`, so it can never replace a file,
+4. uploads that photo's `<file>.meta.json` with 400 added to `sizes` (nothing else in it changes).
+
+Both uploads carry `Cache-Control: public, max-age=2592000`. Nothing else in the bucket is touched, and a second run
+does nothing. A photo whose 400 WebP is there but whose meta.json doesn't list it (a run that stopped halfway) only gets
+its meta.json fixed. Photos narrower than 400px are skipped. **Never run `--apply` without the owner's explicit OK.**
+Check one slug first with `rclone lsjson -M r2:portfolio-images/<slug>`.
+
+**Afterwards, refresh the site content.** The YAML lists each photo's sizes, and the site only asks for listed sizes, so
+the new files aren't used until the YAML lists them. Run `portfolio-content`'s
+`content.py refresh-sizes` and commit the result in its own PR.
+
 ## Don'ts
 
 - Never run `rclone sync`, `delete` or `purge` against the bucket.
 - Never delete or rename anything in the Drive folder.
 - Never edit `content/` or site code here. That's `portfolio-content`.
-- Don't change `SIZES` without checking the `checklist` skill, because existing content lists its sizes.
+- Don't change `SIZES` without checking the `checklist` skill, because existing content lists its sizes. Adding a
+  size needs `add-size` for older photos, then `content.py refresh-sizes`.

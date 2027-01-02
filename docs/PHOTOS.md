@@ -44,14 +44,14 @@ python3 .claude/skills/portfolio-image-sync/sync.py apply --only <slug>
 
 For each JPEG it uploads to `r2:portfolio-images/<slug>/`:
 
-| File                      | What it is                                                                  |
-| ------------------------- | --------------------------------------------------------------------------- |
-| `<file>-800.webp` etc.    | One WebP per size in 800, 1600, 2400, only sizes no wider than the original |
-| `<file>-placeholder.webp` | 24px wide, shown blurred while the photo loads                              |
-| `<file>.jpg`              | The export itself, served with `Content-Disposition: attachment` (download) |
-| `<file>.meta.json`        | Width, height, sizes and camera settings (never GPS), for step 3            |
+| File                      | What it is                                                                       |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| `<file>-400.webp` etc.    | One WebP per size in 400, 800, 1600, 2400, only sizes no wider than the original |
+| `<file>-placeholder.webp` | 24px wide, shown blurred while the photo loads                                   |
+| `<file>.jpg`              | The export itself, served with `Content-Disposition: attachment` (download)      |
+| `<file>.meta.json`        | Width, height, sizes and camera settings (never GPS), for step 3                 |
 
-A photo narrower than 800px gets a single WebP at its own width. Every file is uploaded with
+The 400px size is for phone grids. A photo narrower than 800px also gets a WebP at its own width. Every file is uploaded with
 `Cache-Control: public, max-age=2592000` (30 days), so browsers keep photos instead of downloading them again. Photos
 uploaded before this was added don't have the header. The simplest fix is a Cloudflare Cache Rule on the gallery domain;
 there is also an opt-in `sync.py set-cache-headers` command (see `SKILL.md`).
@@ -63,6 +63,14 @@ if it must change immediately for everyone, upload it under a new file name and 
 Uploads use `rclone copy --ignore-existing` and never
 mirror or delete, so nothing in the bucket is overwritten or removed. See the skill's `SKILL.md` for setup and the
 `--replace` option for re-edited photos.
+
+**Photos uploaded before the 400px size.** `sync.py add-size 400` makes the missing `-400.webp` for them and adds 400
+to their meta.json. It's a dry run unless `--apply` is given, and it never overwrites any other file (see `SKILL.md`).
+After it has run, refresh the sizes in the content files and commit that:
+
+```bash
+python3 .claude/skills/portfolio-content/content.py refresh-sizes   # rewrites only the sizes: lines
+```
 
 ## 3. Add to the site (`portfolio-content`)
 
@@ -129,7 +137,7 @@ Each entry in `images`:
 | `file`       | yes                    | Base name, no size suffix or extension. Unique within the file                       |
 | `width`      | yes                    | Pixels, as in meta.json (the largest WebP's width)                                   |
 | `height`     | yes                    | Pixels                                                                               |
-| `sizes`      | yes, at least one      | WebP widths in R2, e.g. `[800, 1600, 2400]`. None wider than `width`                 |
+| `sizes`      | yes, at least one      | WebP widths in R2, e.g. `[400, 800, 1600, 2400]`. None wider than `width`            |
 | `alt`        | yes, unless decorative | See below                                                                            |
 | `decorative` | no, default `false`    | `true` means the photo adds nothing for screen readers. Then `alt` must be `""`      |
 | `download`   | no, default `true`     | `false` hides the download button                                                    |

@@ -8,6 +8,7 @@ Usage (run from the repo root):
   content.py status [--json]                 R2 vs site: which photos aren't on the site yet
   content.py draft <slug> [--files A,B]      create or extend content/series/<slug>.yaml (TODOs for the owner's info)
   content.py check [<slug>]                  list TODOs and photos missing from R2 (exit 1 if any)
+  content.py refresh-sizes [<slug>]          update listed photos' sizes: from their meta.json (e.g. after add-size)
   content.py preview <slug> <file>           download the 800px WebP as PNG, for writing alt text
 """
 import json
@@ -23,6 +24,7 @@ TODO = "TODO"
 FOLDER_RE = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2})(?:[–-]\d{2})?\s+(?P<name>.+)$")
 CONCERT_RE = re.compile(r"^concert\s*-\s*(?P<artist>.+)$", re.I)
 FILE_LINE_RE = re.compile(r"^\s*-\s*file:\s*['\"]?([^'\"\s#]+)")
+SIZES_LINE_RE = re.compile(r"^(?P<indent>\s+)sizes:\s*\[[^\]]*\]\s*$")
 
 
 # ---------- pure functions ----------
@@ -64,7 +66,7 @@ def header_yaml(slug, folder):
 
 def image_yaml(meta):
     lines = [f"  - file: {meta['file']}", f"    width: {meta['width']}", f"    height: {meta['height']}",
-             f"    sizes: [{', '.join(str(s) for s in meta['sizes'])}]", f"    alt: {q(TODO)}"]
+             f"    sizes: {sizes_yaml(meta['sizes'])}", f"    alt: {q(TODO)}"]
     if meta.get("specs"):
         lines.append("    specs:")
         lines += [f"      {k}: {q(v)}" for k, v in meta["specs"].items()]
@@ -88,6 +90,29 @@ def merge_yaml(existing, slug, folder, metas):
     elif not text.endswith("\n"):
         text += "\n"
     return text + "".join(image_yaml(m) for m in new), [m["file"] for m in new]
+
+
+def sizes_yaml(sizes):
+    return f"[{', '.join(str(s) for s in sizes)}]"
+
+
+def refresh_sizes(yaml_text, sizes_by_file):
+    """Return (new_text, changed_files). Rewrites only the `sizes:` line of each listed photo found in
+    sizes_by_file ({file: [sizes]}), and only when it differs. Every other line stays byte for byte."""
+    out, changed, current = [], [], None
+    for line in yaml_text.splitlines(keepends=True):
+        if (m := FILE_LINE_RE.match(line)):
+            current = m.group(1)
+        elif line.strip() and not line[0].isspace():
+            current = None  # a top-level key: no longer inside an image entry
+        elif current in sizes_by_file and (s := SIZES_LINE_RE.match(line.rstrip("\n"))):
+            new = f"{s.group('indent')}sizes: {sizes_yaml(sizes_by_file[current])}"
+            if new != line.rstrip("\n"):
+                changed.append(current)
+                line = new + ("\n" if line.endswith("\n") else "")
+            current = None  # one sizes line per photo
+        out.append(line)
+    return "".join(out), changed
 
 
 def find_todos(yaml_text):
@@ -187,6 +212,23 @@ def cmd_check(argv, series_dir):
     return 1 if problems else 0
 
 
+def cmd_refresh_sizes(argv, series_dir):
+    slugs = [argv[2]] if len(argv) > 2 else [p.stem for p in sorted(series_dir.glob("*.yaml"))]
+    total = 0
+    for slug in slugs:
+        path = series_dir / f"{slug}.yaml"
+        text = path.read_text()
+        in_r2 = set(r2_files(slug))
+        sizes = {f: r2_meta(slug, f)["sizes"] for f in site_files(text) if f in in_r2}
+        new, changed = refresh_sizes(text, sizes)
+        if changed:
+            path.write_text(new)
+            total += len(changed)
+            print(f"{path}: sizes updated for {', '.join(changed)}")
+    print(f"{total} photos' sizes updated")
+    return 0
+
+
 def cmd_preview(argv, _series_dir):
     slug, file = argv[2], argv[3]
     tmp = Path(tempfile.gettempdir()) / "portfolio-content-preview"
@@ -199,7 +241,8 @@ def cmd_preview(argv, _series_dir):
     return 0
 
 
-COMMANDS = {"status": cmd_status, "draft": cmd_draft, "check": cmd_check, "preview": cmd_preview}
+COMMANDS = {"status": cmd_status, "draft": cmd_draft, "check": cmd_check, "refresh-sizes": cmd_refresh_sizes,
+            "preview": cmd_preview}
 
 
 def main(argv, series_dir=SERIES_DIR):

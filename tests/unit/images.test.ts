@@ -36,6 +36,17 @@ describe('image URLs', () => {
     expect(srcset(slug, { file: 'IMG_1', sizes: [640] })).toBe(`${GALLERY_BASE}/${slug}/IMG_1-640.webp 640w`);
   });
 
+  it('srcset includes the 400px phone-grid size first when it is listed', () => {
+    const image = { file: 'IMG_1', sizes: [800, 1600, 2400, 400] };
+    expect(srcset(slug, image)).toBe(
+      [400, 800, 1600, 2400].map((w) => `${GALLERY_BASE}/${slug}/IMG_1-${w}.webp ${w}w`).join(', '),
+    );
+    expect(largestUrl(slug, image)).toBe(`${GALLERY_BASE}/${slug}/IMG_1-2400.webp`);
+    expect(srcset(slug, { file: 'IMG_1', sizes: [400, 640] })).toBe(
+      `${GALLERY_BASE}/${slug}/IMG_1-400.webp 400w, ${GALLERY_BASE}/${slug}/IMG_1-640.webp 640w`,
+    );
+  });
+
   it('sortedSizes sorts without changing the input', () => {
     const sizes = [2400, 800, 1600];
     expect(sortedSizes(sizes)).toEqual([800, 1600, 2400]);

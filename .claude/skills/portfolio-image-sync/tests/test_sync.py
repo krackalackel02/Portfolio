@@ -58,9 +58,12 @@ class TestPureFunctions(unittest.TestCase):
         self.assertEqual(sync.classify(None, "aaa", "DSC1-Edit", {"DSC1-Edit-placeholder.webp"}), "in-r2-untracked")
 
     def test_target_sizes(self):
-        self.assertEqual(sync.target_sizes(7663), [800, 1600, 2400])
-        self.assertEqual(sync.target_sizes(2000), [800, 1600])
-        self.assertEqual(sync.target_sizes(640), [640])
+        self.assertEqual(sync.target_sizes(7663), [400, 800, 1600, 2400])
+        self.assertEqual(sync.target_sizes(2000), [400, 800, 1600])
+        self.assertEqual(sync.target_sizes(800), [400, 800])
+        self.assertEqual(sync.target_sizes(640), [400, 640])
+        self.assertEqual(sync.target_sizes(400), [400])
+        self.assertEqual(sync.target_sizes(300), [300])
 
     def test_specs_from_exif_only_present_fields(self):
         specs = sync.specs_from_exif({"kMDItemFNumber": "4", "kMDItemExposureTimeSeconds": "0.0015625",
@@ -72,8 +75,9 @@ class TestPureFunctions(unittest.TestCase):
 
     def test_build_meta_scales_to_largest_size_and_has_no_gps(self):
         item = {"slug": "2026-11-30-concert-x", "folder": "2026-11-30 Concert - X", "file": "DSC1"}
-        meta = sync.build_meta(item, 7663, 5109, [800, 1600, 2400], {"kMDItemLatitude": "52.1", "kMDItemISOSpeed": "200"})
-        self.assertEqual((meta["width"], meta["height"], meta["sizes"]), (2400, 1600, [800, 1600, 2400]))
+        meta = sync.build_meta(item, 7663, 5109, sync.target_sizes(7663),
+                               {"kMDItemLatitude": "52.1", "kMDItemISOSpeed": "200"})
+        self.assertEqual((meta["width"], meta["height"], meta["sizes"]), (2400, 1600, [400, 800, 1600, 2400]))
         self.assertEqual(meta["specs"], {"iso": 200})
         self.assertNotIn("52.1", str(meta))
 
@@ -347,6 +351,164 @@ class TestSetCacheHeaders(unittest.TestCase):
                 sync.cache_header_cmds(slugs)
 
 
+class FakeRclone:
+    """Stands in for rclone and cwebp: answers lsjson and cat from a fake bucket, records every command,
+    and keeps a copy of each meta.json at the moment it is uploaded."""
+
+    def __init__(self, bucket):
+        self.bucket = bucket  # {"slug/name": bytes or dict (meta.json)}
+        self.cmds, self.uploaded_meta = [], {}
+
+    def __call__(self, cmd):
+        self.cmds.append(cmd)
+        if cmd[:2] == ["rclone", "lsjson"]:
+            path = cmd[-1][len(sync.REMOTE):].lstrip("/")
+            prefix = path + "/" if path else ""
+            return json.dumps([{"Path": k[len(prefix):]} for k in sorted(self.bucket) if k.startswith(prefix)])
+        if cmd[:2] == ["rclone", "cat"]:
+            return json.dumps(self.bucket[cmd[2][len(sync.REMOTE) + 1:]])
+        if cmd[:2] == ["rclone", "copyto"] and cmd[3].startswith(sync.REMOTE) and cmd[3].endswith(".meta.json"):
+            self.uploaded_meta[cmd[3]] = json.loads(Path(cmd[2]).read_text())
+        return ""
+
+    def executed(self, verb):
+        return [c for c in self.cmds if c[:2] == ["rclone", verb]]
+
+    def uploads(self):
+        """copyto commands whose destination is the bucket."""
+        return [c for c in self.executed("copyto") if c[3].startswith(sync.REMOTE)]
+
+
+def bucket_photo(slug, file, sizes, width=2400):
+    names = {f"{slug}/{file}-{s}.webp": b"w" for s in sizes}
+    names[f"{slug}/{file}-placeholder.webp"] = b"p"
+    names[f"{slug}/{file}.jpg"] = b"j"
+    names[f"{slug}/{file}.meta.json"] = {"slug": slug, "folder": "F", "file": file, "width": width,
+                                         "height": 1600, "sizes": sizes, "specs": {"iso": 200}}
+    return names
+
+
+class TestAddSize(unittest.TestCase):
+    CACHE = ["--header-upload", "Cache-Control: public, max-age=2592000"]
+
+    def setUp(self):
+        self.bucket = {**bucket_photo("a", "DSC1", [800, 1600, 2400]),
+                       **bucket_photo("a", "DSC2", [800, 1600], width=1600),
+                       **bucket_photo("b", "DSC3", [800, 1600, 2400])}
+
+    def run_add(self, *args, bucket=None):
+        fake = FakeRclone(self.bucket if bucket is None else bucket)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            sync.add_size(["sync.py", "add-size", *args], runner=fake)
+        return buf.getvalue(), fake
+
+    def test_source_prefers_1600_then_smallest_wider(self):
+        self.assertEqual(sync.add_size_source([800, 1600, 2400], 400), 1600)
+        self.assertEqual(sync.add_size_source([800], 400), 800)
+        self.assertEqual(sync.add_size_source([640], 400), 640)
+        self.assertIsNone(sync.add_size_source([300], 400))
+
+    def test_plan_covers_partial_and_finished_photos(self):
+        metas = {"a/new": {"sizes": [800, 1600]}, "a/done": {"sizes": [400, 800]},
+                 "a/half": {"sizes": [800, 1600]}, "a/tiny": {"sizes": [300]}, "a/gone": {"sizes": [1600]}}
+        names = {"a/new-1600.webp", "a/done-400.webp", "a/half-400.webp"}
+        todo, skipped = sync.add_size_plan(names, metas, 400)
+        self.assertEqual([(r["file"], r["source"], r["meta"]["sizes"]) for r in todo],
+                         [("half", None, [400, 800, 1600]), ("new", 1600, [400, 800, 1600])])
+        self.assertEqual(sorted(k for k, _ in skipped), ["a/gone", "a/tiny"])
+
+    def test_dry_run_by_default_prints_every_command_and_only_reads(self):
+        out, fake = self.run_add("400")
+        self.assertIn("DRY RUN", out)
+        self.assertEqual({tuple(c[:2]) for c in fake.cmds}, {("rclone", "lsjson"), ("rclone", "cat")})
+        self.assertEqual(out.count("$ rclone copyto"), 9)  # 3 photos x (download, upload WebP, upload meta)
+        self.assertEqual(out.count("$ cwebp"), 3)
+        self.assertIn("3 new 400px WebPs and 3 meta.json updates would be made", out)
+
+    def test_dry_run_wins_over_apply(self):
+        _, fake = self.run_add("400", "--apply", "--dry-run")
+        self.assertEqual(fake.uploads(), [])
+
+    def test_apply_uploads_only_the_new_webp_and_meta(self):
+        out, fake = self.run_add("400", "--apply")
+        ups = fake.uploads()
+        self.assertEqual(sorted(c[3] for c in ups), sorted(
+            f"{sync.REMOTE}/{k}" for k in ["a/DSC1-400.webp", "a/DSC1.meta.json", "a/DSC2-400.webp",
+                                           "a/DSC2.meta.json", "b/DSC3-400.webp", "b/DSC3.meta.json"]))
+        for c in ups:
+            self.assertEqual(c[-2:], self.CACHE)
+            if c[3].endswith(".webp"):
+                self.assertIn("--ignore-existing", c)
+        # downloads come from the bucket to a local temp dir, and only the 1600 WebP
+        downs = [c for c in fake.executed("copyto") if c[2].startswith(sync.REMOTE)]
+        self.assertEqual(sorted(c[2].rsplit("/", 1)[1] for c in downs),
+                         ["DSC1-1600.webp", "DSC2-1600.webp", "DSC3-1600.webp"])
+        self.assertTrue(all(not c[3].startswith(sync.REMOTE) for c in downs))
+        self.assertEqual(len([c for c in fake.cmds if c[0] == "cwebp"]), 3)
+        self.assertIn("refresh-sizes", out)
+
+    def test_apply_meta_json_only_gains_the_size(self):
+        _, fake = self.run_add("400", "--apply")
+        for key in ["a/DSC1", "a/DSC2", "b/DSC3"]:
+            before = self.bucket[f"{key}.meta.json"]
+            after = fake.uploaded_meta[f"{sync.REMOTE}/{key}.meta.json"]
+            self.assertEqual(after["sizes"], [400, *before["sizes"]])
+            self.assertEqual({k: v for k, v in after.items() if k != "sizes"},
+                             {k: v for k, v in before.items() if k != "sizes"})
+
+    def test_never_syncs_moves_or_deletes(self):
+        _, fake = self.run_add("400", "--apply")
+        for c in fake.cmds:
+            self.assertFalse({"sync", "move", "moveto", "delete", "deletefile", "purge", "rmdirs"} & set(c))
+            self.assertIn(c[:2], (["rclone", "lsjson"], ["rclone", "cat"], ["rclone", "copyto"],
+                                  ["cwebp", "-quiet"]))
+
+    def test_second_run_does_nothing(self):
+        _, first = self.run_add("400", "--apply")
+        done = dict(self.bucket)
+        for c in first.uploads():
+            key = c[3][len(sync.REMOTE) + 1:]
+            done[key] = first.uploaded_meta.get(c[3], b"w")
+        out, fake = self.run_add("400", "--apply", bucket=done)
+        self.assertEqual(fake.uploads(), [])
+        self.assertIn("0 new 400px WebPs and 0 meta.json updates", out)
+
+    def test_half_done_photo_only_gets_its_meta(self):
+        self.bucket["a/DSC1-400.webp"] = b"w"
+        _, fake = self.run_add("400", "--apply", "--only", "a")
+        self.assertEqual(sorted(c[3].rsplit("/", 1)[1] for c in fake.uploads()),
+                         ["DSC1.meta.json", "DSC2-400.webp", "DSC2.meta.json"])
+
+    def test_only_limits_the_listing_and_uploads(self):
+        _, fake = self.run_add("400", "--apply", "--only", "b")
+        self.assertEqual([c[-1] for c in fake.executed("lsjson")], [f"{sync.REMOTE}/b"])
+        self.assertTrue(all(c[3].startswith(f"{sync.REMOTE}/b/") for c in fake.uploads()))
+        self.assertEqual(len(fake.uploads()), 2)
+
+    def test_too_narrow_photo_is_skipped(self):
+        bucket = bucket_photo("a", "SMALL", [300], width=300)
+        out, fake = self.run_add("400", "--apply", bucket=bucket)
+        self.assertEqual(fake.uploads(), [])
+        self.assertIn("skip a/SMALL: narrower than 400px", out)
+
+    def test_bad_size_or_only_is_refused_before_touching_r2(self):
+        bad = [[], ["300"], ["abc"], ["--apply"], ["400", "--only"], ["400", "--only", ""],
+               ["400", "--only", "--apply"], ["400", "--only", "a,"], ["400", "--only", "../x"],
+               ["400", "--only", "a/b"], ["400", "--only", "A"], ["400", "--only", "a", "--only"]]
+        for args in bad:
+            fake = FakeRclone(self.bucket)
+            with self.subTest(args=args), redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+                sync.add_size(["sync.py", "add-size", *args], runner=fake)
+            self.assertEqual(fake.cmds, [])
+
+    def test_main_needs_no_drive_and_requires_rclone(self):
+        with mock.patch.object(sync, "PHOTOGRAPHY", Path("/nonexistent")), \
+             mock.patch.object(sync, "have_rclone", return_value=False), self.assertRaises(SystemExit) as e:
+            sync.main(["sync.py", "add-size", "400"])
+        self.assertIn("rclone", str(e.exception.code))
+
+
 @unittest.skipUnless(shutil.which("sips") and shutil.which("cwebp"), "needs macOS sips and cwebp")
 class TestConvertIntegration(TempDirs):
     def test_convert_creates_all_outputs_and_reuses_them(self):
@@ -358,10 +520,11 @@ class TestConvertIntegration(TempDirs):
         item = {"slug": "x", "folder": "X", "file": "DSC1", "src": str(src), "sha256": "abc"}
         out, meta, gps = sync.convert(item)
         names = sorted(p.name for p in out.iterdir() if not p.name.startswith("."))
-        self.assertEqual(names, ["DSC1-1600.webp", "DSC1-800.webp", "DSC1-placeholder.webp", "DSC1.jpg", "DSC1.meta.json"])
+        self.assertEqual(names, ["DSC1-1600.webp", "DSC1-400.webp", "DSC1-800.webp", "DSC1-placeholder.webp",
+                                 "DSC1.jpg", "DSC1.meta.json"])
         self.assertFalse(gps)
         self.assertEqual(json.loads((out / "DSC1.meta.json").read_text()), meta)
-        self.assertEqual((meta["width"], meta["height"], meta["sizes"]), (1600, 941, [800, 1600]))
+        self.assertEqual((meta["width"], meta["height"], meta["sizes"]), (1600, 941, [400, 800, 1600]))
         self.assertEqual((out / "DSC1.jpg").read_bytes(), src.read_bytes())  # download is the export, untouched
         with mock.patch.object(sync, "run", side_effect=AssertionError("reconverted")):
             sync.convert(item)

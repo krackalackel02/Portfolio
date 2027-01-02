@@ -15,6 +15,9 @@ Usage:
   sync.py set-cache-headers [--only SLUG[,SLUG...]] [--dry-run | --apply]
                                         add the cache header to photos already in R2
                                         (dry run unless --apply; needs the owner's OK)
+  sync.py add-size 400 [--only SLUG[,SLUG...]] [--dry-run | --apply]
+                                        make a missing size for photos already in R2
+                                        (dry run unless --apply; needs the owner's OK)
 
 State (hash cache, ledger, slug map, converted files) lives outside the repo in
 ~/Library/Application Support/portfolio-image-sync/.
@@ -27,6 +30,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 def find_photography_dir(home=None, env=None):
@@ -50,7 +54,8 @@ STATE = Path(os.environ.get("PORTFOLIO_SYNC_STATE_DIR") or
 REMOTE = "r2:portfolio-images"
 SLUG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 GALLERY = "https://gallery.paulkallarackel.com"
-SIZES = [800, 1600, 2400]
+SIZES = [400, 800, 1600, 2400]  # 400 is for phone grids
+FULL_MIN = 800  # a photo narrower than this also gets a WebP at its own width
 PLACEHOLDER_WIDTH = 24
 WEBP_QUALITY = "82"
 EVENT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
@@ -152,8 +157,12 @@ def classify(ledger_entry, digest, base, in_r2):
 
 
 def target_sizes(width):
-    """Web sizes to generate: the standard sizes not wider than the original, else the original width."""
-    return [s for s in SIZES if s <= width] or [width]
+    """Web sizes to generate: the standard sizes not wider than the original. A photo narrower than
+    FULL_MIN also gets one at its own width, so its sharpest version isn't thrown away."""
+    sizes = [s for s in SIZES if s <= width]
+    if width < FULL_MIN and width not in sizes:
+        sizes.append(width)
+    return sizes
 
 
 def build_plan(cache, verbose=True):
@@ -337,6 +346,123 @@ def summarize_events(plan, clashes):
     return out
 
 
+# ---------- add-size: backfill a new size for photos already in R2 ----------
+
+ADD_SIZE_FROM = 1600  # shrink from this WebP when the photo has it
+
+
+def add_size_source(sizes, size):
+    """The listed WebP to shrink from: ADD_SIZE_FROM when listed, else the smallest listed size
+    wider than `size`. None when no listed size is wider (the photo is too small for it)."""
+    if ADD_SIZE_FROM in sizes and ADD_SIZE_FROM > size:
+        return ADD_SIZE_FROM
+    wider = sorted(s for s in sizes if s > size)
+    return wider[0] if wider else None
+
+
+def add_size_plan(names, metas, size):
+    """Decide the work for every photo. Pure, so it is unit tested.
+    names: every object path in scope ("slug/name"); metas: {"slug/file": meta dict}.
+    Returns (todo, skipped): todo rows say whether the WebP and/or the meta.json still need doing."""
+    todo, skipped = [], []
+    for key in sorted(metas):
+        meta = metas[key]
+        slug, file = key.split("/", 1)
+        has_webp = f"{slug}/{file}-{size}.webp" in names
+        listed = size in meta.get("sizes", [])
+        if has_webp and listed:
+            continue
+        source = add_size_source(meta.get("sizes", []), size)
+        if not has_webp and source is None:
+            skipped.append((key, f"narrower than {size}px"))
+            continue
+        if not has_webp and f"{slug}/{file}-{source}.webp" not in names:
+            skipped.append((key, f"{file}-{source}.webp is missing in R2"))
+            continue
+        new_meta = meta if listed else {**meta, "sizes": sorted({*meta["sizes"], size})}
+        todo.append({"slug": slug, "file": file, "source": None if has_webp else source,
+                     "meta": None if listed else new_meta})
+    return todo, skipped
+
+
+def add_size_cmds(row, size, tmp):
+    """The commands for one photo, in order. Downloads are read-only; the only uploads are the new
+    <file>-<size>.webp (--ignore-existing, so it can never replace a file) and that photo's meta.json."""
+    slug, file = row["slug"], row["file"]
+    cache = ["--header-upload", f"Cache-Control: {CACHE_CONTROL}"]
+    src, dst = tmp / f"{file}-{row['source']}.webp", tmp / f"{file}-{size}.webp"
+    cmds = []
+    if row["source"] is not None:
+        cmds += [["rclone", "copyto", f"{REMOTE}/{slug}/{file}-{row['source']}.webp", str(src)],
+                 ["cwebp", "-quiet", "-q", WEBP_QUALITY, "-resize", str(size), "0", str(src), "-o", str(dst)],
+                 ["rclone", "copyto", str(dst), f"{REMOTE}/{slug}/{file}-{size}.webp", "--ignore-existing", *cache]]
+    if row["meta"] is not None:
+        cmds.append(["rclone", "copyto", str(tmp / f"{file}.meta.json"), f"{REMOTE}/{slug}/{file}.meta.json", *cache])
+    return cmds
+
+
+def run_text(cmd):
+    """Run a command, return its stdout, exit on failure. Replaced by a fake in tests."""
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"failed: {' '.join(cmd)}\n{r.stderr.strip()}")
+    return r.stdout
+
+
+def show(cmd):
+    return "$ " + " ".join(f'"{a}"' if any(ch in a for ch in ' ,*') else a for a in cmd)
+
+
+def add_size(argv, runner=None):
+    runner = runner or run_text
+    apply = "--apply" in argv and "--dry-run" not in argv  # dry run is the default and wins
+    only = strict_only(argv)
+    if len(argv) < 3 or not argv[2].isdigit() or int(argv[2]) not in SIZES:
+        sys.exit(f"usage: sync.py add-size <size> [--only SLUG,...] [--dry-run | --apply]; size is one of {SIZES}")
+    size = int(argv[2])
+    if runner is run_text and not have_rclone():
+        sys.exit("rclone with an 'r2' remote is required. See SKILL.md, Setup.")
+    print(f"APPLY: adding {size}px WebPs to R2." if apply else
+          "DRY RUN: nothing in R2 changes. Rerun with --apply, only with the owner's OK.")
+    # Read-only: list the objects and read each photo's meta.json.
+    names, metas = set(), {}
+    for path in ([""] if only is None else [f"/{s}" for s in sorted(only)]):
+        prefix = path.lstrip("/") + "/" if path else ""
+        listing = json.loads(runner(["rclone", "lsjson", "-R", "--files-only", f"{REMOTE}{path}"]) or "[]")
+        names.update(prefix + o["Path"] for o in listing)
+    for name in sorted(names):
+        slug, _, rest = name.partition("/")
+        if name.endswith(".meta.json") and SLUG_RE.fullmatch(slug) and "/" not in rest:
+            metas[name[: -len(".meta.json")]] = json.loads(runner(["rclone", "cat", f"{REMOTE}/{name}"]))
+    todo, skipped = add_size_plan(names, metas, size)
+    for key, why in skipped:
+        print(f"skip {key}: {why}")
+    tmp_root = Path(tempfile.mkdtemp(prefix="portfolio-add-size-"))
+    try:
+        for row in todo:
+            tmp = tmp_root / row["slug"]
+            tmp.mkdir(exist_ok=True)
+            if apply and row["meta"] is not None:
+                (tmp / f"{row['file']}.meta.json").write_text(json.dumps(row["meta"], indent=2))
+            if row["meta"] is not None:
+                before = metas[f"{row['slug']}/{row['file']}"]["sizes"]
+                print(f"# {row['slug']}/{row['file']}: meta.json sizes {before} -> {row['meta']['sizes']}")
+            for cmd in add_size_cmds(row, size, tmp):
+                print(show(cmd), flush=True)
+                if apply:
+                    runner(cmd)
+    finally:
+        shutil.rmtree(tmp_root, ignore_errors=True)
+    webps = sum(r["source"] is not None for r in todo)
+    jsons = sum(r["meta"] is not None for r in todo)
+    print(f"\n{len(metas)} photos checked: {webps} new {size}px WebPs and {jsons} meta.json updates "
+          f"{'done' if apply else 'would be made'}, {len(skipped)} skipped. Nothing else "
+          f"{'was' if apply else 'would be'} touched.")
+    if apply and jsons:
+        print("Next: refresh the sizes in the site's content with the portfolio-content skill "
+              "(content.py refresh-sizes).")
+
+
 def parse_only(argv):
     """--only a,b --only c -> {'a', 'b', 'c'}. None when not given."""
     vals = [argv[i + 1] for i, a in enumerate(argv) if a == "--only" and i + 1 < len(argv)]
@@ -380,6 +506,9 @@ def set_cache_headers(argv):
 
 
 def main(argv):
+    if argv[1:2] == ["add-size"]:
+        add_size(argv)  # R2 only: no Drive needed
+        return
     cmd = argv[1] if len(argv) > 1 else "plan"
     if cmd == "set-cache-headers":
         set_cache_headers(argv)  # R2 only: no Drive needed
