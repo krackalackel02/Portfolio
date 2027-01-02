@@ -2,7 +2,8 @@
 /**
  * The meta line that doubles as the breadcrumb on gallery pages: "gallery / 29 November 2026 · Melkweg,
  * Amsterdam". An `<ol>` in a `<nav aria-label="Breadcrumb">`; the last item is the current page
- * (`aria-current="page"`). Links are at least 44px tall. An item may render its label in a `<time>`
+ * (`aria-current="page"`). Links are at least 44px tall; a link's own padding is the gap beside it, so a
+ * separator only pads the sides that face plain text. An item may render its label in a `<time>`
  * and add a plain-text `detail` after it (" · Melkweg, Amsterdam").
  */
 export interface Crumb {
@@ -44,7 +45,7 @@ const { items } = Astro.props;
           )}
           {item.detail && <span> · {item.detail}</span>}
           {!last && (
-            <span aria-hidden="true" class:list={[item.href ? 'pr-2' : 'px-2']}>
+            <span aria-hidden="true" class:list={[!item.href && 'pl-2', !items[i + 1]?.href && 'pr-2']}>
               /
             </span>
           )}
