@@ -40,6 +40,7 @@ const visibleTitles = (root: HTMLElement) =>
     .map((li) => li.querySelector('a')!.textContent!.trim());
 
 const status = (root: HTMLElement) => root.querySelector('[data-gallery-status]')!.textContent;
+const count = (root: HTMLElement) => root.querySelector('[data-gallery-count]')!.textContent;
 const button = (root: HTMLElement, name: string | RegExp) => getByRole(root, 'button', { name });
 
 describe('GalleryIndex without JavaScript', () => {
@@ -103,8 +104,10 @@ describe('initGalleryFilters', () => {
     expect(root.querySelector<HTMLElement>('[data-gallery-controls]')!.hidden).toBe(false);
     const groups = queryAllByRole(root, 'group').map((g) => g.getAttribute('aria-labelledby'));
     expect(groups).toEqual(['filter-artist', 'filter-kind', 'filter-year', 'filter-location']);
-    expect(status(root)).toBe('Showing 2 gigs and 1 series');
-    expect(root.querySelector('[data-gallery-status]')!.getAttribute('aria-live')).toBe('polite');
+    expect(count(root)).toBe('Showing 2 gigs and 1 series');
+    // The live region stays empty on load, so nothing is announced until the visitor filters.
+    expect(status(root)).toBe('');
+    expect(root.querySelector('[data-gallery-status]')!.getAttribute('role')).toBe('status');
     for (const b of root.querySelectorAll('button[data-filter-key]'))
       expect(b.getAttribute('aria-pressed')).toBe('false');
   });
@@ -194,6 +197,36 @@ describe('initGalleryFilters', () => {
     button(root, 'Lumen Kid').click();
     button(root, 'Lumen Kid').click();
     expect(window.history.length).toBe(length + 3);
+  });
+
+  it('keeps the history entry state (the ClientRouter ignores popstate for null state)', async () => {
+    const root = await render();
+    window.history.replaceState({ index: 3, scrollX: 0, scrollY: 0 }, '', '/gallery?artist=nobody');
+    cleanup = initGalleryFilters(root);
+    expect(window.location.search).toBe('');
+    expect(window.history.state).toEqual({ index: 3, scrollX: 0, scrollY: 0 });
+    button(root, 'Lumen Kid').click();
+    expect(window.history.state).toEqual({ index: 3, scrollX: 0, scrollY: 0 });
+    const select = getByRole(root, 'combobox', { name: 'tag' }) as HTMLSelectElement;
+    select.value = 'live';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(window.history.state).toEqual({ index: 3, scrollX: 0, scrollY: 0 });
+  });
+
+  it('announces only when the result text changes', async () => {
+    const root = await render();
+    cleanup = initGalleryFilters(root);
+    const region = root.querySelector('[data-gallery-status]')!;
+    const writes: string[] = [];
+    new MutationObserver(() => writes.push(region.textContent ?? '')).observe(region, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    button(root, 'Lumen Kid').click(); // 1 gig
+    button(root, '2026').click(); // still 1 gig: no new announcement
+    await Promise.resolve();
+    expect(writes).toEqual(['Showing 1 gig']);
   });
 
   it('Clear shows everything and keeps focus in the controls', async () => {

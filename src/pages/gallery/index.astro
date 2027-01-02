@@ -38,16 +38,20 @@ const newest = entries[0];
 
   // TODO(#14): once the music-player PR lands, replace this block with
   //   import { onPage } from '../../lib/lifecycle';
-  //   onPage(init);
-  // Until then there's no ClientRouter, so astro:page-load never fires and init runs straight away.
-  // With the router, page-load re-runs it after each swap, and before-swap tears it down.
+  //   onPage('[data-gallery]', (root) => initGalleryFilters(root));
+  // Same semantics as that onPage: run once now; on astro:page-load, re-run only if a swap happened
+  // (the router's first page-load, for the page that's already set up, is skipped); tear down on
+  // astro:before-swap. Without the ClientRouter, the page-load and swap events never fire.
   let cleanup = init();
-  document.addEventListener('astro:page-load', () => {
-    cleanup?.();
-    cleanup = init();
-  });
+  let swapped = false;
   document.addEventListener('astro:before-swap', () => {
+    swapped = true;
     cleanup?.();
     cleanup = undefined;
+  });
+  document.addEventListener('astro:page-load', () => {
+    if (!swapped) return;
+    swapped = false;
+    cleanup = init();
   });
 </script>

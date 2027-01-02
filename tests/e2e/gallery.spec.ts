@@ -10,6 +10,7 @@ const visibleTitles = (page: Page) =>
     .allTextContents()
     .then((t) => t.map((s) => s.trim()));
 const status = (page: Page) => page.getByRole('status');
+const count = (page: Page) => page.locator('[data-gallery-count]');
 
 /** On phones the filters fold behind the "filter" button. */
 async function openFilters(page: Page) {
@@ -32,7 +33,8 @@ test.describe('/gallery', () => {
     await expect(first.locator('time')).toHaveAttribute('datetime', '2026-11-30');
     await expect(first).toContainText('Gashouder, Amsterdam');
     await expect(first).toContainText(/\d+ photos/);
-    await expect(status(page)).toHaveText('Showing 4 gigs');
+    await expect(count(page)).toHaveText('Showing 4 gigs');
+    await expect(status(page)).toHaveText('');
   });
 
   test('the built HTML has at most one eager image, and every photo has width and height', async ({ request }) => {
@@ -87,7 +89,7 @@ test.describe('/gallery', () => {
     await expect(page).toHaveURL(/\?artist=elmiene$/);
     expect(await visibleTitles(page)).toEqual(['Elmiene']);
     await expect(status(page)).toHaveText('Showing 1 gig');
-    await expect(status(page)).toHaveAttribute('aria-live', 'polite');
+    await expect(count(page)).toHaveText('Showing 1 gig');
 
     // Space toggles it off again.
     await page.keyboard.press('Space');
@@ -132,6 +134,21 @@ test.describe('/gallery', () => {
     await page.goBack();
     await expect(page).toHaveURL(/\?artist=elmiene$/);
     expect(await visibleTitles(page)).toEqual(['Elmiene']);
+  });
+
+  // TODO(#14): enable once the music-player PR adds the ClientRouter. Under the router, Back must
+  // restore the filtered grid after a cover click (filter entries keep the router's history state).
+  test.fixme('under the ClientRouter, Back from a gig page restores the filtered grid', async ({ page }) => {
+    await page.goto('/gallery/');
+    await openFilters(page);
+    await page.getByRole('button', { name: 'Elmiene', exact: true }).click();
+    await expect(page).toHaveURL(/\?artist=elmiene$/);
+    await entries(page).first().getByRole('link').click();
+    await expect(page).toHaveURL(/\/gallery\/2026-11-29-concert-elmiene\/$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/gallery\/\?artist=elmiene$/);
+    expect(await visibleTitles(page)).toEqual(['Elmiene']);
+    await expect(page.getByRole('button', { name: 'Elmiene', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('an impossible combination shows the empty message, and Clear shows everything', async ({ page }) => {

@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { filtersToQuery, parseFilters } from '../../src/lib/filters';
+import { filterOptions, filtersToQuery, parseFilters } from '../../src/lib/filters';
 import {
   activeCount,
   entryFromDataset,
   filterAttrs,
   isFilterKey,
   keepControlled,
-  optionsFromEntries,
   statusText,
   toggleFilter,
   urlFor,
@@ -55,7 +54,7 @@ describe('filterAttrs and entryFromDataset', () => {
   });
 
   it('gives the same options as the build', () => {
-    const options = optionsFromEntries(entries);
+    const options = filterOptions(entries);
     expect(options.kinds).toEqual(['series', 'gig']);
     expect(options.years).toEqual([2026, 2025]);
     expect(options.locations).toEqual(['Exampleport', 'Sampleton']);
@@ -64,7 +63,7 @@ describe('filterAttrs and entryFromDataset', () => {
   });
 
   it('parses a shared URL against those options, dropping unknown values', () => {
-    const options = optionsFromEntries(entries);
+    const options = filterOptions(entries);
     expect(parseFilters(new URLSearchParams('artist=lumen-kid&year=2026&tag=nope'), options)).toEqual({
       artist: 'lumen-kid',
       year: 2026,

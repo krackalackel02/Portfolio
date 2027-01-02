@@ -93,6 +93,8 @@ match fails `astro build` with the file, field and reason.
 | `date`        | gig: yes, series: optional | `"YYYY-MM-DD"`, quoted, no time                                                |
 | `images`      | yes, at least one          | In display order. Only listed photos are published                             |
 
+Keep `images:` as the last field, with `cover` (and any other top-level field) above it. `portfolio-content` (`content.py merge_yaml`) adds new photos by appending them to the end of the file, so a field written below `images:` would end up between photos.
+
 Each entry in `images`:
 
 | Field        | Required               | Notes                                                                           |

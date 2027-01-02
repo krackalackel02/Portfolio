@@ -106,7 +106,9 @@ const buttonClass =
         )}
       </div>
       <div class="flex flex-wrap items-center justify-between gap-x-4">
-        <p role="status" aria-live="polite" class="text-muted" data-gallery-status></p>
+        <p class="text-muted" data-gallery-count></p>
+        {/* Announces changes only; the visible count above isn't live, so loading the page is silent. */}
+        <p role="status" class="sr-only" data-gallery-status></p>
         <button
           type="button"
           class="-mr-2 inline-flex min-h-tap items-center px-2 underline underline-offset-4"

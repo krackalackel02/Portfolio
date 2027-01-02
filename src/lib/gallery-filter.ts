@@ -14,7 +14,6 @@ import {
   matchesFilters,
   parseFilters,
   placeOf,
-  type FilterOptions,
   type Filters,
   type Kind,
 } from './filters';
@@ -65,12 +64,6 @@ export function entryFromDataset(data: DOMStringMap): FilterEntry {
     location: data.filterLocation || undefined,
     tags: (data.filterTags ?? '').split(' ').filter(Boolean),
   };
-}
-
-/** The options the controls offer, from the entries on the page (so parseFilters keeps only those). */
-export function optionsFromEntries(entries: readonly FilterEntry[]): FilterOptions {
-  // An artist or tag slug slugs to itself, and placeOf() returns `location`, so these match the build's.
-  return filterOptions(entries);
 }
 
 /** Sets `key` to `value`, or clears it when it's already `value` (pressing an active button). */
@@ -135,11 +128,14 @@ export function initGalleryFilters(root: HTMLElement, win: Window = window): () 
   root.dataset[READY] = 'true';
 
   const entries = items.map((el) => entryFromDataset(el.dataset));
-  const options = optionsFromEntries(entries);
+  // The options the controls offer, from the entries on the page, so parseFilters keeps only those.
+  // An artist or tag slug slugs to itself, and placeOf() returns `location`, so they match the build's.
+  const options = filterOptions(entries);
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('button[data-filter-key]')];
   const selects = [...root.querySelectorAll<HTMLSelectElement>('select[data-filter-key]')];
   const clears = [...root.querySelectorAll<HTMLButtonElement>('[data-filter-clear]')];
   const status = root.querySelector<HTMLElement>('[data-gallery-status]');
+  const count = root.querySelector<HTMLElement>('[data-gallery-count]');
   const empty = root.querySelector<HTMLElement>('[data-gallery-empty]');
   const toggle = root.querySelector<HTMLButtonElement>('[data-filter-toggle]');
   const panel = root.querySelector<HTMLElement>('[data-filter-panel]');
@@ -154,7 +150,8 @@ export function initGalleryFilters(root: HTMLElement, win: Window = window): () 
 
   let filters: Filters = {};
 
-  const render = () => {
+  /** Updates the page for `filters`. `announce` is false for the first render, so loading the page is silent. */
+  const render = (announce: boolean) => {
     for (const button of buttons) {
       const key = keyOf(button);
       const pressed =
@@ -173,7 +170,10 @@ export function initGalleryFilters(root: HTMLElement, win: Window = window): () 
       if (match) visible.push(entries[i]);
     });
     const active = activeCount(filters);
-    if (status) status.textContent = statusText(visible);
+    const text = statusText(visible);
+    if (count) count.textContent = text;
+    // The live region only changes when the result does, so a screen reader hears it once.
+    if (announce && status && status.textContent !== text) status.textContent = text;
     if (empty) empty.hidden = visible.length > 0;
     for (const clear of clears) if (!empty?.contains(clear)) clear.hidden = active === 0;
     if (toggleCount) toggleCount.textContent = active ? `\u00a0(${active})` : '';
@@ -186,8 +186,10 @@ export function initGalleryFilters(root: HTMLElement, win: Window = window): () 
   const set = (next: Filters, mode: 'push' | 'replace' = 'push') => {
     filters = next;
     const url = urlFor(win.location, filters);
-    if (url !== currentUrl()) win.history[mode === 'push' ? 'pushState' : 'replaceState'](null, '', url);
-    render();
+    // Keep the entry's state: Astro's ClientRouter (#14) stores its own there and ignores
+    // popstate for entries whose state is null.
+    if (url !== currentUrl()) win.history[mode === 'push' ? 'pushState' : 'replaceState'](win.history.state, '', url);
+    render(true);
   };
 
   const onClick = (event: Event) => {
@@ -225,23 +227,24 @@ export function initGalleryFilters(root: HTMLElement, win: Window = window): () 
   };
 
   /** Reads the filters from the URL, and tidies the URL if it had values the page can't show. */
-  const fromUrl = () => {
+  const fromUrl = (announce: boolean) => {
     filters = keepControlled(parseFilters(new URLSearchParams(win.location.search), options), controlled);
     const url = urlFor(win.location, filters);
-    if (url !== currentUrl()) win.history.replaceState(null, '', url);
-    render();
+    if (url !== currentUrl()) win.history.replaceState(win.history.state, '', url);
+    render(announce);
   };
+  const onPopState = () => fromUrl(true);
 
   root.addEventListener('click', onClick);
   root.addEventListener('change', onChange);
-  win.addEventListener('popstate', fromUrl);
-  fromUrl();
+  win.addEventListener('popstate', onPopState);
+  fromUrl(false);
   controls.hidden = false;
 
   return () => {
     root.removeEventListener('click', onClick);
     root.removeEventListener('change', onChange);
-    win.removeEventListener('popstate', fromUrl);
+    win.removeEventListener('popstate', onPopState);
     delete root.dataset[READY];
   };
 }
