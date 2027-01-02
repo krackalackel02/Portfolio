@@ -138,3 +138,29 @@ Spec §10 named Cloudflare Web Analytics. The owner has since chosen a first-par
 ### Content Security Policy
 
 When a CSP is added (Phase 10 or 12), the two inline blocks in `BaseLayout.astro`, the theme init script and the `@font-face` style, are allowed by their SHA-256 hashes in `script-src` and `style-src`, never by `'unsafe-inline'`. Both are build-time constants, so their hashes are stable per build and can be computed from `THEME_INIT_SCRIPT` and the font rule.
+
+## Phase 7: music player core
+
+**Base music: shuffled tracks from Spotify's "lofi beats".** The owner asked for "any lofi beats playlist", then for the site-wide music to shuffle rather than play a playlist in order. `features.music.base` holds 25 tracks (URI, title, artist) taken from Spotify's own editorial "lofi beats" playlist (`spotify:playlist:37i9dQZF1DWWQRwui0ExPn`), with the playlist kept as the fallback when `tracks` is empty. The list came from the first 25 entries of the public embed page (`https://open.spotify.com/embed/playlist/37i9dQZF1DWWQRwui0ExPn`, its embedded `__NEXT_DATA__` JSON), with no API key. Verified on 2027-01-02: the playlist's oEmbed returned `"title":"lofi beats"`, and the track oEmbed for 4 of the tracks (derby, Reminisce, apricity, cooked) returned matching titles. Spotify's playlist changes over time; the copied list doesn't, so refresh it by hand if tracks disappear.
+
+**Song lists are per artist.** Artists' `music` (tracks, or a playlist) lives in `content/artists/<slug>.yaml`, so every gig by an artist shares one list. Opening a photo switches to its artist's music unless a track by that artist is already playing. If the artist has no tracks, the player uses their playlist, and if they have neither, the base music.
+
+**Matches the content schema.** The player's `MusicSource` and `MusicTrack` have the same shape as `Music` in `src/lib/content-schema.ts`, with `title` and `artist` optional. `parseMusic` returns an artist file's `music` unchanged, and a type-level and unit test check this. A track with no title shows its artist, or the artist's name. The player only accepts real 22-character Spotify IDs. The schema accepts any length, so a shorter made-up ID passes validation, is skipped by the player, and it falls back to the base music.
+
+**Rotation.** The player starts a list (an artist's, or the base) on a random track, then plays the rest in a shuffled order, one after another, wrapping around. Because it's a fixed order with unique URIs, nothing repeats back-to-back. Next follows the same order. A track counts as finished when the embed's `playback_update` goes from playing to paused at the track's end. It also counts when it pauses at 30 seconds, where signed-out visitors' previews stop, or when it resets to 0 straight after the end. A pause mid-track isn't an end, and neither is a pause the visitor asked for. A single-track list just stops. The logic is pure (`src/music/rotation.ts`: `shuffleOrder`, `nextInRotation`, `trackAfter`, `isTrackEnd`) and tested with the fake controller.
+
+**Modules in `src/music/`, side effects injected.** Track choice, rotation, URI validation, stored state, the autostart policy and the Spotify IFrame API wrapper are separate modules. `player.ts` wires them to the markup, with storage, the API loader, randomness and the document passed in. Tests use the in-memory storage and fake IFrame API in `src/music/testing.ts`, so no test touches the network. Music from the page or from events is validated (`parseMusic`), so malformed data falls back to the base music.
+
+**Limits of the IFrame API.** It can't list a playlist's tracks (that needs the signed-in Web API), so a fallback playlist plays from the embed's own start, and Next is disabled for it. It has no volume or mute control, so the stored "mute state" is `pausedByUser`: once the visitor presses Pause, nothing autostarts on later pages. Stored state is version 2. It dropped v1's unused `wasPlaying` and keys selections by artist; v1 data keeps its view and pause state, and its selection is dropped.
+
+**Playback across navigation depends on the browser.** `transition:persist` keeps the player element. In browsers with `Element.prototype.moveBefore()`, the iframe moves without reloading and music carries on. Elsewhere Astro falls back to `replaceWith()`, which reloads the iframe. On `astro:after-swap` the player detects this and recreates the embed at the saved track and position. It resumes only if music was playing and the visitor hadn't paused, and the browser may still refuse, which leaves the paused state. A Playwright check comes with the layout integration.
+
+**Autostart ignores the player's own controls.** The first click or Enter anywhere starts music, except inside the player: expanding it doesn't start music, and the play button starts it itself. A refused play resolves to the paused state after a timeout and never throws. "Now playing" is announced once per track, and only once it's actually playing.
+
+**Flag check: `musicEnabled()`.** `music` is a settings group, so `isEnabled('music')` doesn't type-check. `src/music/config.ts` exports `musicEnabled()`, which reads `features.music.enabled`, and `MusicPlayer.astro` uses it as the `enabled` default.
+
+**Integration contract.**
+
+- Put the player in the base layout once; `transition:persist="music-player"` is already on its root.
+- Gig and artist pages add `<script type="application/json" data-music>{"artist": "<slug>", "title": "<name>", "music": {...}}</script>`. It's read on load and on each `astro:page-load`, and `gig` is accepted in place of `artist`.
+- The maximised view calls `dispatchMusicEvent(document, { type: 'photo-open', artist, title, music })` with the photo's artist's music.
