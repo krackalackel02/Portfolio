@@ -163,7 +163,7 @@ describe('neighbourLabel', () => {
 describe('bandGroups', () => {
   it('groups band members by role, in lineup order', () => {
     const a = { name: 'A', role: 'backing vocals' };
-    const b = { name: 'B' };
+    const b: { name: string; role?: string } = { name: 'B' };
     const c = { name: 'C', role: 'backing vocals' };
     expect(bandGroups([a, b, c])).toEqual([{ role: 'backing vocals', members: [a, c] }, { members: [b] }]);
     expect(bandGroups([])).toEqual([]);
