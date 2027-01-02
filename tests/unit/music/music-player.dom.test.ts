@@ -266,6 +266,21 @@ describe('MusicPlayer enhanced', () => {
     expect(q(root, 'title').textContent).toBe('Song 2');
   });
 
+  it('labels a track with no title in the YAML by its artist, without repeating it', async () => {
+    const { root } = await setup();
+    clickElsewhere();
+    await flush();
+    dispatchMusicEvent(document, {
+      type: 'photo-open',
+      artist: 'lumen-kid',
+      title: 'Lumen Kid',
+      music: { tracks: [{ uri: t(1).uri }] },
+    });
+    expect(q(root, 'title').textContent).toBe('Lumen Kid');
+    expect(q(root, 'artist').textContent).toBe('');
+    expect(q(root, 'status').textContent).toBe('Now playing: Lumen Kid');
+  });
+
   it('does not announce a track change while paused', async () => {
     const { root } = await setup();
     dispatchMusicEvent(document, { type: 'photo-open', artist: 'band', music: { tracks: [t(1)] } });

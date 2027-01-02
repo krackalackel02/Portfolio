@@ -49,6 +49,7 @@ export const STRINGS = {
   fallback: 'Listen on Spotify',
   playlistTitle: 'Playlist',
   artistPlaylist: (artist: string) => `${artist} playlist`,
+  untitledTrack: 'Untitled track',
   iframeTitle: (label: string) => `Spotify player: ${label}`,
   nowPlaying: (title: string, artist: string) =>
     artist ? `Now playing: ${title} by ${artist}` : `Now playing: ${title}`,
@@ -182,9 +183,17 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     lastSave = now();
   };
 
-  const label = (sel: Selection | null) =>
-    sel?.track?.title ??
-    (sel?.artist ? STRINGS.artistPlaylist(titleByArtist.get(sel.artist) ?? sel.artist) : config.baseLabel);
+  const artistName = (sel: Selection) => (sel.artist ? (titleByArtist.get(sel.artist) ?? sel.artist) : null);
+  const label = (sel: Selection | null) => {
+    if (!sel) return config.baseLabel;
+    const name = artistName(sel);
+    // A track with no title in the YAML shows the track's artist, or the page's artist name.
+    if (sel.track) return sel.track.title ?? sel.track.artist ?? name ?? STRINGS.untitledTrack;
+    return name ? STRINGS.artistPlaylist(name) : config.baseLabel;
+  };
+
+  /** The artist line under the title; empty when the title already fell back to the artist. */
+  const byline = (sel: Selection | null) => (sel?.track?.title ? (sel.track.artist ?? '') : '');
 
   function renderView() {
     const expanded = state.view === 'expanded';
@@ -206,7 +215,7 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
   function renderTrack() {
     const sel = state.selection;
     if (el.title) el.title.textContent = label(sel);
-    if (el.artist) el.artist.textContent = sel?.track?.artist ?? '';
+    if (el.artist) el.artist.textContent = byline(sel);
     const href = sel ? toSpotifyOpenUrl(sel.uri) : null;
     for (const link of [el.link, el.fallback]) if (link && href) link.href = href;
     if (el.next) el.next.disabled = !upcoming();
@@ -220,7 +229,7 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     const sel = state.selection;
     if (!announcePending || !playing || !sel) return;
     announcePending = false;
-    if (el.status) el.status.textContent = STRINGS.nowPlaying(label(sel), sel.track?.artist ?? '');
+    if (el.status) el.status.textContent = STRINGS.nowPlaying(label(sel), byline(sel));
   }
 
   function setView(view: ViewState) {

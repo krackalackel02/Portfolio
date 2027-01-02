@@ -14,11 +14,14 @@ export type Trigger = 'site' | 'event' | 'photo';
 /** Returns a number in [0, 1), like Math.random. */
 export type Rng = () => number;
 
-/** A track as written in the YAML or config. Title and artist always come from here, never the API. */
+/**
+ * A track as written in the YAML or config. Title and artist always come from here, never the
+ * API. Both are optional, matching `trackSchema` in src/lib/content-schema.ts.
+ */
 export interface MusicTrack {
   uri: string;
-  title: string;
-  artist: string;
+  title?: string;
+  artist?: string;
 }
 
 /** A song list: an artist's `music` block, or the site's base music. */
@@ -31,14 +34,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Validates one track from untrusted input (page JSON, storage). */
+const optionalString = (value: unknown) => value === undefined || typeof value === 'string';
+
+/**
+ * Validates one track from untrusted input (page JSON, storage): a track URI, plus an optional
+ * string title and artist. Missing fields stay missing, so valid content passes through unchanged.
+ */
 export function parseTrack(value: unknown): MusicTrack | null {
   if (!isRecord(value)) return null;
   const { uri, title, artist } = value;
-  if (typeof uri !== 'string' || !isTrackUri(uri) || typeof title !== 'string' || typeof artist !== 'string') {
-    return null;
-  }
-  return { uri, title, artist };
+  if (typeof uri !== 'string' || !isTrackUri(uri) || !optionalString(title) || !optionalString(artist)) return null;
+  return {
+    uri,
+    ...(title !== undefined ? { title: title as string } : {}),
+    ...(artist !== undefined ? { artist: artist as string } : {}),
+  };
 }
 
 /**

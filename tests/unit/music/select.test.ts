@@ -167,10 +167,13 @@ describe('parseMusic and parseTrack', () => {
     expect(selectForArtist('a', parseMusic({ tracks: [null] }), BASE, fixed(0))).toEqual(base);
   });
 
-  it('parseTrack needs a track URI and string title and artist', () => {
+  it('parseTrack needs a track URI; title and artist are optional strings', () => {
     expect(parseTrack(t(1))).toEqual(t(1));
+    expect(parseTrack({ uri: t(1).uri })).toEqual({ uri: t(1).uri });
+    expect(parseTrack({ uri: t(1).uri, title: 'Only title' })).toEqual({ uri: t(1).uri, title: 'Only title' });
     expect(parseTrack({ uri: 1 })).toBeNull();
     expect(parseTrack({ ...t(1), uri: ARTIST_PL })).toBeNull();
     expect(parseTrack({ ...t(1), artist: null })).toBeNull();
+    expect(parseTrack({ ...t(1), title: 5 })).toBeNull();
   });
 });
