@@ -124,7 +124,18 @@ artist file still works.
 | `tags`  | no       | As for series                                                                                |
 | `music` | no       | `tracks:` (each `uri: spotify:track:…`, optional `title`, `artist`) and optional `playlist:` |
 
-The tracks play on every gig by that artist. An artist file that no gig uses is a build warning, not an error.
+The tracks play on every gig by that artist. Spotify IDs are exactly 22 letters and digits: copy them from
+the track's "Share → Copy Song Link" URL (`https://open.spotify.com/track/<id>`). For example:
+
+````yaml
+name: 'Lumen Kid'
+music:
+  tracks:
+    - uri: spotify:track:6lo9RZlnRcTkCRulpVcxdu
+      title: 'derby'
+      artist: 'le gronk'
+  playlist: spotify:playlist:37i9dQZF1DWWQRwui0ExPn # used if tracks is empty
+``` An artist file that no gig uses is a build warning, not an error.
 
 ### `content/events/<name>.yaml`
 
@@ -153,3 +164,4 @@ Markdown with `title` and `description` front matter.
   photography site that's rare, so use it only when the owner asks.
 
 `portfolio-content` drafts alt text from the 800px preview for the owner to approve before it's saved.
+````

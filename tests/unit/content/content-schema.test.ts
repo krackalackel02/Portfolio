@@ -113,7 +113,7 @@ describe('series: required fields', () => {
 
   it.each([series, gig])('music is not allowed on a series or gig (it lives in content/artists)', (make) => {
     const data = make();
-    data.music = { playlist: 'spotify:playlist:abc' };
+    data.music = { playlist: 'spotify:playlist:0000000000000000000002' };
     expect(problems(seriesSchema, data).join()).toMatch(/music/);
   });
 
@@ -385,9 +385,25 @@ describe('artists', () => {
     expect(problems(artistSchema, { name: 'X', venue: 'Y' }).join()).toMatch(/venue/);
   });
 
+  const TRACK_PROBLEM =
+    'music.tracks.0.uri: must be a Spotify track URI with a 22-character ID, e.g. spotify:track:6lo9RZlnRcTkCRulpVcxdu';
+  const PLAYLIST_PROBLEM =
+    'music.playlist: must be a Spotify playlist URI with a 22-character ID, e.g. spotify:playlist:37i9dQZF1DWWQRwui0ExPn';
+  const withTrack = (uri: string) => problems(artistSchema, { name: 'X', music: { tracks: [{ uri }] } });
+  const withPlaylist = (playlist: string) => problems(artistSchema, { name: 'X', music: { playlist } });
+
   it('rejects a track that is not a Spotify track URI', () => {
-    expect(problems(artistSchema, { name: 'X', music: { tracks: [{ uri: 'https://open.spotify.com/x' }] } })).toEqual([
-      'music.tracks.0.uri: must be a Spotify track URI, e.g. spotify:track:abc123',
-    ]);
+    expect(withTrack('https://open.spotify.com/x')).toEqual([TRACK_PROBLEM]);
+    expect(withTrack('spotify:playlist:0000000000000000000001')).toEqual([TRACK_PROBLEM]);
+  });
+
+  // The player only plays real 22-character base62 IDs (src/music/uri.ts), so content must match.
+  it('accepts only 22-character base62 Spotify IDs, like the player', () => {
+    expect(withTrack('spotify:track:6lo9RZlnRcTkCRulpVcxdu')).toEqual([]);
+    expect(withPlaylist('spotify:playlist:37i9dQZF1DWWQRwui0ExPn')).toEqual([]);
+    for (const id of ['abc123', '6lo9RZlnRcTkCRulpVcxd', '6lo9RZlnRcTkCRulpVcxduX', '6lo9RZlnRcTkCRulpVcx-u']) {
+      expect(withTrack(`spotify:track:${id}`), id).toEqual([TRACK_PROBLEM]);
+      expect(withPlaylist(`spotify:playlist:${id}`), id).toEqual([PLAYLIST_PROBLEM]);
+    }
   });
 });

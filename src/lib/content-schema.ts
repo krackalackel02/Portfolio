@@ -115,8 +115,14 @@ export const imageSchema = z
   })
   .transform((image) => ({ ...image, alt: image.decorative ? '' : (image.alt ?? '').trim() }));
 
+/** A Spotify ID is exactly 22 base62 characters, the same rule the player uses (src/music/uri.ts). */
+const SPOTIFY_ID = '[A-Za-z0-9]{22}';
+
 export const trackSchema = z.strictObject({
-  uri: text().regex(/^spotify:track:[A-Za-z0-9]+$/, 'must be a Spotify track URI, e.g. spotify:track:abc123'),
+  uri: text().regex(
+    new RegExp(`^spotify:track:${SPOTIFY_ID}$`),
+    'must be a Spotify track URI with a 22-character ID, e.g. spotify:track:6lo9RZlnRcTkCRulpVcxdu',
+  ),
   title: text().optional(),
   artist: text().optional(),
 });
@@ -124,7 +130,10 @@ export const trackSchema = z.strictObject({
 export const musicSchema = z.strictObject({
   tracks: z.array(trackSchema).default([]),
   playlist: text()
-    .regex(/^spotify:playlist:[A-Za-z0-9]+$/, 'must be a Spotify playlist URI, e.g. spotify:playlist:abc123')
+    .regex(
+      new RegExp(`^spotify:playlist:${SPOTIFY_ID}$`),
+      'must be a Spotify playlist URI with a 22-character ID, e.g. spotify:playlist:37i9dQZF1DWWQRwui0ExPn',
+    )
     .optional(),
 });
 
