@@ -1,10 +1,13 @@
-// The request pipeline. Bindings and fetch arrive as arguments, so tests pass fakes.
-// Nothing is stored and no submitted content is logged.
+// The request pipeline. Bindings, fetch and the clock arrive as arguments, so tests pass fakes.
+// Checks run cheapest first, so a flood of junk costs no KV operations, Siteverify calls or mail.
+// The only things stored are daily counters under a salted hash (store.ts). No submitted content
+// is stored or logged.
 import { buildEmail } from './email';
 import type { Env } from './env';
 import { corsHeaders, isAllowedOrigin, parseAllowedOrigins } from './origin';
 import { rateLimitKey } from './ratelimit';
 import { respond, SUCCESS_MESSAGE, type ContactResponse } from './responses';
+import { cryptoRandom, dailyVerdict, readDaily, secondsUntilUtcMidnight, writeCount, type RandomBytes } from './store';
 import { verifyTurnstile } from './turnstile';
 import { isHoneypotFilled, parseSubmission } from './validate';
 
@@ -15,7 +18,13 @@ export const RETRY_AFTER_SECONDS = 60;
 
 export interface Deps {
   fetch: typeof fetch;
+  /** Milliseconds since the epoch. Defaults to Date.now. */
+  now?: () => number;
+  /** Source of the daily salt. Defaults to crypto.getRandomValues. */
+  random?: RandomBytes;
 }
+
+const SUPPORTED_TYPES = ['application/json', 'application/x-www-form-urlencoded', 'multipart/form-data'];
 
 type Logger = (event: string, detail?: Record<string, string>) => void;
 
@@ -47,13 +56,20 @@ async function readCapped(request: Request): Promise<string | 'too_large'> {
   return new TextDecoder().decode(bytes);
 }
 
-async function readFields(request: Request): Promise<Record<string, unknown> | 'too_large' | 'unsupported' | 'bad'> {
+/** Header-only checks, before a byte of the body is read. */
+function precheckBody(request: Request): 'ok' | 'too_large' | 'unsupported' | 'bad' {
+  const type = (request.headers.get('Content-Type') ?? '').toLowerCase();
+  if (!SUPPORTED_TYPES.some((t) => type.startsWith(t))) return 'unsupported';
   const lengthHeader = request.headers.get('Content-Length');
   if (lengthHeader !== null) {
     const declared = Number(lengthHeader);
     if (!Number.isFinite(declared)) return 'bad';
     if (declared > MAX_BODY_BYTES) return 'too_large';
   }
+  return 'ok';
+}
+
+async function readFields(request: Request): Promise<Record<string, unknown> | 'too_large' | 'bad'> {
   const type = (request.headers.get('Content-Type') ?? '').toLowerCase();
   const text = await readCapped(request);
   if (text === 'too_large') return 'too_large';
@@ -67,18 +83,15 @@ async function readFields(request: Request): Promise<Record<string, unknown> | '
     if (type.startsWith('application/x-www-form-urlencoded')) {
       return Object.fromEntries(new URLSearchParams(text));
     }
-    if (type.startsWith('multipart/form-data')) {
-      const form = await new Response(text, { headers: { 'Content-Type': type } }).formData();
-      const out: Record<string, unknown> = {};
-      form.forEach((value, key) => {
-        if (typeof value === 'string') out[key] = value;
-      });
-      return out;
-    }
+    const form = await new Response(text, { headers: { 'Content-Type': type } }).formData();
+    const out: Record<string, unknown> = {};
+    form.forEach((value, key) => {
+      if (typeof value === 'string') out[key] = value;
+    });
+    return out;
   } catch {
     return 'bad';
   }
-  return 'unsupported';
 }
 
 /** TURNSTILE_HOSTNAMES overrides, otherwise the hostnames of the allowed origins. */
@@ -128,7 +141,7 @@ export async function handleRequest(
     return reply(403, { ok: false, error: 'origin', message: 'This origin may not send messages.' });
   }
 
-  if (!env.CONTACT_TO_EMAIL || !env.TURNSTILE_SECRET || !env.CONTACT_FROM_EMAIL) {
+  if (!env.CONTACT_TO_EMAIL || !env.TURNSTILE_SECRET || !env.CONTACT_FROM_EMAIL || !env.CONTACT_STORE) {
     log('misconfigured');
     return reply(500, {
       ok: false,
@@ -137,22 +150,25 @@ export async function handleRequest(
     });
   }
 
-  const fields = await readFields(request);
-  if (fields === 'too_large') {
-    return reply(413, { ok: false, error: 'payload_too_large', message: 'The message is too large.' });
-  }
-  if (fields === 'unsupported') {
+  const tooLarge = () => reply(413, { ok: false, error: 'payload_too_large', message: 'The message is too large.' });
+  const badRequest = () => reply(400, { ok: false, error: 'bad_request', message: 'The request could not be read.' });
+
+  const pre = precheckBody(request);
+  if (pre === 'unsupported') {
     return reply(415, {
       ok: false,
       error: 'unsupported_media_type',
       message: 'Send JSON or form data.',
     });
   }
-  if (fields === 'bad') {
-    return reply(400, { ok: false, error: 'bad_request', message: 'The request could not be read.' });
-  }
+  if (pre === 'too_large') return tooLarge();
+  if (pre === 'bad') return badRequest();
 
-  // Bots that fill the hidden field get a normal success and nothing is sent.
+  const fields = await readFields(request);
+  if (fields === 'too_large') return tooLarge();
+  if (fields === 'bad') return badRequest();
+
+  // Bots that fill the hidden field get a normal success. Nothing is sent or counted.
   if (isHoneypotFilled(fields)) {
     log('honeypot');
     return reply(200, { ok: true, message: SUCCESS_MESSAGE });
@@ -168,8 +184,10 @@ export async function handleRequest(
     });
   }
 
+  // Per-minute limit first: the binding is in-memory at the edge and costs no KV operations.
   const ip = request.headers.get('CF-Connecting-IP');
-  const { success: underLimit } = await env.CONTACT_RATE_LIMIT.limit({ key: rateLimitKey(ip) });
+  const networkKey = rateLimitKey(ip);
+  const { success: underLimit } = await env.CONTACT_RATE_LIMIT.limit({ key: networkKey });
   if (!underLimit) {
     return reply(
       429,
@@ -180,6 +198,57 @@ export async function handleRequest(
       },
       { 'Retry-After': String(RETRY_AFTER_SECONDS) },
     );
+  }
+
+  // Daily limits. Any KV failure (including the free daily write quota running out) fails
+  // closed: nothing is sent and the visitor is pointed to the email link.
+  const kv = env.CONTACT_STORE;
+  const now = (deps.now ?? Date.now)();
+  const unavailable = (op: string) => {
+    log('store_failed', { op });
+    return reply(503, {
+      ok: false,
+      error: 'unavailable',
+      message: "The contact form isn't available right now. Please email instead.",
+    });
+  };
+
+  let daily: Awaited<ReturnType<typeof readDaily>>;
+  try {
+    daily = await readDaily(kv, networkKey, now, deps.random ?? cryptoRandom);
+  } catch {
+    return unavailable('read');
+  }
+  const { keys, counts } = daily;
+  const verdict = dailyVerdict(counts);
+  if (verdict === 'global_cap') {
+    log('global_cap');
+    return reply(503, {
+      ok: false,
+      error: 'unavailable',
+      message: 'The contact form has had a lot of messages today and is paused until tomorrow. Please email instead.',
+    });
+  }
+  if (verdict !== 'ok') {
+    return reply(
+      429,
+      {
+        ok: false,
+        error: 'daily_limit',
+        message:
+          verdict === 'sent_limit'
+            ? "You've reached today's limit of messages. Please try again tomorrow, or email instead."
+            : 'Too many attempts today. Please try again tomorrow, or email instead.',
+      },
+      { 'Retry-After': String(secondsUntilUtcMidnight(now)) },
+    );
+  }
+
+  // Count the attempt before calling Siteverify, so hammering with bad tokens is capped too.
+  try {
+    await writeCount(kv, keys.attempts, counts.attempts + 1);
+  } catch {
+    return unavailable('attempt');
   }
 
   const turnstile = await verifyTurnstile({
@@ -207,6 +276,13 @@ export async function handleRequest(
     });
   }
 
+  // Take a place in the global cap before sending, so a KV failure here can't let mail through.
+  try {
+    await writeCount(kv, keys.global, counts.global + 1);
+  } catch {
+    return unavailable('global');
+  }
+
   try {
     await env.EMAIL.send(buildEmail(parsed.value, { from: env.CONTACT_FROM_EMAIL, to: env.CONTACT_TO_EMAIL }));
   } catch (error) {
@@ -216,6 +292,14 @@ export async function handleRequest(
       error: 'send_failed',
       message: 'The message could not be sent. Please try again later, or email instead.',
     });
+  }
+
+  // The mail has gone, so a failure here can't be undone: log it and still report success. The
+  // attempt cap (written above) still bounds this visitor for the day.
+  try {
+    await writeCount(kv, keys.sent, counts.sent + 1);
+  } catch {
+    log('store_failed', { op: 'sent' });
   }
 
   return reply(200, { ok: true, message: SUCCESS_MESSAGE });

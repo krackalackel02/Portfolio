@@ -18,6 +18,31 @@ export function fakeRateLimit(limit = 3) {
   };
 }
 
+/**
+ * In-memory KV with the parts of the binding the Worker uses. `failGets` / `failPuts` make calls
+ * throw, like KV does when it's down or the free daily write quota has run out.
+ */
+export function fakeKv(options: { failGets?: boolean; failPuts?: boolean | ((key: string) => boolean) } = {}) {
+  const data = new Map<string, string>();
+  const ttls = new Map<string, number | undefined>();
+  const fail = (key: string) =>
+    typeof options.failPuts === 'function' ? options.failPuts(key) : options.failPuts === true;
+  return {
+    data,
+    ttls,
+    options,
+    get: vi.fn(async (key: string) => {
+      if (options.failGets) throw new Error('KV GET failed: 503');
+      return data.get(key) ?? null;
+    }),
+    put: vi.fn(async (key: string, value: string, opts?: KVNamespacePutOptions) => {
+      if (fail(key)) throw new Error('KV PUT failed: 429 Too Many Requests');
+      data.set(key, value);
+      ttls.set(key, opts?.expirationTtl);
+    }),
+  };
+}
+
 export function fakeEmail(impl?: (m: EmailMessageBuilder) => Promise<EmailSendResult>) {
   const sent: EmailMessageBuilder[] = [];
   return {
@@ -37,7 +62,9 @@ export function siteverify(body: unknown, status = 200) {
 export function makeEnv(overrides: Partial<Env> = {}) {
   const email = fakeEmail();
   const rate = fakeRateLimit();
+  const kv = fakeKv();
   const env = {
+    CONTACT_STORE: kv as unknown as KVNamespace,
     EMAIL: email as unknown as SendEmail,
     CONTACT_RATE_LIMIT: rate as unknown as RateLimit,
     CONTACT_TO_EMAIL: OWNER,
@@ -45,8 +72,8 @@ export function makeEnv(overrides: Partial<Env> = {}) {
     ALLOWED_ORIGINS: `${PROD_ORIGIN},https://dev.portfolio.paulkallarackel.com`,
     CONTACT_FROM_EMAIL: 'no-reply@paulkallarackel.com',
     ...overrides,
-  } satisfies Env;
-  return { env, email, rate };
+  } satisfies Env as Env;
+  return { env, email, rate, kv };
 }
 
 export const validBody = {

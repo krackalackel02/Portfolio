@@ -6,6 +6,8 @@ export type ErrorCode =
   | 'origin'
   | 'turnstile'
   | 'rate_limited'
+  | 'daily_limit'
+  | 'unavailable'
   | 'send_failed'
   | 'turnstile_unavailable'
   | 'misconfigured'

@@ -2,8 +2,10 @@
 export interface Env {
   /** Email Service binding, restricted to the no-reply sender in wrangler.jsonc. */
   EMAIL: SendEmail;
-  /** Workers rate-limiting binding, keyed per visitor IP. */
+  /** Workers rate-limiting binding, keyed per visitor network (IPv4 address or IPv6 /64). 3 per 60 s. */
   CONTACT_RATE_LIMIT: RateLimit;
+  /** KV namespace for the daily limits: a daily salt and counters under salted hashes only. */
+  CONTACT_STORE: KVNamespace;
   /** Secret: the owner's verified inbox. Never committed. */
   CONTACT_TO_EMAIL: string;
   /** Secret: Turnstile widget secret key. */

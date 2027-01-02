@@ -267,9 +267,9 @@ Music is a Spotify embed, played through the Spotify IFrame API (`https://open.s
 - The Worker has:
   - an Email Service `send_email` binding;
   - secrets and variables: `CONTACT_TO_EMAIL` (the owner's verified inbox), `TURNSTILE_SECRET`, and `ALLOWED_ORIGINS` (production and dev portfolio origins);
-  - the rate-limiting feature, or a Durable Object counter, if the plan doesn't include one.
+  - the rate-limiting binding (per minute) and a KV namespace for the daily counters.
 - Mail is sent from `no-reply@paulkallarackel.com`, with the visitor's address as reply-to. The destination is a verified address, so sending is free on the Workers Free plan. Email Service is in beta, so confirm it's available on the account before building.
-- Messages are never stored.
+- Messages are never stored. KV holds only a random daily salt and counters under salted hashes, expiring within 48 hours.
 
 **Form**
 - Fields: name (optional), email (required), enquiry type (Commission, Print sale, Licence, Press, Other; preselected from `?type=`), and message (required, max 500 characters).
@@ -280,7 +280,9 @@ Music is a Spotify embed, played through the Spotify IFrame API (`https://open.s
 **Bot protection and limits (in the Worker)**
 - Verify the Cloudflare Turnstile token on every submission before sending.
 - Honeypot field: if filled, report success and discard.
-- Rate limit by IP: at most 3 messages per hour and 30 per day in total. Over the limit, return HTTP 429 with a clear message.
+- Limits per visitor network (IPv4 address or IPv6 /64): at most 3 messages a minute, 5 sent messages and 10 attempts per UTC day. Over a limit, return HTTP 429 with a clear message and `Retry-After`.
+- At most 50 sent messages per UTC day in total. Over that, return HTTP 503 and point to the email link.
+- Cheap checks first (path, method, origin, content type, size, honeypot, validation), so floods cost no KV operations or mail. If KV fails, fail closed: send nothing and point to the email link.
 - Reject requests from origins not on the allow-list. Set CORS for those origins only.
 
 **Progressive enhancement and accessibility**

@@ -26,6 +26,14 @@
       "simple": { "limit": 3, "period": 60 },
     },
   ],
+  "kv_namespaces": [
+    {
+      // Daily limits (src/store.ts): a random daily salt and counters under salted hashes, all
+      // expiring within 48 hours. No IPs and no message content. No "id" here: `wrangler deploy`
+      // creates the namespace on first deploy and remembers it. See docs/CONTACT.md.
+      "binding": "CONTACT_STORE",
+    },
+  ],
   "vars": {
     // Local dev adds http://localhost:4321 through .dev.vars, never here.
     "ALLOWED_ORIGINS": "https://portfolio.paulkallarackel.com,https://dev.portfolio.paulkallarackel.com",
