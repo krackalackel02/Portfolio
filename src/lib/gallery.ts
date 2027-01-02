@@ -28,9 +28,9 @@ export function photoCount(count: number): string {
   return `${count} ${count === 1 ? 'photo' : 'photos'}`;
 }
 
-/** The series or gig page. */
+/** The series or gig page, with the trailing slash its canonical URL has. */
 export function galleryHref(slug: string): string {
-  return `/gallery/${encodeURIComponent(slug)}`;
+  return `/gallery/${encodeURIComponent(slug)}/`;
 }
 
 export interface CoverDate {

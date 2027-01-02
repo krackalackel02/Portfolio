@@ -5,8 +5,8 @@
  * `<time>`, the place and the photo count. The whole card is clickable through the title link's
  * stretched hit area, so the link's name is just the title and the photo keeps its own alt text.
  *
- * Usage (newest first, only the first card eager):
- *   <ul>{entries.map((entry, i) => <GalleryCover entry={entry} eager={i === 0} />)}</ul>
+ * Usage (newest first, only the first card gets `priority`):
+ *   <ul>{entries.map((entry, i) => <GalleryCover entry={entry} priority={i === 0} />)}</ul>
  *
  * `attrs` adds attributes to the `<li>`, e.g. filterAttrs(entry) for the /gallery filters.
  */
@@ -18,7 +18,7 @@ import ResponsiveImage from './ResponsiveImage.astro';
 export interface Props {
   entry: Series;
   /** The page's first visible photo: eager and high priority. Every other cover stays lazy. */
-  eager?: boolean;
+  priority?: boolean;
   /** Heading level for the title. Default 2. */
   headingLevel?: 2 | 3;
   /** `sizes` layout, matching the grid the card sits in. Default `grid-3`. */
@@ -26,7 +26,7 @@ export interface Props {
   attrs?: Record<string, string>;
 }
 
-const { entry, eager = false, headingLevel = 2, layout = 'grid-3', attrs = {} } = Astro.props;
+const { entry, priority = false, headingLevel = 2, layout = 'grid-3', attrs = {} } = Astro.props;
 const cover = coverImage(entry);
 const date = coverDate(entry);
 const place = placeLine(entry);
@@ -39,9 +39,8 @@ const Heading = `h${headingLevel}` as const;
     {...cover}
     layout={layout}
     fill
-    loading={eager ? 'eager' : 'lazy'}
-    fetchpriority={eager ? 'high' : undefined}
-    class="aspect-[4/5] w-full"
+    priority={priority}
+    class="relative aspect-[4/5] w-full"
     imgClass="transition-opacity duration-(--duration-base) ease-gentle group-hover:opacity-85"
   />
   <div class="flex flex-col gap-1">

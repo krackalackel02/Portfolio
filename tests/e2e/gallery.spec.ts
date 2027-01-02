@@ -22,12 +22,12 @@ async function openFilters(page: Page) {
 
 test.describe('/gallery', () => {
   test('lists every gig newest first, each linking to its page with a date, place and count', async ({ page }) => {
-    await page.goto('/gallery');
+    await page.goto('/gallery/');
     expect(await visibleTitles(page)).toEqual(ALL);
     const first = entries(page).first();
     await expect(first.getByRole('link', { name: 'EsDeeKid' })).toHaveAttribute(
       'href',
-      '/gallery/2026-11-30-concert-esdeekid',
+      '/gallery/2026-11-30-concert-esdeekid/',
     );
     await expect(first.locator('time')).toHaveAttribute('datetime', '2026-11-30');
     await expect(first).toContainText('Gashouder, Amsterdam');
@@ -36,7 +36,7 @@ test.describe('/gallery', () => {
   });
 
   test('the built HTML has at most one eager image, and every photo has width and height', async ({ request }) => {
-    const html = await (await request.get('/gallery')).text();
+    const html = await (await request.get('/gallery/')).text();
     expect(html.match(/loading="eager"/g)?.length ?? 0).toBeLessThanOrEqual(1);
     const imgs = html.match(/<img\b[^>]*>/g) ?? [];
     expect(imgs.length).toBeGreaterThan(0);
@@ -47,7 +47,7 @@ test.describe('/gallery', () => {
   });
 
   test('a cover click anywhere on the card follows the title link', async ({ page }) => {
-    await page.goto('/gallery');
+    await page.goto('/gallery/');
     const link = entries(page).nth(1).getByRole('link');
     const photo = entries(page).nth(1).locator('img[srcset]');
     await photo.scrollIntoViewIfNeeded();
@@ -61,7 +61,7 @@ test.describe('/gallery', () => {
   });
 
   test('filter controls are at least 44×44px', async ({ page }) => {
-    await page.goto('/gallery');
+    await page.goto('/gallery/');
     await openFilters(page);
     const controls = page.locator('[data-gallery-controls] button:visible, [data-gallery-controls] select:visible');
     const count = await controls.count();
@@ -77,7 +77,7 @@ test.describe('/gallery', () => {
     page,
     browserName,
   }) => {
-    await page.goto('/gallery');
+    await page.goto('/gallery/');
     await openFilters(page);
     const elmiene = page.getByRole('button', { name: 'Elmiene', exact: true });
     await elmiene.focus();
@@ -92,7 +92,7 @@ test.describe('/gallery', () => {
     // Space toggles it off again.
     await page.keyboard.press('Space');
     await expect(elmiene).toHaveAttribute('aria-pressed', 'false');
-    await expect(page).toHaveURL(/\/gallery$/);
+    await expect(page).toHaveURL(/\/gallery\/$/);
     expect(await visibleTitles(page)).toEqual(ALL);
 
     // Tab reaches the next artist button (WebKit tabs to buttons without Option).
@@ -102,7 +102,7 @@ test.describe('/gallery', () => {
   });
 
   test('filters by tag with the select', async ({ page }) => {
-    await page.goto('/gallery');
+    await page.goto('/gallery/');
     await openFilters(page);
     await page.getByRole('combobox', { name: 'tag' }).selectOption('black-and-white');
     await expect(page).toHaveURL(/\?tag=black-and-white$/);
@@ -110,7 +110,7 @@ test.describe('/gallery', () => {
   });
 
   test('a shared URL opens filtered, and Back and Forward restore each state', async ({ page }) => {
-    await page.goto('/gallery?artist=swae-lee');
+    await page.goto('/gallery/?artist=swae-lee');
     expect(await visibleTitles(page)).toEqual(['Swae Lee']);
     await openFilters(page);
     await page.getByRole('button', { name: 'EsDeeKid', exact: true }).click();
@@ -127,21 +127,21 @@ test.describe('/gallery', () => {
   });
 
   test('Back from another page restores the filtered view', async ({ page }) => {
-    await page.goto('/gallery?artist=elmiene');
-    await page.goto('/about');
+    await page.goto('/gallery/?artist=elmiene');
+    await page.goto('/about/');
     await page.goBack();
     await expect(page).toHaveURL(/\?artist=elmiene$/);
     expect(await visibleTitles(page)).toEqual(['Elmiene']);
   });
 
   test('an impossible combination shows the empty message, and Clear shows everything', async ({ page }) => {
-    await page.goto('/gallery?artist=elmiene&tag=uk-rap');
+    await page.goto('/gallery/?artist=elmiene&tag=uk-rap');
     expect(await visibleTitles(page)).toEqual([]);
     const empty = page.locator('[data-gallery-empty]');
     await expect(empty).toBeVisible();
     await expect(empty).toContainText('Nothing matches those filters.');
     await empty.getByRole('button', { name: 'clear filters' }).click();
-    await expect(page).toHaveURL(/\/gallery$/);
+    await expect(page).toHaveURL(/\/gallery\/$/);
     expect(await visibleTitles(page)).toEqual(ALL);
     await expect(empty).toBeHidden();
     // Focus stays on a visible control (on phones the folded panel's buttons can't take it).
@@ -154,13 +154,13 @@ test.describe('/gallery', () => {
 
   test('a link with a value for a hidden group is tidied away', async ({ page }) => {
     // Every gig is in 2026, so there's no year control: the URL drops it rather than hiding it.
-    await page.goto('/gallery?year=2026&artist=elmiene&kind=series');
-    await expect(page).toHaveURL(/\/gallery\?artist=elmiene$/);
+    await page.goto('/gallery/?year=2026&artist=elmiene&kind=series');
+    await expect(page).toHaveURL(/\/gallery\/\?artist=elmiene$/);
     expect(await visibleTitles(page)).toEqual(['Elmiene']);
   });
 
   test('has no horizontal overflow with the filters open', async ({ page }) => {
-    await page.goto('/gallery?artist=elmiene');
+    await page.goto('/gallery/?artist=elmiene');
     await openFilters(page);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
@@ -169,7 +169,7 @@ test.describe('/gallery', () => {
   test('without JavaScript shows every entry and no filter controls', async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
-    await page.goto('/gallery?artist=elmiene');
+    await page.goto('/gallery/?artist=elmiene');
     expect(await visibleTitles(page)).toEqual(ALL);
     await expect(page.locator('[data-gallery-controls]')).toBeHidden();
     await context.close();

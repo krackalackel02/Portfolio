@@ -67,7 +67,7 @@ describe('GalleryIndex without JavaScript', () => {
     const root = await render();
     const harbour = root.querySelectorAll('[data-gallery-entry]')[1] as HTMLElement;
     expect(getByRole(harbour, 'link', { name: 'Harbour Walk' }).getAttribute('href')).toBe(
-      '/gallery/2026-05-02-harbour-walk',
+      '/gallery/2026-05-02-harbour-walk/',
     );
     expect(getByRole(harbour, 'img', { name: 'A lighthouse against a grey sky' })).toBeTruthy();
     expect(harbour.querySelector('time')!.getAttribute('datetime')).toBe('2026');
@@ -91,7 +91,7 @@ describe('GalleryIndex without JavaScript', () => {
     });
     const ul = document.createElement('ul');
     ul.innerHTML = html;
-    expect(ul.querySelector('h3 a')!.getAttribute('href')).toBe('/gallery/2025-09-14-concert-the-placeholders');
+    expect(ul.querySelector('h3 a')!.getAttribute('href')).toBe('/gallery/2025-09-14-concert-the-placeholders/');
     expect(ul.querySelector('img[srcset]')!.getAttribute('loading')).toBe('lazy');
   });
 });

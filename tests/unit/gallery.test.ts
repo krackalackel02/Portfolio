@@ -47,6 +47,6 @@ describe('coverDate and galleryHref', () => {
   });
 
   it('links to the series page', () => {
-    expect(galleryHref('2026-11-30-concert-lumen-kid')).toBe('/gallery/2026-11-30-concert-lumen-kid');
+    expect(galleryHref('2026-11-30-concert-lumen-kid')).toBe('/gallery/2026-11-30-concert-lumen-kid/');
   });
 });
