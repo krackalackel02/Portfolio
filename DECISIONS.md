@@ -306,3 +306,44 @@ The owner's admin panel (`/admin/`, docs/ADMIN.md) is a static page plus a scrip
 - **Rate limit: the Workers rate-limiting binding, on failures only.** 10 failed checks per IP (IPv6 by /64) per 60 seconds, then 429. The KV/HMAC counters from the contact Worker were rejected here: KV's free plan allows 1,000 writes a day, so an attacker's failed attempts could use up the quota the admin's own saves need later. A valid token can't be guessed, so the limit only cuts noise.
 - **Bindings ahead of use.** R2 `portfolio-images` (`IMAGES`), a KV namespace (`ADMIN_KV`) and Workers AI (`AI`) are declared now so later PRs don't change the deploy shape. The GitHub App secrets for saves are reserved names in docs/ADMIN.md, not read yet.
 - **Tests never touch Clerk.** The Worker's tests generate a 3072-bit RSA key per run (Clerk's size). Playwright runs a third build (`TEST_ADMIN_ON=true TEST_CLERK_STUB=true`, `dist-admin/`) where Vite aliases `@clerk/clerk-js` to `tests/e2e/support/clerk-stub.ts`, serves a fake UI script, and answers `/me` with `page.route`. Both switches fail a Vercel production build.
+
+## Phase 5B: gig and artist pages
+
+### Gig page
+
+`/gallery/<slug>/` (`src/pages/gallery/[slug].astro`) renders every series and gig. At the top is a meta line that doubles as the breadcrumb, a `<nav aria-label="Breadcrumb">` reading "gallery / 29 November 2026 · Melkweg, Amsterdam". Then the title (the one `h1`), the full description, and a small `<dl>`: artist (linked to the artist page), "support" and tags. The tags are plain links to `/gallery/?tag=<slug>`. Every link there is at least 44×44px. The meta description is the series description cut to 155 characters at a word boundary with "…" (`trimDescription` in `src/lib/seo.ts`). The OG image is the cover at 1600px, like /gallery.
+
+### Support acts
+
+Gigs take an optional `support: [Name, …]` (a non-empty list of names; series reject it), shown as "support: A, B". Support acts have no pages of their own. The field is optional, so existing YAML is unchanged.
+
+### Photo rhythm
+
+`photoRows` (`src/lib/gig-page.ts`) decides the layout from width and height alone, in YAML order. A landscape or square photo gets a full-width row. Two portraits in a row share one. A portrait with no portrait after it sits alone, as wide as it would be in a pair. Photos keep their natural aspect ratio and are never cropped. Each row is capped so its photos fit about 85% of the screen height: `--row-ratio` is the sum of width/height, and each `<figure>` has its own `--ratio`. In a pair, each photo's width is proportional to its ratio, so both photos are the same height. Below md everything stacks. Rows sit 3rem apart on phones and 6rem from md, for the whitespace. Sizes use the existing named layouts (`content` for full rows, `grid-2` for the others). Because of the height cap, a tall portrait can be drawn narrower than `sizes` says, so it may fetch one size up. A per-photo `sizes` was rejected, because the layouts are meant to be named, not hand-written. The ratio variables are inline `style` attributes, so a future CSP needs `style-src-attr` (as the hero's crop point does). The first photo alone has `priority`.
+
+The specs line under a photo is `specsLine()` (`src/lib/specs.ts`): focal · aperture · shutter · iso, e.g. "72mm · f/4.5 · 1/250 · iso 3200". It leaves out the camera and lens, drops a fractional shutter's "s", and is hidden when none of the four fields is present or when `hoverSpecs` is off. The full hover/tap specs panel stays with the maximised-view stream.
+
+### Maximised-view hooks
+
+Each photo is `GalleryPhoto.astro`: a `<figure data-photo-figure>` holding an `<a data-photo>` around the `<img>`, and a `<figcaption>` with `[data-photo-caption]` and `[data-photo-specs-line]` when present. Without JavaScript the link opens the largest listed WebP (usually 2400) in the same tab, as spec §7 says. The link carries:
+
+- `data-photo-index`: the position in the YAML `images` list, from 0 (the page order).
+- `data-photo-slug`, `data-photo-file`: the R2 folder and base name, for `?photo=<file>`.
+- `data-photo-full`: the largest WebP (the same as `href`).
+- `data-photo-width`, `data-photo-height`: the photo's pixel size.
+- `data-photo-download`: the JPEG URL, only when `download` is on for the photo and the flag.
+- `data-photo-specs`: the photo's full `specs` as JSON, only when it has some.
+
+The photo list is `[data-gallery-photos]`, with `data-slug` and, for gigs, `data-artist` (the artist slug). The view should call `preventDefault()` on the link's click and open the modal from these values. It gets the artist's music from the page's `data-music` JSON (`readPageMusic`).
+
+### Previous and next
+
+`prevNext` uses /gallery's order (`sortSeries`). "Previous" is the next older gig and "next" is the next newer one, as `rel="prev"`/`rel="next"` links under `<nav aria-label="More gigs">`. The ends don't wrap.
+
+### Artist pages
+
+`/gallery/artists/<slug>/` shows the artist's name, a breadcrumb ("gallery / artists / 2 gigs"), and their gigs through `GalleryIndex filters={false}`. It also carries the artist's `data-music` JSON. `/gallery/artists/` is a plain list of artists with gig counts. Gig pages and artist pages both emit `{"artist": "<slug>", "title": "<name>", "music"?: {…}}` through `musicJson()`, which escapes `<`, `>` and `&` so a title can't end the script early. `music` is left out when the artist file has none.
+
+### No page script
+
+The gig and artist pages ship no JavaScript of their own. The player reads `data-music` itself, and the maximised view will add its own script through `onPage()` (#14).
