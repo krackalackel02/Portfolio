@@ -313,13 +313,17 @@ The owner's admin panel (`/admin/`, docs/ADMIN.md) is a static page plus a scrip
 
 `/gallery/<slug>/` (`src/pages/gallery/[slug].astro`) renders every series and gig. At the top is a meta line that doubles as the breadcrumb, a `<nav aria-label="Breadcrumb">` reading "gallery / 29 November 2026 · Melkweg, Amsterdam". Then the title (the one `h1`), the full description, and a small `<dl>`: artist (linked to the artist page), "support" and tags. The tags are plain links to `/gallery/?tag=<slug>`. Every link there is at least 44×44px. The meta description is the series description cut to 155 characters at a word boundary with "…" (`trimDescription` in `src/lib/seo.ts`). The OG image is the cover at 1600px, like /gallery.
 
-### Support acts
+### Support acts (approved 2027-01-02, option b)
 
-Gigs take an optional `support: [Name, …]` (a non-empty list of names; series reject it), shown as "support: A, B". Support acts have no pages of their own. The field is optional, so existing YAML is unchanged.
+Gigs take an optional `support: [Name, …]` (a non-empty list of names; series reject it), written above `images:`. Each support act gets an artist page, `/gallery/artists/<slug>/`, listing the gigs they headlined or supported, with "support" under each supported gig's cover. They also appear in the /gallery artist filter, which then shows the gigs they supported. On the gig page each support name links to their artist page. The gig itself stays keyed to its headliner (`artist`) for data handling: the slug and R2 folder, the title, the music (`musicForGig` and the page's `data-music`), previous/next and any analytics all use the headliner, and support acts are only extra associations. `gigArtists()` in `src/lib/artists.ts` returns the bill (headliner first, then the supports, each once) and is the only place that reads `support`. `groupGigsByArtist`, the filter matching and options (`src/lib/filters.ts`, with `data-filter-support` in `gallery-filter.ts`, both from #18 and changed here), and the artist-file check (`config/content-loaders.ts`) all go through it. A name's spelling comes from the artist file, else the newest headline gig, else the newest support slot. No artist files are created automatically.
+
+### Unique titles
+
+Every `<title>` is unique. A gig is "<title>, <date>" (`gigPageTitle`, e.g. "Elmiene, 29 November 2026"), an artist page "<name>: all gigs" (`artistPageTitle`), and a series keeps its title. An e2e check reads every URL in the sitemap and fails on a repeated title.
 
 ### Photo rhythm
 
-`photoRows` (`src/lib/gig-page.ts`) decides the layout from width and height alone, in YAML order. A landscape or square photo gets a full-width row. Two portraits in a row share one. A portrait with no portrait after it sits alone, as wide as it would be in a pair. Photos keep their natural aspect ratio and are never cropped. Each row is capped so its photos fit about 85% of the screen height: `--row-ratio` is the sum of width/height, and each `<figure>` has its own `--ratio`. In a pair, each photo's width is proportional to its ratio, so both photos are the same height. Below md everything stacks. Rows sit 3rem apart on phones and 6rem from md, for the whitespace. Sizes use the existing named layouts (`content` for full rows, `grid-2` for the others). Because of the height cap, a tall portrait can be drawn narrower than `sizes` says, so it may fetch one size up. A per-photo `sizes` was rejected, because the layouts are meant to be named, not hand-written. The ratio variables are inline `style` attributes, so a future CSP needs `style-src-attr` (as the hero's crop point does). The first photo alone has `priority`.
+`photoRows` (`src/lib/gig-page.ts`) decides the layout from width and height alone, in YAML order. A landscape or square photo gets a full-width row. Two portraits in a row share one. A portrait with no portrait after it sits alone, as wide as it would be in a pair. Photos keep their natural aspect ratio and are never cropped. Each row is capped so its photos fit about 85% of the screen height: `--row-ratio` is the sum of width/height, and each `<figure>` has its own `--ratio`. In a pair, each photo's width is proportional to its ratio, so both photos are the same height. Below md everything stacks. Rows sit 3rem apart on phones and 6rem from md, for the whitespace. `sizes` comes from `rowSizes(kind, ratio)` in `src/lib/images.ts`, so it matches the height cap: a full row is `min(94vw, ratio × 85vh)`, and a pair or lone portrait is `min(46vw, ratio × 85vh)` from md and the column below. It uses `vh`, because `svh` isn't read everywhere in `sizes`. `ResponsiveImage` takes the value as `sizesValue`, which must come from a helper in `images.ts` and is never hand-written. The cap is one number: `ROW_CAP_VH` in `images.ts` and `--row-cap` in the page's CSS. The ratio variables are inline `style` attributes, so a future CSP needs `style-src-attr` (as the hero's crop point does). The first photo alone has `priority`.
 
 The specs line under a photo is `specsLine()` (`src/lib/specs.ts`): focal · aperture · shutter · iso, e.g. "72mm · f/4.5 · 1/250 · iso 3200". It leaves out the camera and lens, drops a fractional shutter's "s", and is hidden when none of the four fields is present or when `hoverSpecs` is off. The full hover/tap specs panel stays with the maximised-view stream.
 
@@ -338,11 +342,15 @@ The photo list is `[data-gallery-photos]`, with `data-slug` and, for gigs, `data
 
 ### Previous and next
 
-`prevNext` uses /gallery's order (`sortSeries`). "Previous" is the next older gig and "next" is the next newer one, as `rel="prev"`/`rel="next"` links under `<nav aria-label="More gigs">`. The ends don't wrap.
+`prevNext` uses /gallery's order (`sortSeries`). The links are labelled "← older gig" and "newer series →", each named from its target's own kind (`neighbourLabel`), under `<nav aria-label="More from the gallery">`. They keep `rel="prev"` (older) and `rel="next"` (newer), and the ends don't wrap.
 
 ### Artist pages
 
-`/gallery/artists/<slug>/` shows the artist's name, a breadcrumb ("gallery / artists / 2 gigs"), and their gigs through `GalleryIndex filters={false}`. It also carries the artist's `data-music` JSON. `/gallery/artists/` is a plain list of artists with gig counts. Gig pages and artist pages both emit `{"artist": "<slug>", "title": "<name>", "music"?: {…}}` through `musicJson()`, which escapes `<`, `>` and `&` so a title can't end the script early. `music` is left out when the artist file has none.
+`/gallery/artists/<slug>/` shows the artist's name, a breadcrumb ("gallery / artists / 1 gig"), and their gigs through `GalleryIndex filters={false}`. It also carries the artist's `data-music` JSON. `/gallery/artists/` is a plain list of artists with gig counts. Gig pages and artist pages both emit `{"artist": "<slug>", "title": "<name>", "music"?: {…}}` through `musicJson()`, which escapes `<`, `>` and `&` so a title can't end the script early. `music` is left out when the artist file has none.
+
+### Shared pieces
+
+`countLabel(n, one, many)` (`src/lib/count.ts`) words every count: the cover photo count, the /gallery status, the artist breadcrumb and the artists list. `Breadcrumb.astro` is the meta line on gallery pages: an `<ol>` in `<nav aria-label="Breadcrumb">`, whose last item has `aria-current="page"`. `trimDescription` and `checkDescription` count code points, so an emoji is never split.
 
 ### No page script
 
