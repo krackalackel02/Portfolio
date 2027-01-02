@@ -48,6 +48,7 @@ PHOTOGRAPHY = find_photography_dir()
 STATE = Path(os.environ.get("PORTFOLIO_SYNC_STATE_DIR") or
              Path.home() / "Library/Application Support/portfolio-image-sync")
 REMOTE = "r2:portfolio-images"
+SLUG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 GALLERY = "https://gallery.paulkallarackel.com"
 SIZES = [800, 1600, 2400]
 PLACEHOLDER_WIDTH = 24
@@ -290,7 +291,9 @@ def cache_header_cmds(slugs=None, apply=False):
     Without apply, rclone runs with --dry-run and only lists what it would do.
     """
     remote, bucket = REMOTE.split(":", 1)
-    paths = [f"/{s}" for s in sorted(slugs)] if slugs else [""]
+    if slugs is not None and (not slugs or not all(SLUG_RE.fullmatch(s) for s in slugs)):
+        raise ValueError(f"bad slugs: {sorted(slugs)}")  # never fall back to the whole bucket
+    paths = [""] if slugs is None else [f"/{s}" for s in sorted(slugs)]
     cmds = []
     for path in paths:
         cmd = ["rclone", "copy", f"{REMOTE}{path}", f"{remote},no_check_bucket=true:{bucket}{path}",
@@ -342,13 +345,34 @@ def parse_only(argv):
     return {v.strip() for group in vals for v in group.split(",") if v.strip()}
 
 
+def strict_only(argv):
+    """Like parse_only, but refuses anything that could silently widen to the whole bucket:
+    a trailing --only, an empty value, a flag as the value, or a value that isn't a plain slug
+    (leading '-', '/', '..'). None only when --only isn't given at all."""
+    if "--only" not in argv:
+        return None
+    slugs = set()
+    for i, a in enumerate(argv):
+        if a != "--only":
+            continue
+        if i + 1 >= len(argv) or argv[i + 1].startswith("-"):
+            sys.exit("--only needs a value: --only SLUG[,SLUG...]")
+        parts = [v.strip() for v in argv[i + 1].split(",")]
+        for v in parts:
+            if not SLUG_RE.fullmatch(v):
+                sys.exit(f"--only: {v!r} is not a slug (lowercase letters, digits and hyphens).")
+        slugs.update(parts)
+    return slugs
+
+
 def set_cache_headers(argv):
     apply = "--apply" in argv and "--dry-run" not in argv  # dry run is the default and wins
+    only = strict_only(argv)
     if not have_rclone():
         sys.exit("rclone with an 'r2' remote is required. See SKILL.md, Setup.")
     print("APPLY: changing live objects in R2." if apply else
           "DRY RUN: nothing in R2 changes. Rerun with --apply, only with the owner's OK.")
-    for cmd in cache_header_cmds(parse_only(argv), apply=apply):
+    for cmd in cache_header_cmds(only, apply=apply):
         print("$ " + " ".join(f'"{a}"' if any(ch in a for ch in ' ,*') else a for a in cmd), flush=True)
         r = subprocess.run(cmd)
         if r.returncode != 0:
@@ -366,7 +390,7 @@ def main(argv):
 
     if cmd == "set-slug":
         folder, slug = argv[2], argv[3]
-        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
+        if not SLUG_RE.fullmatch(slug):
             sys.exit("Slug must be lowercase letters, digits and hyphens.")
         slugs = load("slugs.json", {})
         if slug in slugs.values() and slugs.get(folder) != slug:

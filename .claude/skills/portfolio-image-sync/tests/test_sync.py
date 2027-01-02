@@ -317,6 +317,35 @@ class TestSetCacheHeaders(unittest.TestCase):
         with mock.patch.object(sync, "have_rclone", return_value=False), self.assertRaises(SystemExit):
             sync.main(["sync.py", "set-cache-headers"])
 
+    def test_only_two_slugs_gives_two_commands(self):
+        _, cmds = self.run_main("--only", "a,b")
+        self.assertEqual([c[2] for c in cmds], ["r2:portfolio-images/a", "r2:portfolio-images/b"])
+        self.assertTrue(all(c[-1] == "--dry-run" for c in cmds))
+
+    def test_rclone_failure_stops_later_slugs(self):
+        with redirect_stdout(io.StringIO()), mock.patch.object(sync, "have_rclone", return_value=True), \
+             mock.patch.object(sync.subprocess, "run", return_value=mock.Mock(returncode=3)) as run, \
+             self.assertRaises(SystemExit) as e:
+            sync.main(["sync.py", "set-cache-headers", "--only", "a,b"])
+        self.assertEqual(e.exception.code, 3)
+        self.assertEqual(run.call_count, 1)
+
+    def test_bad_only_is_refused_not_widened_to_whole_bucket(self):
+        bad = [["--only", ""], ["--only"], ["--only", "--apply"], ["--apply", "--only", ""],
+               ["--only", "a,"], ["--only", ",a"], ["--only", "-a"], ["--only", "a/b"], ["--only", ".."],
+               ["--only", "../x"], ["--only", "a..b"], ["--only", "A"], ["--only", "a", "--only"]]
+        for args in bad:
+            with self.subTest(args=args), redirect_stdout(io.StringIO()), \
+                 mock.patch.object(sync, "have_rclone", return_value=True), \
+                 mock.patch.object(sync.subprocess, "run") as run, self.assertRaises(SystemExit):
+                sync.main(["sync.py", "set-cache-headers", *args])
+            self.assertEqual(run.call_count, 0)
+
+    def test_cache_header_cmds_never_widens_empty_or_bad_slugs(self):
+        for slugs in (set(), {""}, {"-x"}, {"a/b"}, {".."}):
+            with self.subTest(slugs=slugs), self.assertRaises(ValueError):
+                sync.cache_header_cmds(slugs)
+
 
 @unittest.skipUnless(shutil.which("sips") and shutil.which("cwebp"), "needs macOS sips and cwebp")
 class TestConvertIntegration(TempDirs):

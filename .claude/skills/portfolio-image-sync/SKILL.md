@@ -33,7 +33,8 @@ Everything goes through [sync.py](sync.py) (Python 3 stdlib, plus `sips`, `cwebp
   - `<file>-placeholder.webp`: 24px wide
   - `<file>.meta.json`: width, height, sizes, source folder and camera specs. It never includes GPS. This is the only thing passed to `portfolio-content`.
 - **Browser caching.** Every file is uploaded with `Cache-Control: public, max-age=2592000` (30 days), so visitors
-  don't re-download photos. It isn't `immutable`, because `--replace` re-uploads under the same name.
+  don't re-download photos. It isn't `immutable`, because `--replace` re-uploads under the same name. A replaced photo
+  can still show its old version for up to 30 days; see "Stale photos after `--replace`".
 - **Never overwrites.** Uploads use `rclone copy --ignore-existing`, never `sync`. A re-edited photo is only
   replaced with an explicit `--replace <slug>/<file>`.
 - **No repeated work.** State lives in `~/Library/Application Support/portfolio-image-sync/`:
@@ -90,7 +91,20 @@ files already in R2. Two ways to fix it:
    It is a dry run unless `--apply` is given, and `--dry-run` always wins. Each file is server-side copied onto itself
    with `rclone copy` (never `sync`), so nothing is downloaded, re-uploaded or deleted, and the existing Content-Type and
    Content-Disposition are kept. **Never run `--apply` without the owner's explicit OK**, because it changes live data.
-   Try it on one slug first and check with `rclone lsjson -M r2:portfolio-images/<slug>`.
+   `--only` must be followed by plain slugs. An empty, missing or odd value is refused rather than treated as "everything".
+   Try it on one slug first, then run `rclone lsjson -M r2:portfolio-images/<slug>` and confirm each file shows:
+   - `cache-control`: `public, max-age=2592000`
+   - `content-type`: unchanged (`image/webp`, `image/jpeg` or `application/json`)
+   - `content-disposition`: still `attachment` on the `.jpg` download files
+
+## Stale photos after `--replace`
+
+Because photos are cached for 30 days, after `--replace` visitors' browsers and Cloudflare's edge can keep showing the
+old version of that photo for up to 30 days. When replacing a live photo, tell the owner to **purge those URLs** in
+Cloudflare (dashboard → Caching → Configuration → Custom Purge, one URL per replaced file: every WebP size, the
+placeholder, the `.jpg` and the `.meta.json`). That clears the edge. Browsers that already have the photo keep it until
+it expires, so if a replacement must show immediately everywhere, upload it under a new name instead (for example, export
+it as `DSC02597-Edit-2`) and update the content file. That's a cache-busting name.
 
 ## Don'ts
 
