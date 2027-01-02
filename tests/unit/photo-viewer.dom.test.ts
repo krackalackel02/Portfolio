@@ -426,24 +426,35 @@ describe('photo view', () => {
       expect(q('counter').textContent).toBe('01 / 03');
     });
 
-    it('slides the photo out and the next one in', async () => {
-      const { q, at } = await drag(false);
+    it('slides the photo and its neighbour across together, then swaps the neighbour in', async () => {
+      const { dialog, q, at } = await drag(false);
       vi.useFakeTimers();
       try {
+        const peek = dialog.querySelector<HTMLImageElement>('[data-pv-peek]')!;
         at('pointerdown', 300, 300);
         at('pointermove', 200, 300);
+        // The next photo waits just off the right edge, moving with the frame.
+        expect(peek.hidden).toBe(false);
+        expect(peek.style.translate).toMatch(/^424px( 0px)?$/);
         at('pointerup', 150, 300);
         expect(q('frame').classList.contains('is-sliding')).toBe(true);
-        expect(q('frame').style.transform).toMatch(/^translate\(-400px(, 0px)?\)$/);
+        expect(q('frame').style.transform).toMatch(/^translate\(-424px(, 0px)?\)$/);
         expect(q('counter').textContent).toBe('01 / 03');
-        vi.advanceTimersByTime(180);
+        vi.advanceTimersByTime(220);
         expect(q('counter').textContent).toBe('02 / 03');
         expect(q('frame').style.transform).toBe('');
-        vi.advanceTimersByTime(180);
         expect(q('frame').classList.contains('is-sliding')).toBe(false);
+        expect(peek.hidden).toBe(true);
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('shows no neighbour past the last or first photo', async () => {
+      const { dialog, at } = await drag(false);
+      at('pointerdown', 100, 300);
+      at('pointermove', 250, 300);
+      expect(dialog.querySelector<HTMLImageElement>('[data-pv-peek]')!.hidden).toBe(true);
     });
 
     it('a second swipe during a slide finishes the first, then moves again', async () => {

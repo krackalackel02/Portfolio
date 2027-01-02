@@ -202,6 +202,7 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     stage: q<HTMLElement>('stage'),
     image: doc.createElement('img'),
     placeholder: doc.createElement('img'),
+    peek: doc.createElement('img'),
     prev: q<HTMLButtonElement>('prev'),
     next: q<HTMLButtonElement>('next'),
     close: q<HTMLButtonElement>('close'),
@@ -230,8 +231,14 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
   el.image.alt = '';
   el.image.decoding = 'async';
   el.image.dataset.pvImage = '';
-  el.placeholder.hidden = el.image.hidden = true;
-  el.frame?.replaceChildren(el.placeholder, el.image);
+  // The neighbouring photo, beside the current one while a sideways drag or slide is under way.
+  el.peek.className = 'pv-image pv-peek';
+  el.peek.alt = '';
+  el.peek.setAttribute('aria-hidden', 'true');
+  el.peek.decoding = 'async';
+  el.peek.dataset.pvPeek = '';
+  el.placeholder.hidden = el.image.hidden = el.peek.hidden = true;
+  el.frame?.replaceChildren(el.placeholder, el.image, el.peek);
 
   let prefs: ViewPrefs = parsePrefs(safeGet());
   let entries: Entry[] = [];
@@ -541,49 +548,85 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
   // release it slides to the next or previous photo, closes, or springs back.
   let drag: { id: number; x: number; y: number; t: number; axis: 'x' | 'y' | null } | null = null;
   let slideTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The move a slide is about to make, while the photo is still sliding out. */
+  /** The move a slide is about to make, while it's under way. */
   let pendingMove: number | null = null;
-  const SLIDE_MS = 180;
+  const SLIDE_MS = 220;
+  /** The gap between the photo and its neighbour while they move together, in px. */
+  const PEEK_GAP = 24;
   /** Places the frame; `animate` lets the CSS transition run (a spring back or a slide). */
   const setFrame = (x: number, y: number, animate: boolean) => {
     if (!el.frame) return;
     el.frame.classList.toggle('is-dragging', !animate);
     el.frame.style.transform = x || y ? `translate(${x}px, ${y}px)` : '';
   };
+  const hasStep = (delta: number) => stepIndex(current, delta, entries.length) !== null;
+  /** Best image already loaded for the photo `delta` away: the preloaded fit, else the grid's. */
+  const neighbourSrc = (delta: number): string => {
+    const index = stepIndex(current, delta, entries.length);
+    const entry = index === null ? undefined : entries[index];
+    if (!entry) return '';
+    const pre = preloads.get(keyOf(entry.photo));
+    if (pre?.complete && pre.naturalWidth > 0) return pre.currentSrc || pre.src;
+    const grid = entry.link.querySelector<HTMLImageElement>('img[srcset]');
+    if (grid?.complete && grid.naturalWidth > 0) return grid.currentSrc || grid.src;
+    return entry.photo.placeholder ?? '';
+  };
+  let peekTimer: ReturnType<typeof setTimeout> | undefined;
+  const hidePeek = () => {
+    clearTimeout(peekTimer);
+    el.peek.hidden = true;
+    el.peek.dataset.pvPeek = '';
+  };
+  /** Hides the neighbour once the frame has sprung back (the frame's transition, --duration-base). */
+  const hidePeekSoon = () => {
+    clearTimeout(peekTimer);
+    peekTimer = setTimeout(hidePeek, reducedMotion() ? 0 : 300);
+  };
+  /** Shows the neighbour on the side it would come in from (`delta` 1 = next, on the right). */
+  const showPeek = (delta: number) => {
+    clearTimeout(peekTimer);
+    const src = hasStep(delta) ? neighbourSrc(delta) : '';
+    if (!src || !el.frame) {
+      hidePeek();
+      return;
+    }
+    if (el.peek.getAttribute('src') !== src) el.peek.src = src;
+    el.peek.dataset.pvPeek = String(delta);
+    el.peek.style.translate = `${delta * (el.frame.clientWidth + PEEK_GAP)}px 0`;
+    el.peek.hidden = false;
+  };
   const stopSlide = () => {
     clearTimeout(slideTimer);
     slideTimer = undefined;
     pendingMove = null;
     el.frame?.classList.remove('is-sliding');
+    hidePeek();
     setFrame(0, 0, false);
   };
-  /** Ends a slide at once, making its move if the photo hadn't changed yet (a quick second swipe). */
+  /** Ends a slide at once and makes its move (at its end, or early for a second swipe, key or button). */
   const finishSlide = () => {
     const delta = pendingMove;
     stopSlide();
     if (delta !== null) go(delta);
   };
-  const hasStep = (delta: number) => stepIndex(current, delta, entries.length) !== null;
-  /** Slides the photo out, shows the next one and slides it in from the other side. */
+  /**
+   * Slides the photo and its neighbour across together, then swaps the neighbour in as the photo,
+   * so there's never a blank between them.
+   */
   const slide = (delta: 1 | -1) => {
     const frame = el.frame;
     const size = frame?.clientWidth ?? 0;
     if (!frame || !size || reducedMotion()) {
+      hidePeek();
       setFrame(0, 0, false);
       go(delta);
       return;
     }
+    showPeek(delta);
     frame.classList.add('is-sliding');
-    setFrame(-delta * size, 0, true);
+    setFrame(-delta * (size + PEEK_GAP), 0, true);
     pendingMove = delta;
-    slideTimer = setTimeout(() => {
-      pendingMove = null;
-      go(delta);
-      setFrame(delta * size, 0, false);
-      void frame.offsetWidth; // Commit the start position so the slide in animates.
-      setFrame(0, 0, true);
-      slideTimer = setTimeout(stopSlide, SLIDE_MS);
-    }, SLIDE_MS);
+    slideTimer = setTimeout(finishSlide, SLIDE_MS);
   };
   const onPointerDown = (event: PointerEvent) => {
     if (event.pointerType === 'mouse') return;
@@ -591,6 +634,7 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     if (drag) {
       // A second finger (a pinch): not a swipe.
       drag = null;
+      hidePeek();
       setFrame(0, 0, true);
       return;
     }
@@ -608,6 +652,7 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
       size: el.frame.clientWidth,
     });
     setFrame(offset.x, offset.y, false);
+    if (drag.axis === 'x' && dx) showPeek(dx < 0 ? 1 : -1);
   };
   const onPointerUp = (event: PointerEvent) => {
     if (!drag || event.pointerId !== drag.id) return;
@@ -622,10 +667,15 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     else if (swipe === 'close') {
       setFrame(0, 0, false);
       dialog.close();
-    } else setFrame(0, 0, true); // Too short or slow, or past the ends: spring back.
+    } else {
+      // Too short or slow, or past the ends: spring back.
+      hidePeekSoon();
+      setFrame(0, 0, true);
+    }
   };
   const onPointerCancel = () => {
     drag = null;
+    hidePeekSoon();
     setFrame(0, 0, true);
   };
 
