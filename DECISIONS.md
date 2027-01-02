@@ -205,3 +205,21 @@ Playwright checks the size, the clear space and the colour in both themes on eve
 **Content IDs match the player.** The content schema now requires the same 22-character base62 Spotify IDs as `src/music/uri.ts`, for tracks and playlists.
 
 **Tests never reach Spotify.** `tests/e2e/support/spotify-stub.ts` routes every `spotify.com`/`scdn.co` request: the IFrame API gets a fake script whose embed is a grey placeholder iframe, and everything else is aborted. The e2e tests check that nothing is requested before the first click.
+
+## Phase 4A: home hero and About
+
+### About has a portrait
+
+Spec §7 says `/about` has no portrait. The owner has since chosen one: the STRAAT bench photo (`2026-11-07-straat-museum/DSC00191`). Its folder has no series YAML, so the hero and the portrait are optional `hero` and `portrait` fields on `content/site.yaml` (`siteImageSchema`: slug, file, width, height, sizes, alt). The welcome line is there too, as `welcome`.
+
+### One image component
+
+`src/components/ResponsiveImage.astro` renders every photo: one `<img>` with `srcset`, `sizes`, width, height and alt, on a `--color-block` box with the 24px placeholder blurred behind it. It needs no JavaScript: the photo paints over the placeholder as it arrives, so there's no fade (a fade needs JavaScript to know when the photo has loaded). The placeholder URL and the hero's `object-position` are inline style attributes, so a future CSP needs `style-src-attr 'unsafe-inline'` (or the placeholder moves into a generated stylesheet).
+
+### Hero sizing
+
+The hero covers 66% of the viewport height on portrait screens and 78% (or the viewport less the header from 1024px up) on landscape ones. Its `sizes` is `(orientation: portrait) 99vh, 100vw`, because the 3:2 photo is cropped to cover a tall box. Keeping the portrait box at 66% means a mid-range phone fetches the 1600px file rather than 2400px. The text sits on a black gradient, white in both themes. The entrance (text only, never the photo, so LCP isn't delayed) runs once per session inside `gsap.matchMedia('(prefers-reduced-motion: no-preference)')`.
+
+### SEO
+
+`BaseLayout` renders a canonical URL (no trailing slash), Open Graph and Twitter card tags. The OG image is a page's own photo at 1600px, falling back to the site hero. Descriptions over 155 characters fail the build (`checkDescription` in `src/lib/seo.ts`).
