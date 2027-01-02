@@ -20,6 +20,8 @@
     "test": "vitest --run",
     "test:unit": "vitest --run",
     "test:e2e": "playwright test",
+    "csp:check": "node scripts/csp-hashes.ts",
+    "csp:write": "node scripts/csp-hashes.ts --write",
     "prepare": "husky"
   },
   "dependencies": {
