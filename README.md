@@ -54,6 +54,8 @@ Skill tests: `for d in .claude/skills/*/tests; do python3 -m unittest discover -
 - `src/pages/` one file per route, `src/layouts/`, `src/components/`, `src/lib/` (pure functions),
   `src/styles/global.css` (Tailwind and `@theme` tokens)
 - `config/features.ts` feature flags, the single source of truth for optional features
+- `content/` site copy, series, gigs and events (YAML), validated at build by `src/content.config.ts`; see
+  [docs/PHOTOS.md](docs/PHOTOS.md) for how photos get from Drive to the site
 - `tests/unit/` Vitest (`*.test.ts` in Node, `*.dom.test.ts` in jsdom), `tests/e2e/` Playwright
 
 ## Version
