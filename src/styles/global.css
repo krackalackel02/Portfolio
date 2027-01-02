@@ -139,11 +139,11 @@
 }
 
 /*
- * Room at the bottom of every page for the fixed music bar: its height (44px + border), its offset
+ * Room at the bottom of every page for the fixed music bar: its height (48px + border), its offset
  * from the bottom (which includes the safe-area inset) and a 1rem gap. At the bottom of a page the
  * footer's last line, or a form's submit button, ends above the bar. BaseLayout adds it to <body>
  * when music is on. Full-bleed pages get this strip too, on purpose: the bar sits in it.
  */
 @utility pb-player {
-  padding-bottom: calc(var(--spacing-tap) + 2px + max(1rem, env(safe-area-inset-bottom)) + 1rem);
+  padding-bottom: calc(3rem + 2px + max(1rem, env(safe-area-inset-bottom)) + 1rem);
 }

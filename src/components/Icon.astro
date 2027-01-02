@@ -3,7 +3,7 @@
  * Inline SVG icons, drawn for this site (no icon library). Always decorative: the link or button that
  * holds the icon carries the accessible name.
  */
-export type IconName = 'instagram' | 'sun' | 'moon' | 'note';
+export type IconName = 'instagram' | 'sun' | 'moon';
 
 interface Props {
   name: IconName;
@@ -45,11 +45,4 @@ const { name, size = 20, class: className, ...rest } = Astro.props;
     </>
   )}
   {name === 'moon' && <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />}
-  {name === 'note' && (
-    <>
-      <path d="M9 18V5l11-2v13" />
-      <circle cx="6.5" cy="18" r="2.5" />
-      <circle cx="17.5" cy="16" r="2.5" />
-    </>
-  )}
 </svg>

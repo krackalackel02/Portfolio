@@ -7,7 +7,7 @@
  * it playing across view-transition navigations.
  */
 import { features } from '../../config/features';
-import Icon from './Icon.astro';
+import SpotifyIcon from './SpotifyIcon.astro';
 import { BASE_PLAYLIST_LABEL, musicEnabled } from '../music/config';
 import { STRINGS } from '../music/player';
 import type { MusicSource, Trigger } from '../music/select';
@@ -102,7 +102,7 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
           aria-label={expanded ? STRINGS.toggleExpanded : STRINGS.toggleCollapsed}
           hidden
         >
-          <Icon name="note" size={16} />
+          <SpotifyIcon height={23} class="music-logo" />
           <span>music</span>
           {/* Shown while music plays; still (not animated) under reduced motion. */}
           <span class="music-indicator" aria-hidden="true">
@@ -118,7 +118,7 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
     </div>
 
     <a class="music-fallback" data-music-fallback href={baseUrl} target="_blank" rel="noopener noreferrer">
-      <Icon name="note" size={16} />
+      <SpotifyIcon height={23} class="music-logo" />
       {STRINGS.fallback}
     </a>
 
@@ -246,6 +246,34 @@ const baseUrl = toSpotifyOpenUrl(baseUri) ?? 'https://open.spotify.com';
   .music-play,
   .music-fallback {
     padding-inline: 0.75rem;
+  }
+
+  /*
+   * Spotify icon (DECISIONS.md, "Spotify icon"): 23px tall, over the 21px minimum, with clear space of
+   * at least half its height (11.5px) on every side: 12px padding before it, a 12px gap to the word,
+   * and a 48px-tall bar leaves 12.5px above and below.
+   */
+  .music-toggle,
+  .music-fallback {
+    min-height: 3rem;
+    gap: 0.75rem;
+  }
+
+  /* Spotify's monochrome icon is pure black on light backgrounds and pure white on dark ones. */
+  /* The icon is another component's <svg>, so it's styled through :global(). */
+  .music-player :global(.music-logo) {
+    flex-shrink: 0;
+    color: #000;
+  }
+
+  :global(:root[data-theme='dark']) .music-player :global(.music-logo) {
+    color: #fff;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme])) .music-player :global(.music-logo) {
+      color: #fff;
+    }
   }
 
   .music-control:disabled {

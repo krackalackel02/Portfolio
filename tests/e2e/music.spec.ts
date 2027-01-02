@@ -54,6 +54,29 @@ test.describe('music player', () => {
     });
   }
 
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`shows the Spotify icon by the guidelines (${colorScheme}): 21px+, clear space, monochrome`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/');
+      const icon = (await toggle(page).locator('[data-spotify-icon]').boundingBox())!;
+      const button = (await toggle(page).boundingBox())!;
+      const word = (await toggle(page).getByText('music', { exact: true }).boundingBox())!;
+      expect(icon.height).toBeGreaterThanOrEqual(21);
+      const clear = icon.height / 2;
+      expect(icon.x - button.x).toBeGreaterThanOrEqual(clear);
+      expect(icon.y - button.y).toBeGreaterThanOrEqual(clear);
+      expect(button.y + button.height - (icon.y + icon.height)).toBeGreaterThanOrEqual(clear);
+      expect(word.x - (icon.x + icon.width)).toBeGreaterThanOrEqual(clear);
+      // Spotify's monochrome icon: pure black on the light theme, pure white on dark.
+      const fill = await toggle(page)
+        .locator('[data-spotify-icon]')
+        .evaluate((el) => getComputedStyle(el).fill);
+      expect(fill).toBe(colorScheme === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)');
+    });
+  }
+
   test('loads nothing from Spotify until the first click, then starts playing', async ({ page }) => {
     await page.goto('/');
     await expect(player(page)).toHaveAttribute('data-enhanced', 'true');
