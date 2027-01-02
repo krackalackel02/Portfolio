@@ -252,3 +252,21 @@ The entrance (text only, never the photo, so LCP isn't delayed) runs once per se
 - Canonical URLs end in a slash (`/about/`), matching the sitemap and Astro's directory build format (`about/index.html`). `trailingSlash: 'never'` with `build.format: 'file'` was rejected, because it would change every URL the site builds. Repeated slashes collapse, so a path can't turn into another host.
 - The OG image is a page's own photo at 1600px, falling back to the site hero. It's the WebP, because the only JPEG in R2 is the full-size download (14–38 MB, served as an attachment), far over crawler limits. Most link previews (Facebook, iMessage, Slack, X, LinkedIn) accept WebP. If one that matters doesn't, the sync skill can add a `-1600.jpg`.
 - Descriptions over 155 characters fail the build (`checkDescription` in `src/lib/seo.ts`).
+
+## Phase 5A: gallery index
+
+### An editorial covers grid
+
+`/gallery` is a `ul` of covers, newest first (`sortSeries`): one column on phones, two from md and three from lg (the `grid-3` sizes layout). Each cover is cropped to 4:5 with `fill`, so mixed portrait and landscape photos line up, and the box has its aspect ratio before the photo loads, so nothing shifts. Under it sit the title, the date in a `<time>`, "venue, city" and the photo count, in the one mono face. There are no cards or shadows: hover dims the photo slightly and underlines the title. The title is the only link (a stretched hit area covers the card), so a screen reader hears "EsDeeKid, link" rather than the alt text too. Only the first cover is eager and high priority.
+
+### Cover photo
+
+Series and gigs take an optional `cover` (a listed `file`), defaulting to the first photo (`coverImage` in `src/lib/gallery.ts`). A `cover` that isn't one of the listed images fails the build. A separate cover export was rejected: it would be one more file per entry in R2.
+
+### Filters
+
+Artist, type, year and place are buttons with `aria-pressed`; tags, the longest list, are a native `<select>`. A group with a single value is left out, since it can't narrow anything (today every entry is a 2026 gig in Amsterdam, so only artist and tag show). One value per group; pressing an active button clears it. State is the query string from `filtersToQuery`, pushed with `history.pushState`, so Back and Forward step through filter changes and a link opens filtered. The result count is in a polite live region, and "clear filters" appears when something is set, plus in the empty-results message. Below md the controls fold behind a "filter" button with `aria-expanded`.
+
+Without JavaScript every entry shows and the controls stay `hidden`, since they couldn't do anything. The matching rules are the build-time ones in `src/lib/filters.ts`: each `<li>` carries `data-filter-*` attributes (`filterAttrs`), and `src/lib/gallery-filter.ts` reads them back, so there's no JSON copy of the content in the page. The script is about 5 KB (2 KB gzipped).
+
+The init runs straight away and again on `astro:page-load`, with cleanup on `astro:before-swap`, so it's ready for the ClientRouter. Once the music-player PR's `onPage()` (`src/lib/lifecycle.ts`) lands, the page uses that instead. No `data-analytics` hooks yet, because there's no analytics contract on this branch.

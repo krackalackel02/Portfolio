@@ -85,6 +85,7 @@ match fails `astro build` with the file, field and reason.
 | `year`        | yes                        | Must match `date` when both are set                                            |
 | `tags`        | no                         | Lowercase, at most 10, e.g. `[live, blue light]`. URLs use the hyphenated form |
 | `description` | yes                        |                                                                                |
+| `cover`       | no                         | The `file` of one of `images`, shown on `/gallery`. Defaults to the first      |
 | `location`    | series: yes, gig: optional | e.g. `Zeeland, NL`                                                             |
 | `artist`      | gig only, required         | Also makes the artist page `/gallery/artists/<artist-slug>`                    |
 | `venue`       | gig only, optional         |                                                                                |

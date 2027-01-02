@@ -468,3 +468,27 @@ describe('artists', () => {
     }
   });
 });
+
+describe('cover', () => {
+  it('is optional', () => {
+    expect(seriesSchema.parse(series()).cover).toBeUndefined();
+  });
+
+  it('accepts one of the listed files', () => {
+    const data = series();
+    data.cover = (firstImage(data).file as string) ?? '';
+    expect(problems(seriesSchema, data)).toEqual([]);
+  });
+
+  it('fails when it names a photo that is not listed', () => {
+    const data = gig();
+    data.cover = 'NOT_LISTED';
+    expect(problems(seriesSchema, data)).toEqual(['cover: "NOT_LISTED" is not one of the listed images']);
+  });
+
+  it('must be a base name, not a file with an extension', () => {
+    const data = gig();
+    data.cover = 'IMG_0412-800.webp';
+    expect(problems(seriesSchema, data)).toContainEqual(expect.stringMatching(/^cover: must be the base name only/));
+  });
+});

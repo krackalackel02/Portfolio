@@ -201,6 +201,8 @@ const commonSeries = {
     .max(2100),
   tags: tags(),
   description: text(),
+  /** The photo shown for this entry on /gallery: one of the listed `images` files. Defaults to the first. */
+  cover: fileName().optional(),
   images: z
     .array(imageSchema, { error: (issue) => (issue.input === undefined ? 'is required' : 'must be a list of photos') })
     .min(1, 'needs at least one photo'),
@@ -228,6 +230,9 @@ export const seriesSchema = z
   .discriminatedUnion('kind', [seriesKind, gigKind], { error: 'kind must be "series" or "gig"' })
   .superRefine((entry, ctx) => {
     uniqueFiles(entry.images, ctx);
+    if (entry.cover && !entry.images.some((image) => image.file === entry.cover)) {
+      ctx.addIssue({ code: 'custom', path: ['cover'], message: `"${entry.cover}" is not one of the listed images` });
+    }
     if (entry.date && entry.date.getUTCFullYear() !== entry.year) {
       ctx.addIssue({
         code: 'custom',

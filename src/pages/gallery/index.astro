@@ -1,0 +1,53 @@
+---
+import { getCollection } from 'astro:content';
+import GalleryIndex from '../../components/GalleryIndex.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { coverImage } from '../../lib/gallery';
+import { ogImage } from '../../lib/seo';
+import { sortSeries } from '../../lib/sort';
+
+/** First person, at most 155 characters. */
+const GALLERY_DESCRIPTION =
+  'Every gig and series I have photographed, newest first. Filter by artist, year or tag, and open one to see the whole set.';
+
+const entries = sortSeries((await getCollection('series')).map((entry) => entry.data));
+const artists = (await getCollection('artists')).map((entry) => entry.data);
+const newest = entries[0];
+---
+
+<BaseLayout
+  title="Gallery"
+  description={GALLERY_DESCRIPTION}
+  image={newest ? ogImage({ slug: newest.slug, ...coverImage(newest) }) : undefined}
+  images={entries.length > 0}
+>
+  <div class="flex flex-col gap-8 pt-8 pb-16">
+    <h1 class="text-2xl lowercase">Gallery</h1>
+    {entries.length > 0 ? <GalleryIndex entries={entries} artists={artists} /> : <p>No photos yet.</p>}
+  </div>
+</BaseLayout>
+
+<script>
+  import { initGalleryFilters } from '../../lib/gallery-filter';
+
+  /** Sets up the filters on this page; returns the cleanup. */
+  const init = () => {
+    const root = document.querySelector<HTMLElement>('[data-gallery]');
+    return root ? initGalleryFilters(root) : undefined;
+  };
+
+  // TODO(#14): once the music-player PR lands, replace this block with
+  //   import { onPage } from '../../lib/lifecycle';
+  //   onPage(init);
+  // Until then there's no ClientRouter, so astro:page-load never fires and init runs straight away.
+  // With the router, page-load re-runs it after each swap, and before-swap tears it down.
+  let cleanup = init();
+  document.addEventListener('astro:page-load', () => {
+    cleanup?.();
+    cleanup = init();
+  });
+  document.addEventListener('astro:before-swap', () => {
+    cleanup?.();
+    cleanup = undefined;
+  });
+</script>
