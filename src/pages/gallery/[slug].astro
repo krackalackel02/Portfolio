@@ -119,18 +119,18 @@ const tapLink =
             <>
               <dt class="flex min-h-tap items-center text-muted">with</dt>
               <dd data-gig-band>
+                {/* One line per role, as running text: "A and B (backing vocals)". Their accounts are on their artist pages. */}
                 {band.map((group) => (
-                  <p class="-ml-2 flex flex-wrap items-center">
+                  <p class="-ml-2 leading-11">
                     {group.members.map((member, i) => (
                       <>
                         {i > 0 && <span class="text-muted">{i === group.members.length - 1 ? 'and' : ','}</span>}
-                        <a href={artistHref(member.slug)} class={tapLink}>
+                        <a href={artistHref(member.slug)} class={`${tapLink} align-top`}>
                           {member.name}
                         </a>
-                        <ArtistLinks name={member.name} links={member.links} />
                       </>
                     ))}
-                    {group.role && <span class="px-2 text-muted">({group.role})</span>}
+                    {group.role && <span class="pr-2 text-muted">({group.role})</span>}
                   </p>
                 ))}
               </dd>

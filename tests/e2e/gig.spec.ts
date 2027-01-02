@@ -341,14 +341,10 @@ test.describe('band', () => {
     expect(elmiene.band).toEqual(['Rebecca McCartney', 'Aaron Wesly']);
   });
 
-  test('the gig page says who played with the headliner, and links them', async ({ page }) => {
+  test('the gig page says who played with the headliner, and links their artist pages', async ({ page }) => {
     await page.goto(`/gallery/${elmiene.slug}/`);
     const band = page.locator('[data-gig-band]');
     await expect(band).toHaveText(/Rebecca McCartney.*and\s*Aaron Wesly.*\(backing vocals\)/s);
-    await expect(band.getByRole('link', { name: 'Rebecca McCartney on Instagram' })).toHaveAttribute(
-      'href',
-      'https://www.instagram.com/rebeccamccartneymusic/',
-    );
     // The gig stays keyed to its headliner.
     expect(JSON.parse((await page.locator('script[data-music]').textContent())!).artist).toBe('elmiene');
     await band.getByRole('link', { name: 'Aaron Wesly', exact: true }).click();
@@ -359,6 +355,10 @@ test.describe('band', () => {
     await page.goto('/gallery/artists/rebecca-mccartney/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rebecca McCartney');
     await expect(page.locator('[data-artist-gigs] [data-artist-gig-note]')).toHaveText('· backing vocals');
+    await expect(page.getByRole('link', { name: 'Rebecca McCartney on Instagram' })).toHaveAttribute(
+      'href',
+      'https://www.instagram.com/rebeccamccartneymusic/',
+    );
     const photos = page.locator('[data-gallery-photos] a[data-photo]');
     await expect(photos).toHaveCount(elmiene.tagged.filter((name) => name === 'Rebecca McCartney').length);
     for (const link of await photos.all()) {
