@@ -94,7 +94,7 @@ describe('BaseLayout landmarks', () => {
     expect(doc.querySelector('meta[name="viewport"]')?.getAttribute('content')).toBe(VIEWPORT);
   });
 
-  it('reads the copyright line from content/site.yaml', async () => {
+  it('renders the copyright line in the footer', async () => {
     const doc = await renderLayout();
     expect(getByRole(doc.body, 'contentinfo').textContent).toContain('© 2027 Paul Kallarackel. All rights reserved.');
   });

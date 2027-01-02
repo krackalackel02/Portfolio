@@ -198,13 +198,19 @@ test.describe('theme', () => {
   });
 
   test('reduced motion zeroes the motion durations', async ({ page }) => {
-    const duration = () =>
-      page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--duration-base').trim());
+    // The build minifies durations (300ms becomes .3s), so compare in milliseconds.
+    const duration = async () => {
+      const raw = await page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue('--duration-base').trim(),
+      );
+      const value = parseFloat(raw);
+      return raw.endsWith('ms') ? value : value * 1000;
+    };
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/');
-    expect(await duration()).toBe('300ms');
+    expect(await duration()).toBe(300);
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    expect(await duration()).toBe('0ms');
+    expect(await duration()).toBe(0);
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {

@@ -2,12 +2,13 @@
 import { getEntry } from 'astro:content';
 import { isEnabled } from '../../config/features';
 import { INSTAGRAM_URL, SITE_NAV, ariaCurrent } from '../lib/nav';
+import { DEFAULT_COPYRIGHT } from '../lib/title';
 import VersionLabel from './VersionLabel.astro';
 
 interface Props {
   /** Defaults to the current URL's path. */
   pathname?: string;
-  /** Copyright line. Defaults to `copyright` in content/site.yaml. */
+  /** Copyright line. Defaults to `copyright` in content/site.yaml (DEFAULT_COPYRIGHT if that can't be read). */
   copyright?: string;
   /** Show the analytics privacy line. Defaults to the `analytics` flag. */
   analytics?: boolean;
@@ -19,7 +20,7 @@ interface Props {
 
 const {
   pathname = Astro.url.pathname,
-  copyright = (await getEntry('site', 'site'))?.data.copyright,
+  copyright = (await getEntry('site', 'site'))?.data.copyright ?? DEFAULT_COPYRIGHT,
   analytics = isEnabled('analytics'),
   licensing = isEnabled('licensing'),
   versionLabel,
@@ -50,7 +51,7 @@ const linkClass =
       </li>
     </ul>
   </nav>
-  {copyright && <p>{copyright}</p>}
+  <p>{copyright}</p>
   {analytics && <p>Visits are counted anonymously. No cookies, and your IP address is never stored.</p>}
   <VersionLabel enabled={versionLabel} />
 </footer>
