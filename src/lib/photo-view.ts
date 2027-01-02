@@ -65,6 +65,44 @@ export function classifySwipe({ dx, dy, dt }: SwipeInput, t = SWIPE): Swipe {
   return null;
 }
 
+/** How far the finger moves before a drag commits to one axis, in CSS px. */
+export const AXIS_LOCK = 10;
+
+/**
+ * The axis a drag is locked to once it has moved `AXIS_LOCK` px: 'x' (between photos) or 'y' (down to
+ * close), whichever it has moved along more. Null while it's still within the lock distance.
+ */
+export function lockAxis(dx: number, dy: number, threshold = AXIS_LOCK): 'x' | 'y' | null {
+  if (Math.hypot(dx, dy) < threshold) return null;
+  return Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+}
+
+/**
+ * A rubber-band pull past the first or last photo: it moves less the further it's pulled and never
+ * passes `limit` px. Keeps the sign of `distance`.
+ */
+export function rubberBand(distance: number, limit: number): number {
+  if (limit <= 0) return 0;
+  const d = Math.abs(distance);
+  return Math.sign(distance) * limit * (1 - 1 / ((d * 0.55) / limit + 1));
+}
+
+/**
+ * Where the photo sits while a locked drag is under way, in its own frame. Sideways it follows the
+ * finger, with a rubber band where there's no photo to move to. Down it follows the finger (toward a
+ * close); up it doesn't move.
+ */
+export function dragOffset(
+  axis: 'x' | 'y',
+  dx: number,
+  dy: number,
+  { hasPrev, hasNext, size }: { hasPrev: boolean; hasNext: boolean; size: number },
+): { x: number; y: number } {
+  if (axis === 'y') return { x: 0, y: Math.max(0, dy) };
+  const blocked = (dx > 0 && !hasPrev) || (dx < 0 && !hasNext);
+  return { x: blocked ? rubberBand(dx, size * 0.15) : dx, y: 0 };
+}
+
 /** One photo as the view needs it, read from its `a[data-photo]` link. */
 export interface PhotoData {
   index: number;

@@ -384,6 +384,106 @@ describe('photo view', () => {
     expect(dialog.open).toBe(false);
   });
 
+  describe('the drag', () => {
+    // jsdom has no layout: give the frame a width so the slide and rubber band have a size.
+    const drag = async (reducedMotion: boolean) => {
+      const ctx = await setup({ deps: { reducedMotion: () => reducedMotion } });
+      fireEvent.click(ctx.links[0]!);
+      await ctx.settle();
+      Object.defineProperty(ctx.q('frame'), 'clientWidth', { configurable: true, value: 400 });
+      const at = (type: string, x: number, y: number) =>
+        ctx.q('stage').dispatchEvent(
+          Object.assign(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true }), {
+            pointerId: 1,
+            pointerType: 'touch',
+          }),
+        );
+      return { ...ctx, at };
+    };
+
+    it('follows the finger after locking an axis, and springs back from a short drag', async () => {
+      const { q, at } = await drag(false);
+      at('pointerdown', 200, 300);
+      at('pointermove', 205, 302);
+      expect(q('frame').style.transform).toBe('');
+      at('pointermove', 180, 310);
+      expect(q('frame').style.transform).toMatch(/^translate\(-20px(, 0px)?\)$/);
+      expect(q('frame').classList.contains('is-dragging')).toBe(true);
+      at('pointerup', 180, 310);
+      expect(q('frame').style.transform).toBe('');
+      expect(q('frame').classList.contains('is-dragging')).toBe(false);
+      expect(q('counter').textContent).toBe('01 / 03');
+    });
+
+    it('rubber-bands at the first photo instead of wrapping', async () => {
+      const { q, at } = await drag(false);
+      at('pointerdown', 100, 300);
+      at('pointermove', 300, 300);
+      const x = Number(/translate\((-?[\d.]+)px/.exec(q('frame').style.transform)?.[1]);
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(60);
+      at('pointerup', 300, 300);
+      expect(q('counter').textContent).toBe('01 / 03');
+    });
+
+    it('slides the photo out and the next one in', async () => {
+      const { q, at } = await drag(false);
+      vi.useFakeTimers();
+      try {
+        at('pointerdown', 300, 300);
+        at('pointermove', 200, 300);
+        at('pointerup', 150, 300);
+        expect(q('frame').classList.contains('is-sliding')).toBe(true);
+        expect(q('frame').style.transform).toMatch(/^translate\(-400px(, 0px)?\)$/);
+        expect(q('counter').textContent).toBe('01 / 03');
+        vi.advanceTimersByTime(180);
+        expect(q('counter').textContent).toBe('02 / 03');
+        expect(q('frame').style.transform).toBe('');
+        vi.advanceTimersByTime(180);
+        expect(q('frame').classList.contains('is-sliding')).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('a second swipe during a slide finishes the first, then moves again', async () => {
+      const { q, at } = await drag(false);
+      vi.useFakeTimers();
+      try {
+        const swipe = () => {
+          at('pointerdown', 300, 300);
+          at('pointermove', 200, 300);
+          at('pointerup', 150, 300);
+        };
+        swipe();
+        swipe();
+        expect(q('counter').textContent).toBe('02 / 03');
+        vi.advanceTimersByTime(400);
+        expect(q('counter').textContent).toBe('03 / 03');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('changes at once with reduced motion', async () => {
+      const { q, at } = await drag(true);
+      at('pointerdown', 300, 300);
+      at('pointermove', 200, 300);
+      at('pointerup', 150, 300);
+      expect(q('counter').textContent).toBe('02 / 03');
+      expect(q('frame').classList.contains('is-sliding')).toBe(false);
+    });
+
+    it('a locked sideways drag never closes, however far down it ends', async () => {
+      const { dialog, q, at } = await drag(true);
+      at('pointerdown', 200, 300);
+      at('pointermove', 180, 302);
+      at('pointerup', 190, 500);
+      expect(dialog.open).toBe(true);
+      expect(q('counter').textContent).toBe('01 / 03');
+    });
+  });
+
   it('has no axe violations while open', async () => {
     const { dialog, links, settle } = await setup();
     fireEvent.click(links[0]!);

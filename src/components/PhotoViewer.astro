@@ -256,6 +256,10 @@ const SHORTCUTS = [
     inset: 0;
     transition: transform var(--duration-base) var(--ease-gentle);
   }
+  /* The slide between photos after a swipe (photo-viewer.ts SLIDE_MS). Skipped under reduced motion. */
+  .pv-frame.is-sliding {
+    transition: transform 180ms ease-out;
+  }
   .pv-frame.is-dragging {
     transition: none;
   }
