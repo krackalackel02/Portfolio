@@ -12,6 +12,7 @@
     "gallery:cache": "python3 scripts/gallery_cache.py",
     "gallery:serve": "python3 scripts/gallery_serve.py",
     "build": "astro build",
+    "build:e2e": "node tests/e2e/support/build-test-dists.ts",
     "preview": "astro preview",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -22,6 +23,7 @@
     "test:e2e": "playwright test",
     "csp:check": "node scripts/csp-hashes.ts",
     "csp:write": "node scripts/csp-hashes.ts --write",
+    "perf:bundle-size": "python3 scripts/bundle_size.py",
     "prepare": "husky"
   },
   "dependencies": {

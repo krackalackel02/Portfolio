@@ -82,7 +82,7 @@ jobs:
           ref: ${{ inputs.ref || '' }}
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
 
@@ -97,7 +97,7 @@ jobs:
           ref: ${{ inputs.ref || '' }}
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npm run lint --if-present
@@ -115,7 +115,7 @@ jobs:
           ref: ${{ inputs.ref || '' }}
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npm test --if-present
@@ -135,7 +135,7 @@ jobs:
           ref: ${{ inputs.ref || '' }}
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: worker/package-lock.json
       - run: npm ci
@@ -161,7 +161,7 @@ jobs:
           ref: ${{ inputs.ref || '' }}
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: admin-api/package-lock.json
       - run: npm ci
@@ -187,7 +187,7 @@ jobs:
           ref: ${{ inputs.ref || '' }}
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: analytics/package-lock.json
       - run: npm ci
@@ -198,12 +198,18 @@ jobs:
         env:
           WRANGLER_SEND_METRICS: 'false'
 
-  # Device emulation e2e, sharded so shards never share a server.
+  # Device emulation e2e, sharded so shards never share a server. The shards test the site the
+  # Build job made (dist/, plus the dist-music/ and dist-admin/ test builds; CI_PREBUILT=1 makes Playwright
+  # only serve them), so each is built once.
+  # They don't wait for Build to start: installing browsers takes longer than the build, and the
+  # download step below picks the site up when they get there.
   e2e:
     name: E2E (shard ${{ matrix.shard }}/4)
     needs: detect
     if: needs.detect.outputs.site == 'true'
     runs-on: ubuntu-latest
+    env:
+      CI_PREBUILT: '1'
     strategy:
       fail-fast: false
       matrix:
@@ -214,7 +220,7 @@ jobs:
           ref: ${{ inputs.ref || '' }}
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - name: Cache Playwright browsers
@@ -225,13 +231,56 @@ jobs:
           key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium webkit
-      - name: Install Playwright OS dependencies (browsers cached)
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium webkit
-      - name: Run e2e tests
+        run: npx playwright install chromium webkit
+      # The OS packages (~190 .debs for WebKit) come from an apt mirror that is sometimes very slow, so
+      # the downloaded .debs are cached per runner image. apt checks each one and fetches any that changed.
+      - name: Runner image for the OS package cache
+        id: runner-image
+        run: echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright OS packages
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives
+          key: ${{ steps.runner-image.outputs.image }}-playwright-apt-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright OS dependencies
         run: |
-          if [ -f playwright.config.ts ]; then npx playwright test --shard=${{ matrix.shard }}/4; else echo "No Playwright config yet"; fi
+          # Keep the .debs apt downloads, and skip the man-page index rebuild the runner never needs.
+          echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-keep-debs >/dev/null
+          sudo rm -f /etc/apt/apt.conf.d/docker-clean /var/lib/man-db/auto-update
+          mkdir -p ~/apt-archives
+          find ~/apt-archives -name '*.deb' -exec sudo cp -t /var/cache/apt/archives/ {} +
+          npx playwright install-deps chromium webkit
+          find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t ~/apt-archives/ {} +
+      # Three tries, 30 s apart, in case this shard got here before the Build job finished.
+      - name: Download the built site
+        id: site1
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: site-dist
+          path: .
+      - name: Wait for the Build job
+        if: steps.site1.outcome == 'failure'
+        run: sleep 30
+      - name: Download the built site (second try)
+        id: site2
+        if: steps.site1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: site-dist
+          path: .
+      - name: Wait for the Build job again
+        if: steps.site2.outcome == 'failure'
+        run: sleep 30
+      - name: Download the built site (last try)
+        if: steps.site2.outcome == 'failure'
+        uses: actions/download-artifact@v4
+        with:
+          name: site-dist
+          path: .
+      - name: Run e2e tests
+        run: npx playwright test --shard=${{ matrix.shard }}/4
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v4
@@ -252,11 +301,26 @@ jobs:
           ref: ${{ inputs.ref || '' }}
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npm run build
       - name: Every inline script and style has its CSP hash in vercel.json
         run: npm run csp:check
       - name: Bundle size budget
-        run: npm run perf:bundle-size --if-present
+        run: npm run perf:bundle-size
+      # The music/analytics and admin test builds the e2e suites need (tests/e2e/support/build-test-dists.ts).
+      - name: Build the e2e test sites
+        run: npm run build:e2e
+      # The e2e shards test these exact builds.
+      - name: Upload the built sites
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-dist
+          path: |
+            dist/
+            dist-music/
+            dist-admin/
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true

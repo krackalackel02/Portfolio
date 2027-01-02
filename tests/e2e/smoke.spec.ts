@@ -100,9 +100,8 @@ test.describe('layout', () => {
   });
 });
 
-test.describe('header layout', () => {
-  // Viewport sizes are set explicitly, so one desktop project is enough.
-
+// Each test sets its own viewport, so the device project doesn't matter: @once runs them on laptop only.
+test.describe('header layout', { tag: '@once' }, () => {
   for (const [width, stacked] of [
     [320, true],
     [640, true],
@@ -113,7 +112,6 @@ test.describe('header layout', () => {
     [1440, false],
   ] as const) {
     test(`is ${stacked ? 'stacked' : 'one row'} at ${width}px`, async ({ page }) => {
-      test.skip(test.info().project.name !== 'laptop', 'runs once, on laptop');
       await page.setViewportSize({ width, height: 800 });
       await page.goto('/');
       const wordmark = (await page.getByRole('link', { name: 'paul kallarackel' }).boundingBox())!;
@@ -162,7 +160,8 @@ test.describe('theme', () => {
     expect(after).toEqual([THEME_COLOR.light, THEME_COLOR.light]);
   });
 
-  test('the theme script runs before the stylesheet in the built page', async ({ page }) => {
+  // Reads the order of tags in the built HTML, which is the same on every device.
+  test('the theme script runs before the stylesheet in the built page', { tag: '@once' }, async ({ page }) => {
     await page.goto('/');
     const order = await page.evaluate(() => {
       const children = [...document.head.children];
