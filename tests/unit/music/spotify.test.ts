@@ -39,14 +39,10 @@ describe('wrapController', () => {
     c.load('spotify:track:4uLU6hMCjMI75M1A2tKUQC', 12);
     c.play();
     c.pause();
-    c.resume();
-    c.toggle();
     c.destroy();
     expect(embed.loadUri).toHaveBeenCalledWith('spotify:track:4uLU6hMCjMI75M1A2tKUQC', false, 12);
     expect(embed.play).toHaveBeenCalled();
     expect(embed.pause).toHaveBeenCalled();
-    expect(embed.resume).toHaveBeenCalled();
-    expect(embed.togglePlay).toHaveBeenCalled();
     expect(embed.destroy).toHaveBeenCalled();
   });
 

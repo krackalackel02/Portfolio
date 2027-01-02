@@ -65,8 +65,6 @@ export interface PlayerController {
   load(uri: string, startAtSeconds?: number): void;
   play(): void;
   pause(): void;
-  resume(): void;
-  toggle(): void;
   /** Subscribes to playback updates; returns an unsubscribe function. */
   onUpdate(cb: (state: PlaybackState) => void): () => void;
   destroy(): void;
@@ -135,8 +133,6 @@ export function wrapController(embed: SpotifyEmbedController): PlayerController 
     load: (uri, startAt) => embed.loadUri(uri, false, startAt),
     play: () => embed.play(),
     pause: () => embed.pause(),
-    resume: () => embed.resume(),
-    toggle: () => embed.togglePlay(),
     onUpdate(cb) {
       listeners.add(cb);
       return () => listeners.delete(cb);

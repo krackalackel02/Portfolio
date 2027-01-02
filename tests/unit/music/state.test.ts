@@ -5,20 +5,19 @@ import {
   defaultPlayerState,
   getStorage,
   loadState,
-  memoryStorage,
   parseState,
   saveState,
   serializeState,
   type PlayerState,
   type StorageLike,
 } from '../../../src/music/state';
+import { memoryStorage } from '../../../src/music/testing';
 
 const TRACK = { uri: 'spotify:track:4uLU6hMCjMI75M1A2tKUQC', title: 'Song', artist: 'Band' };
 const full: PlayerState = {
   view: 'expanded',
   pausedByUser: true,
-  wasPlaying: false,
-  selection: { uri: TRACK.uri, gig: 'gig', track: TRACK },
+  selection: { uri: TRACK.uri, artist: 'Band', track: TRACK },
   position: 42.5,
 };
 
@@ -36,6 +35,19 @@ describe('parseState', () => {
     },
   );
 
+  it('reads v1 data: keeps view and pause state, drops wasPlaying and the gig-keyed selection', () => {
+    const v1 = JSON.stringify({
+      v: 1,
+      view: 'expanded',
+      pausedByUser: true,
+      wasPlaying: true,
+      selection: { uri: TRACK.uri, gig: 'some-gig', track: TRACK },
+      position: 42.5,
+    });
+    expect(parseState(v1, 'collapsed')).toEqual({ ...full, selection: null });
+    expect(JSON.parse(serializeState(full))).not.toHaveProperty('wasPlaying');
+  });
+
   it('falls back field by field', () => {
     const raw = JSON.stringify({ v: STATE_VERSION, view: 'huge', pausedByUser: 'yes', position: -1, selection: 7 });
     expect(parseState(raw, 'expanded')).toEqual(defaultPlayerState('expanded'));
@@ -44,15 +56,15 @@ describe('parseState', () => {
   it('rejects selections with invalid URIs or mismatched track info', () => {
     const bad = (selection: unknown) =>
       parseState(JSON.stringify({ v: STATE_VERSION, selection }), 'collapsed').selection;
-    expect(bad({ uri: 'javascript:alert(1)', gig: null, track: null })).toBeNull();
-    expect(bad({ uri: TRACK.uri, gig: 5, track: null })).toBeNull();
+    expect(bad({ uri: 'javascript:alert(1)', artist: null, track: null })).toBeNull();
+    expect(bad({ uri: TRACK.uri, artist: 5, track: null })).toBeNull();
     expect(
-      bad({ uri: TRACK.uri, gig: 'g', track: { ...TRACK, uri: 'spotify:track:0000000000000000000000' } }),
+      bad({ uri: TRACK.uri, artist: 'g', track: { ...TRACK, uri: 'spotify:track:0000000000000000000000' } }),
     ).toBeNull();
-    expect(bad({ uri: TRACK.uri, gig: 'g', track: { uri: TRACK.uri, title: 1, artist: 'x' } })).toBeNull();
-    expect(bad({ uri: 'spotify:playlist:37i9dQZF1DWWQRwui0ExPn', gig: null, track: null })).toEqual({
+    expect(bad({ uri: TRACK.uri, artist: 'g', track: { uri: TRACK.uri, title: 1, artist: 'x' } })).toBeNull();
+    expect(bad({ uri: 'spotify:playlist:37i9dQZF1DWWQRwui0ExPn', artist: null, track: null })).toEqual({
       uri: 'spotify:playlist:37i9dQZF1DWWQRwui0ExPn',
-      gig: null,
+      artist: null,
       track: null,
     });
   });
@@ -84,12 +96,9 @@ describe('loadState and saveState', () => {
 });
 
 describe('getStorage', () => {
-  it('chooses sessionStorage by default, localStorage on request', () => {
+  it('uses sessionStorage', () => {
     const session = memoryStorage();
-    const local = memoryStorage();
-    const win = { sessionStorage: session, localStorage: local } as unknown as Window;
-    expect(getStorage(win)).toBe(session);
-    expect(getStorage(win, 'local')).toBe(local);
+    expect(getStorage({ sessionStorage: session } as unknown as Window)).toBe(session);
   });
 
   it('returns null when access throws', () => {

@@ -20,7 +20,37 @@ export const features = {
     alwaysVisible: true,
     defaultState: 'collapsed', // 'collapsed' | 'expanded'
     trigger: 'photo', // 'site' | 'event' | 'photo'
-    base: 'spotify:playlist:37i9dQZF1DWWQRwui0ExPn', // Spotify's "lofi beats"
+    base: {
+      // 25 tracks from Spotify's "lofi beats" playlist, shuffled and auto-advanced by the player.
+      tracks: [
+        { uri: 'spotify:track:6lo9RZlnRcTkCRulpVcxdu', title: 'derby', artist: 'le gronk' },
+        { uri: 'spotify:track:2iHa9HTZqVoLeGv19VJuz7', title: 'Fan Season', artist: 'Unmade Bed' },
+        { uri: 'spotify:track:4tnAXenKDNbImiGBYLkyiU', title: 'the in between', artist: 'Lily of The Valley' },
+        { uri: 'spotify:track:4lW2NmPVta3ou3M0o7DnMy', title: 'step by step', artist: 'morning stroll' },
+        { uri: 'spotify:track:1LcmOGUr03cPyonGphp3pU', title: 'i think you think', artist: 'new vibe' },
+        { uri: 'spotify:track:71hlWC4pY2LdVVqXZhAwwp', title: 'Retro Moments', artist: 'Yax Keyon' },
+        { uri: 'spotify:track:66qNRDyVwrf7QiEcMf6q7B', title: 'old movies', artist: 'cloudhaze' },
+        { uri: 'spotify:track:7nJDMcWZmF6KEgMwH9fLGh', title: 'tulips', artist: 'Skywhirl' },
+        { uri: 'spotify:track:1ojWla29zKd5QeGysqd8Hd', title: 'Graceful', artist: 'eze east' },
+        { uri: 'spotify:track:49636TkDwGy7E8lOFni5pn', title: 'Acorn', artist: 'TimberRidge' },
+        { uri: 'spotify:track:0hXawbgaDuD2ANxbH6tsl2', title: 'Shelter', artist: 'Floating Basket' },
+        { uri: 'spotify:track:0XXWjwdIT7rk4eaUIoxTRc', title: 'Tidals', artist: 'Big Baz' },
+        { uri: 'spotify:track:3QcL5t2oQMlQwPAc79FHD5', title: 'Nightingale', artist: 'burdee' },
+        { uri: 'spotify:track:3xP7lWTHXSqR7hSprSjlIi', title: "merrihew's", artist: 'le gronk' },
+        { uri: 'spotify:track:0Txm2gWXeMUQ7pJDsNP4SP', title: 'hoodies on', artist: 'general groove' },
+        { uri: 'spotify:track:1gDx6F3vChELxpNxAyj5iP', title: 'Mistral', artist: 'Billy Scarwet' },
+        { uri: 'spotify:track:49jQBja44SHATWz77M9Res', title: 'My Secret Hideout', artist: 'Samuraj' },
+        { uri: 'spotify:track:6pT81M71DNyBesly4Of5PD', title: 'flip phone', artist: 'mr. regular' },
+        { uri: 'spotify:track:43O1WcRdE7wMnoSjEh1vAP', title: 'Before We Go', artist: 'Second Cup' },
+        { uri: 'spotify:track:6pt6jPxEdbqLQAXVGMVBik', title: 'December Stories', artist: 'Ptr., b4dawn' },
+        { uri: 'spotify:track:2zEbvOblPwsHVgO4SXniae', title: 'Reminisce', artist: 'Hoogway' },
+        { uri: 'spotify:track:1eXkbnUF3eombWn9bylzdN', title: 'Everything', artist: 'tatsuo' },
+        { uri: 'spotify:track:3pXmhEUitwrYfsbVjgQcPx', title: 'Kawa', artist: 'TimberRidge' },
+        { uri: 'spotify:track:5f9AzKkdFz80bDE3bf4X36', title: 'small changes', artist: 'Lenny Loops, Notation' },
+        { uri: 'spotify:track:4wdQqzOiebjJeg8dXczVlJ', title: 'cooked', artist: 'CradleBloom' },
+      ],
+      playlist: 'spotify:playlist:37i9dQZF1DWWQRwui0ExPn', // Spotify's "lofi beats"; used if tracks is empty
+    },
     autostartOnFirstClick: true,
   },
 } as const;

@@ -3,35 +3,43 @@
  * Spotify API, randomness, the document) are injected, so the DOM tests run it with fakes.
  *
  * Integration contract for the rest of the site:
- * - Gig pages embed their music as `<script type="application/json" data-music-gig>` holding
- *   `{ "gig": "<slug>", "music": { tracks, playlist } }`. It's read on start and on every
- *   `astro:page-load`, so it works with `transition:persist` and the ClientRouter.
- * - The maximised view calls `dispatchMusicEvent(document, { type: 'photo-open', gig, music })`
- *   when it opens a photo.
+ * - Gig and artist pages embed the artist's music as `<script type="application/json" data-music>`
+ *   holding `{ "artist": "<slug>", "title": "<artist name>", "music": { tracks, playlist } }`
+ *   (`gig` is accepted in place of `artist`). It's read on start and on every `astro:page-load`,
+ *   so it works with `transition:persist` and the ClientRouter.
+ * - The maximised view calls `dispatchMusicEvent(document, { type: 'photo-open', artist, title, music })`
+ *   with the photo's artist's music when it opens a photo.
+ * Both inputs are validated (`parseMusic`), so malformed data falls back to the base music.
  */
 import { armAutostart, shouldAutostart, startPlayback, type StartOptions } from './autostart';
+import { isTrackEnd, shuffleOrder, trackAfter } from './rotation';
 import {
-  canSkip,
   decide,
-  nextSelection,
-  type GigMusic,
+  parseMusic,
+  validTracks,
+  type MusicSource,
   type MusicEvent,
   type Rng,
   type Selection,
   type Trigger,
 } from './select';
-import { createPlayerController, loadIframeApi, type PlayerController, type SpotifyIframeApi } from './spotify';
+import {
+  createPlayerController,
+  loadIframeApi,
+  type PlaybackState,
+  type PlayerController,
+  type SpotifyIframeApi,
+} from './spotify';
 import { getStorage, loadState, saveState, type PlayerState, type StorageLike, type ViewState } from './state';
 import { toSpotifyOpenUrl } from './uri';
 
 export const MUSIC_EVENT = 'music:event';
-export const GIG_DATA_SELECTOR = 'script[type="application/json"][data-music-gig]';
+export const PAGE_MUSIC_SELECTOR = 'script[type="application/json"][data-music]';
 
 /** Accessible names and visible strings (build spec §8). */
 export const STRINGS = {
   toggleCollapsed: 'Music: show player',
   toggleExpanded: 'Music player',
-  region: 'Music player',
   play: 'Play',
   pause: 'Pause',
   next: 'Next track',
@@ -40,18 +48,19 @@ export const STRINGS = {
   previewNote: "Full tracks play when you're signed in to Spotify; otherwise you'll hear a 30-second preview.",
   fallback: 'Listen on Spotify',
   playlistTitle: 'Playlist',
+  artistPlaylist: (artist: string) => `${artist} playlist`,
   iframeTitle: (label: string) => `Spotify player: ${label}`,
   nowPlaying: (title: string, artist: string) =>
     artist ? `Now playing: ${title} by ${artist}` : `Now playing: ${title}`,
 } as const;
 
-/** Sends a music event (gig page opened, photo opened) to the player. */
+/** Sends a music event (a page with an artist's music opened, a photo opened) to the player. */
 export function dispatchMusicEvent(target: EventTarget, event: Exclude<MusicEvent, { type: 'visit' }>): void {
   target.dispatchEvent(new CustomEvent(MUSIC_EVENT, { detail: event }));
 }
 
 export interface PlayerConfig {
-  base: string;
+  base: MusicSource;
   baseLabel: string;
   defaultView: ViewState;
   trigger: Trigger;
@@ -67,6 +76,12 @@ export interface PlayerDeps {
   /** Minimum gap between position saves, in ms. */
   saveIntervalMs?: number;
   now?: () => number;
+  /**
+   * Whether the browser has `Element.prototype.moveBefore()`. With it, `transition:persist` moves
+   * the player without reloading the iframe; without it, Astro falls back to `replaceWith()`,
+   * which reloads the iframe and drops playback.
+   */
+  supportsMoveBefore?: () => boolean;
 }
 
 export interface MusicPlayer {
@@ -85,7 +100,13 @@ export interface MusicPlayer {
 export function readConfig(root: HTMLElement): PlayerConfig {
   const d = root.dataset;
   return {
-    base: d.base ?? '',
+    base: (() => {
+      try {
+        return parseMusic(JSON.parse(d.base ?? '')) ?? {};
+      } catch {
+        return {};
+      }
+    })(),
     baseLabel: d.baseLabel ?? STRINGS.playlistTitle,
     defaultView: d.defaultView === 'expanded' ? 'expanded' : 'collapsed',
     trigger: d.trigger === 'site' || d.trigger === 'event' ? d.trigger : 'photo',
@@ -93,20 +114,34 @@ export function readConfig(root: HTMLElement): PlayerConfig {
   };
 }
 
-function isGigData(value: unknown): value is { gig: string; music?: GigMusic } {
-  return typeof value === 'object' && value !== null && typeof (value as { gig?: unknown }).gig === 'string';
+export interface ArtistMusic {
+  artist: string;
+  title?: string;
+  music?: MusicSource;
 }
 
-/** Parses the gig music JSON on the current page, if any. */
-export function readGigData(doc: Document): { gig: string; music?: GigMusic } | null {
-  const el = doc.querySelector(GIG_DATA_SELECTOR);
+/** Validates an artist's music from untrusted input (page JSON, event detail). `gig` works as an alias. */
+export function parseArtistMusic(value: unknown): ArtistMusic | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { artist, gig, title, music } = value as Record<string, unknown>;
+  const key = typeof artist === 'string' ? artist : gig;
+  if (typeof key !== 'string' || !key) return null;
+  return { artist: key, ...(typeof title === 'string' ? { title } : {}), music: parseMusic(music) };
+}
+
+/** Parses the artist music JSON on the current page, if any. */
+export function readPageMusic(doc: Document): ArtistMusic | null {
+  const el = doc.querySelector(PAGE_MUSIC_SELECTOR);
   if (!el?.textContent) return null;
   try {
-    const data: unknown = JSON.parse(el.textContent);
-    return isGigData(data) ? data : null;
+    return parseArtistMusic(JSON.parse(el.textContent));
   } catch {
     return null;
   }
+}
+
+function defaultSupportsMoveBefore(doc: Document): boolean {
+  return typeof (doc.documentElement as Element & { moveBefore?: unknown }).moveBefore === 'function';
 }
 
 export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps: PlayerDeps): MusicPlayer {
@@ -128,21 +163,28 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
   };
 
   const state: PlayerState = loadState(storage, config.defaultView);
-  const musicByGig = new Map<string, GigMusic | undefined>();
+  const musicByArtist = new Map<string, MusicSource | undefined>();
+  const titleByArtist = new Map<string, string>();
+  /** Shuffled play order of the current list (an artist's, or the base music), shared by auto-advance and Next. */
+  let rotation: { key: string | null; order: string[] } | null = null;
+  let lastUpdate: PlaybackState | null = null;
   let controller: PlayerController | null = null;
   let controllerPromise: Promise<PlayerController | null> | null = null;
   let playing = false;
   let apiFailed = false;
   let lastSave = 0;
+  let destroyed = false;
+  const supportsMoveBefore = deps.supportsMoveBefore ?? (() => defaultSupportsMoveBefore(doc));
   const cleanups: Array<() => void> = [];
 
   const persist = () => {
-    state.wasPlaying = playing;
     saveState(storage, state);
     lastSave = now();
   };
 
-  const label = (sel: Selection | null) => sel?.track?.title ?? (sel?.gig ? STRINGS.playlistTitle : config.baseLabel);
+  const label = (sel: Selection | null) =>
+    sel?.track?.title ??
+    (sel?.artist ? STRINGS.artistPlaylist(titleByArtist.get(sel.artist) ?? sel.artist) : config.baseLabel);
 
   function renderView() {
     const expanded = state.view === 'expanded';
@@ -152,6 +194,8 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
       el.toggle.setAttribute('aria-label', expanded ? STRINGS.toggleExpanded : STRINGS.toggleCollapsed);
     }
     if (el.panel) el.panel.hidden = !expanded;
+    // Clipped, not display: none (the iframe must stay mounted), so inert keeps it out of the tab order.
+    if (el.frame) el.frame.inert = !expanded;
   }
 
   function renderPlayback() {
@@ -165,14 +209,18 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     if (el.artist) el.artist.textContent = sel?.track?.artist ?? '';
     const href = sel ? toSpotifyOpenUrl(sel.uri) : null;
     for (const link of [el.link, el.fallback]) if (link && href) link.href = href;
-    if (el.next) el.next.disabled = !canSkip(sel, sel?.gig ? musicByGig.get(sel.gig) : undefined);
+    if (el.next) el.next.disabled = !upcoming();
     const iframe = el.frame?.querySelector('iframe');
     if (iframe) iframe.title = STRINGS.iframeTitle(label(sel));
   }
 
+  /** Announces each newly loaded track once, when it actually starts playing (not on progress updates). */
+  let announcePending = true;
   function announce() {
     const sel = state.selection;
-    if (el.status && sel) el.status.textContent = STRINGS.nowPlaying(label(sel), sel.track?.artist ?? '');
+    if (!announcePending || !playing || !sel) return;
+    announcePending = false;
+    if (el.status) el.status.textContent = STRINGS.nowPlaying(label(sel), sel.track?.artist ?? '');
   }
 
   function setView(view: ViewState) {
@@ -187,12 +235,19 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
       controllerPromise = (async () => {
         try {
           const api = await deps.loadApi();
+          if (destroyed) return null;
           const mount = doc.createElement('div');
           el.frame?.replaceChildren(mount);
           const sel = state.selection;
-          controller = await createPlayerController(api, mount, sel?.uri ?? config.base);
+          if (!sel?.uri) throw new Error('Nothing to play');
+          const created = await createPlayerController(api, mount, sel.uri);
+          if (destroyed) {
+            created.destroy();
+            return null;
+          }
+          controller = created;
           // The selection may have changed while the API loaded, or we're resuming a position.
-          if (state.selection && (state.selection.uri !== sel?.uri || state.position)) {
+          if (state.selection && (state.selection.uri !== sel.uri || state.position)) {
             controller.load(state.selection.uri, state.position ?? undefined);
           }
           cleanups.push(controller.onUpdate(onUpdate));
@@ -212,12 +267,37 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     return controllerPromise;
   }
 
-  function onUpdate(update: { paused: boolean; position: number }) {
+  function onUpdate(update: PlaybackState) {
+    const prev = lastUpdate;
+    lastUpdate = update;
     const wasPlaying = playing;
     playing = !update.paused;
     state.position = update.position;
     if (wasPlaying !== playing) renderPlayback();
     if (wasPlaying !== playing || now() - lastSave >= (deps.saveIntervalMs ?? 5000)) persist();
+    announce();
+    // The track finished on its own (not a user pause): play the next one in the rotation.
+    // With one track, or a playlist, there's no next and the player just stops.
+    if (!state.pausedByUser && isTrackEnd(prev, update)) apply(upcoming(), true);
+  }
+
+  const musicFor = (sel: Selection | null) => (sel?.artist ? musicByArtist.get(sel.artist) : config.base);
+  const upcoming = () => trackAfter(state.selection, musicFor(state.selection), rotation?.order ?? []);
+
+  /** Starts a new shuffled rotation when a track from a different list (with known music) is loaded. */
+  function syncRotation() {
+    const sel = state.selection;
+    if (!sel?.track || (rotation && rotation.key === sel.artist)) return;
+    const music = musicFor(sel);
+    if (!music) return;
+    rotation = {
+      key: sel.artist,
+      order: shuffleOrder(
+        validTracks(music).map((t) => t.uri),
+        rng,
+        sel.uri,
+      ),
+    };
   }
 
   async function start() {
@@ -236,9 +316,10 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
   async function togglePlay() {
     disarm();
     if (playing && controller) {
+      // Set first: pause() emits a paused update, which must not count as the track ending.
+      state.pausedByUser = true;
       controller.pause();
       playing = false;
-      state.pausedByUser = true;
       renderPlayback();
       persist();
       return;
@@ -247,28 +328,37 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     await start();
   }
 
-  function apply(sel: Selection | null) {
+  /** Loads a selection. `autoplay` is for auto-advance, when the finished track has just paused. */
+  function apply(sel: Selection | null, autoplay = false) {
     if (!sel) return;
     state.selection = sel;
     state.position = null;
+    announcePending = true;
+    lastUpdate = null; // the load's own updates (position back to 0) aren't a track end
+    syncRotation();
     renderTrack();
     persist();
     if (controller) {
       controller.load(sel.uri);
-      if (!state.pausedByUser && playing) controller.play();
-      announce();
+      if (!state.pausedByUser && (playing || autoplay)) {
+        controller.play();
+        announce();
+      }
     }
   }
 
   function handle(event: MusicEvent) {
-    if (event.type !== 'visit') musicByGig.set(event.gig, event.music);
+    if (event.type !== 'visit') {
+      musicByArtist.set(event.artist, event.music);
+      if (event.title) titleByArtist.set(event.artist, event.title);
+    }
     apply(decide({ trigger: config.trigger, event, current: state.selection, base: config.base, rng }));
+    syncRotation(); // the artist's music may only now be known for a restored track
     renderTrack();
   }
 
   function next() {
-    const sel = state.selection;
-    apply(nextSelection(sel, sel?.gig ? musicByGig.get(sel.gig) : undefined, rng));
+    apply(upcoming());
   }
 
   // Autostart: the first click or Enter anywhere, except on the player's own controls,
@@ -306,22 +396,39 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
   });
 
   const onMusicEvent = (e: Event) => {
-    const detail = (e as CustomEvent<MusicEvent>).detail;
-    if (detail && (detail.type === 'gig-page' || detail.type === 'photo-open') && typeof detail.gig === 'string') {
-      handle(detail);
-    }
+    const detail: unknown = (e as CustomEvent<unknown>).detail;
+    const type = (detail as { type?: unknown } | null)?.type;
+    const music = parseArtistMusic(detail);
+    if (music && (type === 'page' || type === 'photo-open')) handle({ type, ...music });
   };
   const onPageLoad = () => {
-    const gig = readGigData(doc);
-    if (gig) handle({ type: 'gig-page', ...gig });
+    const music = readPageMusic(doc);
+    if (music) handle({ type: 'page', ...music });
+  };
+  // Without moveBefore(), the swap re-inserted the player and the iframe reloaded: the old
+  // controller is stale. Recreate it at the stored selection and position, and resume if music
+  // was playing (the browser may refuse; then it shows the paused state).
+  const onAfterSwap = () => {
+    if (supportsMoveBefore() || !controller) return;
+    const resume = playing && !state.pausedByUser;
+    controller.destroy();
+    controller = null;
+    controllerPromise = null;
+    playing = false;
+    renderPlayback();
+    void ensureController().then((c) => {
+      if (c && resume) void start();
+    });
   };
   const onPageHide = () => persist();
   doc.addEventListener(MUSIC_EVENT, onMusicEvent);
   doc.addEventListener('astro:page-load', onPageLoad);
+  doc.addEventListener('astro:after-swap', onAfterSwap);
   doc.defaultView?.addEventListener('pagehide', onPageHide);
   cleanups.push(() => {
     doc.removeEventListener(MUSIC_EVENT, onMusicEvent);
     doc.removeEventListener('astro:page-load', onPageLoad);
+    doc.removeEventListener('astro:after-swap', onAfterSwap);
     doc.defaultView?.removeEventListener('pagehide', onPageHide);
   });
 
@@ -330,6 +437,8 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
   if (el.fallback) el.fallback.hidden = true;
   root.dataset.enhanced = 'true';
   handle({ type: 'visit' });
+  // With the ClientRouter, astro:page-load also fires for this first page. That second call is a
+  // no-op: decide() keeps the track when it's already by the same artist.
   onPageLoad();
   renderView();
   renderPlayback();
@@ -344,6 +453,7 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     start,
     getState: () => ({ ...state, playing, apiFailed }),
     destroy() {
+      destroyed = true;
       disarm();
       cleanups.forEach((fn) => fn());
       controller?.destroy();

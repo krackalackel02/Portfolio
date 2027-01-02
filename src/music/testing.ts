@@ -2,6 +2,7 @@
  * A fake Spotify IFrame API for unit, component and e2e tests. No network: it records calls and
  * lets a test push playback updates. Not imported by site code, so it never ships.
  */
+import type { StorageLike } from './state';
 import type { SpotifyEmbedController, SpotifyIframeApi, SpotifyPlaybackData } from './spotify';
 
 export type FakeCall = { method: string; args: unknown[] };
@@ -72,5 +73,16 @@ export function createFakeApi(options: { allowPlay?: boolean } = {}): FakeApi {
       callback(embed);
       queueMicrotask(() => ready.forEach((cb) => cb()));
     },
+  };
+}
+
+/** In-memory Web Storage stand-in. */
+export function memoryStorage(initial: Record<string, string> = {}): StorageLike & { data: Map<string, string> } {
+  const data = new Map(Object.entries(initial));
+  return {
+    data,
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => void data.set(key, String(value)),
+    removeItem: (key) => void data.delete(key),
   };
 }

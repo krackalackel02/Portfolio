@@ -76,8 +76,6 @@ function fakeController(behaviour: 'plays' | 'refuses' | 'throws') {
         listeners.forEach((cb) => cb({ paused: false, buffering: false, position: 0, duration: 30 }));
     }),
     pause: vi.fn(),
-    resume: vi.fn(),
-    toggle: vi.fn(),
     onUpdate: (cb) => {
       listeners.add(cb);
       return () => listeners.delete(cb);

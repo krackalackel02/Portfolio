@@ -40,7 +40,19 @@ describe('config/features', () => {
     expect(typeof features.music.autostartOnFirstClick).toBe('boolean');
     expect(['collapsed', 'expanded']).toContain(features.music.defaultState);
     expect(['site', 'event', 'photo']).toContain(features.music.trigger);
-    expect(features.music.base).toMatch(/^spotify:playlist:/);
+    expect(features.music.base.playlist).toMatch(/^spotify:playlist:[A-Za-z0-9]{22}$/);
+  });
+
+  it('music.base has 20 to 30 unique lofi tracks with titles and artists', () => {
+    const { tracks } = features.music.base;
+    expect(tracks.length).toBeGreaterThanOrEqual(20);
+    expect(tracks.length).toBeLessThanOrEqual(30);
+    expect(new Set(tracks.map((t) => t.uri)).size).toBe(tracks.length);
+    for (const t of tracks) {
+      expect(t.uri, t.title).toMatch(/^spotify:track:[A-Za-z0-9]{22}$/);
+      expect(t.title.length, t.uri).toBeGreaterThan(0);
+      expect(t.artist.length, t.uri).toBeGreaterThan(0);
+    }
   });
 
   it('isEnabled reads a flag from the given source', () => {
