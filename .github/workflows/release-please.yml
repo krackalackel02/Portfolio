@@ -1,0 +1,51 @@
+name: Release
+
+# How a release works:
+# 1. Every push to main runs release-please. It opens (or updates) one "Release PR" that bumps the
+#    version in package.json and adds the new CHANGELOG.md entry, worked out from the commit messages.
+# 2. Merging that Release PR makes release-please create the vX.Y.Z tag and the GitHub release.
+# 3. That tag push starts deploy.yml, which re-runs the full CI on the tag and deploys it. This is the
+#    only deploy path: this workflow never calls deploy.yml itself, so a release deploys exactly once.
+#
+# release-please runs with RELEASE_PLEASE_TOKEN, a fine-grained token from the owner's account
+# (Portfolio only; Contents and Pull requests read/write). Tags and PRs made with the default
+# GITHUB_TOKEN don't start other workflows, so the Release PR would never get its required checks and
+# the tag would never deploy. With the owner's token the Release PR runs CI like any other PR, and the
+# tag passes the "Protect release tags" ruleset through its admin-role bypass. Without the secret the
+# job skips with a notice instead of failing.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release PR and tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for RELEASE_PLEASE_TOKEN
+        id: token
+        env:
+          HAS_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" = "true" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Release skipped::The RELEASE_PLEASE_TOKEN secret isn't set, so no Release PR or tag was made. See README → Releasing."
+          fi
+
+      - id: release
+        if: steps.token.outputs.present == 'true'
+        # googleapis/release-please-action v5.0.4, pinned by commit.
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

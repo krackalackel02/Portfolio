@@ -2,6 +2,10 @@ name: Deploy production
 
 # Production deploys only from a version tag (vX.Y.Z) on main, and only after the full CI passes.
 # Vercel's own Git deploys for main are off (vercel.json); PR preview deploys still happen.
+# This is the only deploy path. The tag push starts it, whoever made the tag:
+# - release-please, when the Release PR is merged (it uses RELEASE_PLEASE_TOKEN, so its tag push
+#   starts workflows; see release-please.yml), or
+# - an admin pushing a vX.Y.Z tag by hand.
 on:
   push:
     tags: ['v*.*.*']
@@ -17,29 +21,47 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - run: |
-          git fetch origin main
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
-            || { echo "Tag $GITHUB_REF_NAME is not on main; refusing to deploy."; exit 1; }
+      - name: Check the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$TAG is not a vX.Y.Z tag; refusing to deploy."; exit 1; }
+          git fetch origin main --tags --force
+          TAG_SHA=$(git rev-parse "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$TAG_SHA" origin/main \
+            || { echo "Tag $TAG is not on main; refusing to deploy."; exit 1; }
 
+  # CI checks out the tag itself, so the commit it tests is the commit that deploys.
   ci:
     needs: tag-on-main
     uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ github.ref }}
 
   deploy:
     name: Vercel production
     needs: ci
     runs-on: ubuntu-latest
     environment: production
+    # One production deploy at a time; a second release waits instead of cancelling the first.
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
-      - run: npm install --global vercel@latest
-      - run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
-      - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
-      - run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+          # Same Node as package.json engines (22.x).
+          node-version: '22'
+      # The Vercel CLI reads VERCEL_TOKEN from the environment. Pinned so a CLI release can't change a deploy.
+      - run: npm install --global vercel@69.12.0
+      - run: vercel pull --yes --environment=production
+      - run: vercel build --prod
+      - run: vercel deploy --prebuilt --prod
