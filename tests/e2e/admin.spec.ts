@@ -16,6 +16,12 @@ test.describe('admin off', () => {
     await page.goto('/');
     expect(clerk).toEqual([]);
   });
+
+  test('no page links to /admin/, the footer included', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('contentinfo').getByRole('link', { name: 'admin' })).toHaveCount(0);
+    await expect(page.locator('a[href^="/admin"]')).toHaveCount(0);
+  });
 });
 
 const ADMIN = { id: 'user_stub000admin', email: 'admin@example.com' };
@@ -53,16 +59,29 @@ const signIn = (page: Page) =>
 test.describe('admin test build', () => {
   test.use({ baseURL: ADMIN_BASE_URL });
 
-  test('is noindex and missing from the sitemap and the nav', async ({ page, request }) => {
+  test('is noindex and missing from the sitemap and the main nav', async ({ page, request }) => {
     await stubNetwork(page);
     const res = await page.goto('/admin/');
     expect(res?.status()).toBe(200);
     await expect(page).toHaveTitle('Admin · Paul Kallarackel');
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
-    await expect(page.locator('a[href^="/admin"]')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Main' }).locator('a[href^="/admin"]')).toHaveCount(0);
     const sitemap = await (await request.get('/sitemap-0.xml')).text();
     expect(sitemap).toContain('<loc>');
     expect(sitemap).not.toContain('/admin');
+  });
+
+  test('the footer links to the admin page, last and nofollow', async ({ page }) => {
+    await stubNetwork(page);
+    await page.goto('/');
+    const footerNav = page.getByRole('navigation', { name: 'Footer' });
+    const link = footerNav.getByRole('link', { name: 'admin' });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('rel', 'nofollow');
+    await expect(footerNav.getByRole('link').last()).toHaveText('admin');
+    await link.click();
+    await expect(page).toHaveURL(`${ADMIN_BASE_URL}/admin/`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('admin');
   });
 
   test('signed out: shows the sign-in form without sign-up', async ({ page }) => {
