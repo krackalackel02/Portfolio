@@ -101,8 +101,8 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     counter: q<HTMLElement>('counter'),
     frame: q<HTMLElement>('frame'),
     stage: q<HTMLElement>('stage'),
-    image: q<HTMLImageElement>('image')!,
-    placeholder: q<HTMLImageElement>('placeholder'),
+    image: doc.createElement('img'),
+    placeholder: doc.createElement('img'),
     prev: q<HTMLButtonElement>('prev'),
     next: q<HTMLButtonElement>('next'),
     close: q<HTMLButtonElement>('close'),
@@ -116,6 +116,18 @@ export function createPhotoViewer(root: HTMLElement, dialog: HTMLDialogElement, 
     live: q<HTMLElement>('live'),
     help: q<HTMLElement>('help'),
   };
+
+  // The photo, and under it the blurred placeholder while the photo loads.
+  el.placeholder.className = 'pv-placeholder';
+  el.placeholder.alt = '';
+  el.placeholder.setAttribute('aria-hidden', 'true');
+  el.placeholder.dataset.pvPlaceholder = '';
+  el.image.className = 'pv-image';
+  el.image.alt = '';
+  el.image.decoding = 'async';
+  el.image.dataset.pvImage = '';
+  el.placeholder.hidden = el.image.hidden = true;
+  el.frame?.replaceChildren(el.placeholder, el.image);
 
   let current = -1;
   /** The open entry was pushed by the view, so closing goes back to the page's own entry. */

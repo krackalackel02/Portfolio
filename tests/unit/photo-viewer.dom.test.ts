@@ -373,6 +373,14 @@ describe('photo view', () => {
   });
 });
 
+describe('PhotoViewer markup', () => {
+  it('renders no <img>, so every image in the page HTML has a width and height', async () => {
+    const html = await container.renderToString(PhotoViewer);
+    expect(html).not.toMatch(/<img\b/);
+    expect(html).toMatch(/<dialog\b[^>]*data-photo-viewer/);
+  });
+});
+
 describe('initPhotoView without a dialog', () => {
   it('does nothing, so the links open the raw image', () => {
     document.body.innerHTML = '<div data-gallery-photos><a data-photo data-photo-index="0" href="/x.webp">x</a></div>';

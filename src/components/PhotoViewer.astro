@@ -32,10 +32,8 @@ const SHORTCUTS = [
   </button>
 
   <div class="pv-stage" data-pv-stage>
-    <div class="pv-frame" data-pv-frame>
-      <img class="pv-placeholder" alt="" aria-hidden="true" hidden data-pv-placeholder />
-      <img class="pv-image" alt="" hidden decoding="async" data-pv-image />
-    </div>
+    {/* photo-viewer.ts adds the photo and placeholder <img>s, so the page's HTML has no unsized images. */}
+    <div class="pv-frame" data-pv-frame></div>
   </div>
 
   <button type="button" class:list={[button, 'pv-prev text-lg']} data-pv-prev>
@@ -203,8 +201,8 @@ const SHORTCUTS = [
       transform: scale(0.98);
     }
   }
-  .pv-image,
-  .pv-placeholder {
+  .pv-frame :global(.pv-image),
+  .pv-frame :global(.pv-placeholder) {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -213,11 +211,10 @@ const SHORTCUTS = [
     user-select: none;
     -webkit-user-drag: none;
   }
-  .pv-placeholder {
+  .pv-frame :global(.pv-placeholder) {
     filter: blur(24px);
   }
-  .pv-image[hidden],
-  .pv-placeholder[hidden] {
+  .pv-frame :global(img[hidden]) {
     display: none;
   }
 
