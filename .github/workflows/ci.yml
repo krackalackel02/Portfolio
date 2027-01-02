@@ -50,12 +50,14 @@ jobs:
     outputs:
       site: ${{ steps.d.outputs.site }}
       worker: ${{ steps.d.outputs.worker }}
+      analytics: ${{ steps.d.outputs.analytics }}
     steps:
       - uses: actions/checkout@v4
       - id: d
         run: |
           echo "site=$([ -f package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "worker=$([ -f worker/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "analytics=$([ -f analytics/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   # Standalone install check: a broken lockfile shows up as one red job.
   install:
@@ -116,6 +118,30 @@ jobs:
           node-version: lts/*
           cache: npm
           cache-dependency-path: worker/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Bundle and validate wrangler.jsonc (no upload)
+        run: npx wrangler deploy --dry-run --outdir .wrangler/dry-run
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+
+  # The analytics Worker is its own package (analytics/), same pattern as the contact Worker.
+  analytics:
+    name: Analytics
+    needs: detect
+    if: needs.detect.outputs.analytics == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: analytics
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: analytics/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm test

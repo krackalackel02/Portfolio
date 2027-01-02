@@ -72,6 +72,12 @@ class TestText(unittest.TestCase):
         self.assertEqual(levels(check.check_text("x.ts", "const t = 'ghp_" + "a" * 36 + "'")), ["ERROR"])
         self.assertEqual(check.check_text("x.ts", "env.TURNSTILE_SECRET"), [])
 
+    def test_analytics_secrets(self):
+        for name in ("CF_API_TOKEN", "ANALYTICS_SALT_SECRET", "DASHBOARD_PASSWORD"):
+            self.assertEqual(levels(check.check_text(".dev.vars.example", f"{name}=abcdefghijklmnop1234")), ["ERROR"], name)
+            self.assertEqual(check.check_text("x.ts", f"env.{name}"), [], name)
+        self.assertIn("analytics", check.SCAN_DIRS)
+
 
 class TestRunChecks(unittest.TestCase):
     def setUp(self):
