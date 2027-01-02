@@ -10,7 +10,7 @@ significant choices are recorded in [`DECISIONS.md`](DECISIONS.md).
 
 ## Requirements
 
-- Node.js 22 (`engines` in `package.json` is `22.x`, so Vercel builds on Node 22 too)
+- Node.js 22 (`engines` in `package.json` is `22.x`, so Vercel builds on Node 22 too; CI reads `22` from `.nvmrc`)
 - npm
 - Python 3 (for the project skills and their tests)
 
@@ -48,7 +48,13 @@ won't run any hooks.
 | `npm run test:e2e`      | Playwright across the device matrix (`tests/e2e`), builds and previews |
 
 Run one device project with `npx playwright test --project=pixel-8`. Projects are listed in
-`playwright.config.ts`.
+`playwright.config.ts`. Tests tagged `@once` don't depend on the device (they set their own viewport
+or only read the built HTML), so they run in the `laptop` project only. Playwright builds the site and the
+two test builds (`npm run build:e2e`: `dist-music/` and `dist-admin/`) first. With `CI_PREBUILT=1` it serves
+the existing folders instead; CI uses this so each is built once.
+
+After a build, `npm run perf:bundle-size` prints the gzip size of the built JS and CSS and fails
+above the budget in `scripts/bundle_size.py`. CI runs it in the Build job.
 
 Skill and script tests: `for d in .claude/skills/*/tests scripts/tests; do python3 -m unittest discover -s "$d"; done`.
 
