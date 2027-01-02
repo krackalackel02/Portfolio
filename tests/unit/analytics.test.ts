@@ -10,6 +10,7 @@ import {
   createTracker,
   EVENT_NAMES,
   FLUSH_DELAY_MS,
+  HOST_RE,
   MAX_BATCH,
   referrerHost,
   safePath,
@@ -90,8 +91,8 @@ describe('createTracker', () => {
     expect(sent).toEqual([
       {
         events: [
-          { name: 'pageview', path: '/gallery', sw: 390, age: 2300 },
-          { name: 'filter', path: '/gallery', key: 'artist', value: 'Lumen Kid', age: 2000 },
+          { name: 'pageview', path: '/gallery', sw: 390, age: FLUSH_DELAY_MS + 300 },
+          { name: 'filter', path: '/gallery', key: 'artist', value: 'Lumen Kid', age: FLUSH_DELAY_MS },
         ],
       },
     ]);
@@ -117,20 +118,27 @@ describe('createTracker', () => {
     expect(sent[0]?.events[1]).toMatchObject({ slug: 'lumen-kid', file: 'a.jpg' });
   });
 
-  it('closes the previous photo when another opens, ignores a stray close, and closes on flush', () => {
+  it('closes the previous photo when another opens, ignores a stray close, and closes on end()', () => {
     const { tracker, sent, advance } = manualTracker();
     tracker.track('photo_close');
     tracker.track('photo_open', { slug: 's', file: 'a.jpg' });
     advance(1000);
     tracker.track('photo_open', { slug: 's', file: 'b.jpg' });
     advance(2500);
-    tracker.flush();
+    tracker.end();
     expect(sent[0]?.events.map((e) => `${e.name}:${e.file}:${e.dwell ?? ''}`)).toEqual([
       'photo_open:a.jpg:',
       'photo_close:a.jpg:1000',
       'photo_open:b.jpg:',
       'photo_close:b.jpg:2500',
     ]);
+  });
+
+  it('flush() keeps an open photo open', () => {
+    const { tracker, sent } = manualTracker();
+    tracker.track('photo_open', { slug: 's', file: 'a.jpg' });
+    tracker.flush();
+    expect(sent[0]?.events.map((e) => e.name)).toEqual(['photo_open']);
   });
 
   it('flush with nothing queued sends nothing', () => {
@@ -164,6 +172,14 @@ describe('contract with the Worker', () => {
     const block = /EVENT_NAMES = \[([^\]]+)\]/.exec(worker)?.[1] ?? '';
     const names = [...block.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
     expect(names).toEqual([...EVENT_NAMES]);
+  });
+
+  it('uses exactly the Worker’s host pattern', () => {
+    const worker = readFileSync(resolve('analytics/src/events.ts'), 'utf8');
+    const pattern = /export const HOST_RE = (\/.+\/);/.exec(worker)?.[1];
+    expect(pattern).toBeTruthy();
+    expect(String(HOST_RE)).toBe(pattern);
+    for (const bad of ['a..b', '-x.com', 'x-.com', '[::1]']) expect(HOST_RE.test(bad), bad).toBe(false);
   });
 
   it('uses no cookies or web storage', () => {

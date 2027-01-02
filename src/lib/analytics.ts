@@ -29,7 +29,8 @@ export type Send = (body: string) => void;
 
 /** The Worker accepts at most 20 events per request. */
 export const MAX_BATCH = 20;
-export const FLUSH_DELAY_MS = 2000;
+/** At most one request every 10 seconds while someone is active (the Worker allows 10 a minute). */
+export const FLUSH_DELAY_MS = 10_000;
 
 interface Queued extends Props {
   name: EventName;
@@ -48,7 +49,8 @@ export function shouldTrack(nav: PrivacySignals): boolean {
   return !(nav.globalPrivacyControl === true || nav.doNotTrack === '1' || nav.webdriver === true);
 }
 
-const HOST_RE = /^[a-z0-9.-]{1,253}$/;
+/** Same pattern as the Worker's HOST_RE (analytics/src/events.ts); a test keeps them identical. */
+export const HOST_RE = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
 /** The referrer's host, or '' for none, the same site, an IPv6 literal, or anything unparsable. */
 export function referrerHost(referrer: string, ownHost: string): string {
@@ -96,7 +98,10 @@ export interface TrackerOptions {
 
 export interface Tracker {
   track(name: EventName, props?: Props): void;
+  /** Sends what's queued. An open photo stays open (the visitor may come back to the tab). */
   flush(): void;
+  /** Closes an open photo, then sends everything: the page is going away. */
+  end(): void;
 }
 
 /**
@@ -138,7 +143,8 @@ export function createTracker(o: TrackerOptions): Tracker {
 
   return {
     track,
-    flush() {
+    flush,
+    end() {
       if (open) track('photo_close');
       flush();
     },
@@ -169,13 +175,17 @@ export function start(endpoint: string, win: Window = window, send?: Send): Trac
   let lastView = '';
   const pageview = () => {
     if (loc.href === lastView) return;
+    const first = !lastView;
     lastView = loc.href;
     const props: Props = { sw: win.screen.width, sh: win.screen.height };
     if (/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/.test(nav.language)) props.lang = nav.language;
-    const ref = referrerHost(doc.referrer, loc.hostname);
-    const src = campaignSource(loc.search);
-    if (ref) props.ref = ref;
-    if (src) props.src = src;
+    // Only the page the visitor landed on has a meaningful referrer and campaign source.
+    if (first) {
+      const ref = referrerHost(doc.referrer, loc.hostname);
+      const src = campaignSource(loc.search);
+      if (ref) props.ref = ref;
+      if (src) props.src = src;
+    }
     tracker.track('pageview', props);
   };
 
@@ -188,7 +198,7 @@ export function start(endpoint: string, win: Window = window, send?: Send): Trac
     if (!target?.closest) return;
     const tagged = target.closest('[data-analytics]');
     const ev = tagged && eventFromElement(tagged);
-    if (ev) tracker.track(ev.name, ev.props);
+    if (ev) return tracker.track(ev.name, ev.props);
     const link = target.closest<HTMLAnchorElement>('a[href]');
     const host = link?.hostname.toLowerCase() ?? '';
     if (HOST_RE.test(host) && host !== loc.hostname) {
@@ -197,13 +207,18 @@ export function start(endpoint: string, win: Window = window, send?: Send): Trac
   });
 
   doc.addEventListener('analytics', (e) => {
-    const { name, ...props } = ((e as CustomEvent).detail ?? {}) as Props & { name: EventName };
-    if (EVENT_NAMES.includes(name)) tracker.track(name, props);
+    const detail = ((e as CustomEvent).detail ?? {}) as Props;
+    const name = detail.name as EventName;
+    if (!EVENT_NAMES.includes(name)) return;
+    // Only the documented fields travel; anything else would make the Worker skip the event.
+    const props: Props = {};
+    for (const f of FIELDS) if (detail[f] !== undefined) props[f] = detail[f];
+    tracker.track(name, props);
   });
 
   doc.addEventListener('visibilitychange', () => {
     if (doc.visibilityState === 'hidden') tracker.flush();
   });
-  win.addEventListener('pagehide', () => tracker.flush());
+  win.addEventListener('pagehide', () => tracker.end());
   return tracker;
 }

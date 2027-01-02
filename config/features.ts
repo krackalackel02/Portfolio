@@ -14,8 +14,9 @@ export const features = {
   contactForm: true,
   contactTypes: true,
   // First-party, cookie-free analytics (analytics/ Worker, docs/ANALYTICS.md). No IP is stored.
+  // Off until the Worker is deployed; switch it on after the setup steps in docs/ANALYTICS.md.
   analytics: {
-    enabled: true,
+    enabled: false,
     endpoint: 'https://stats.paulkallarackel.com/e',
   },
   versionLabel: true,

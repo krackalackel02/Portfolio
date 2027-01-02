@@ -57,6 +57,19 @@ describe('start', () => {
     expect(events().map((e) => `${e.name} ${e.path}`)).toEqual(['pageview /gallery', 'pageview /contact']);
   });
 
+  it('sends the referrer and campaign source only with the first pageview of a page load', () => {
+    Object.defineProperty(document, 'referrer', { value: 'https://l.instagram.com/', configurable: true });
+    tracker = start('https://stats.example/e', window, send);
+    window.history.pushState(null, '', '/contact?utm_source=newsletter');
+    document.dispatchEvent(new Event('astro:page-load'));
+    tracker?.flush();
+    const [first, second] = events();
+    expect(first).toMatchObject({ ref: 'l.instagram.com', src: 'instagram' });
+    expect(second).not.toHaveProperty('ref');
+    expect(second).not.toHaveProperty('src');
+    Object.defineProperty(document, 'referrer', { value: '', configurable: true });
+  });
+
   it('tracks clicks on data-analytics elements with their fields', () => {
     document.body.innerHTML = `
       <button data-analytics="photo_open" data-analytics-slug="lumen-kid" data-analytics-file="a.jpg"><span id="inner">Open</span></button>
@@ -75,38 +88,49 @@ describe('start', () => {
   });
 
   it('tracks outbound links by host only', () => {
-    document.body.innerHTML = `<a id="out" href="https://www.instagram.com/example/?x=1">IG</a><a id="in" href="/about">About</a>`;
+    document.body.innerHTML = `<a id="out" href="https://www.instagram.com/example/?x=1">IG</a><a id="in" href="/about">About</a>
+      <a id="tagged" href="https://open.spotify.com/track/x" data-analytics="music" data-analytics-action="play">Play</a>`;
     tracker = start('https://stats.example/e', window, send);
     const stop = (e: Event) => e.preventDefault();
     document.addEventListener('click', stop);
     document.getElementById('out')?.click();
     document.getElementById('in')?.click();
+    document.getElementById('tagged')?.click();
     document.removeEventListener('click', stop);
     tracker?.flush();
     expect(events().filter((e) => e.name === 'outbound')).toEqual([
       expect.objectContaining({ host: 'www.instagram.com' }),
     ]);
+    // A tagged link sends its own event only, never a second outbound one.
+    expect(events().filter((e) => e.name === 'music')).toHaveLength(1);
   });
 
   it('accepts programmatic events through the analytics CustomEvent', () => {
     tracker = start('https://stats.example/e', window, send);
-    document.dispatchEvent(new CustomEvent('analytics', { detail: { name: 'music', action: 'play', kind: 'track' } }));
+    document.dispatchEvent(
+      new CustomEvent('analytics', { detail: { name: 'music', action: 'play', kind: 'track', volume: 7 } }),
+    );
     document.dispatchEvent(new CustomEvent('analytics', { detail: { name: 'bogus' } }));
     document.dispatchEvent(new CustomEvent('analytics'));
     tracker?.flush();
     expect(events().map((e) => e.name)).toEqual(['pageview', 'music']);
     expect(events()[1]).toMatchObject({ action: 'play', kind: 'track' });
+    expect(events()[1]).not.toHaveProperty('volume');
   });
 
-  it('flushes when the page is hidden or unloaded', () => {
+  it('flushes when the tab is hidden but keeps the photo open, and closes it on pagehide', () => {
     tracker = start('https://stats.example/e', window, send);
+    document.dispatchEvent(
+      new CustomEvent('analytics', { detail: { name: 'photo_open', slug: 'lumen-kid', file: 'a.jpg' } }),
+    );
     Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
     expect(sent).toHaveLength(1);
-    document.dispatchEvent(new CustomEvent('analytics', { detail: { name: 'contact', status: 'sent' } }));
+    expect(events().map((e) => e.name)).toEqual(['pageview', 'photo_open']);
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     window.dispatchEvent(new Event('pagehide'));
     expect(sent).toHaveLength(2);
-    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    expect(sent[1]?.events).toEqual([expect.objectContaining({ name: 'photo_close', file: 'a.jpg' })]);
   });
 
   it('does nothing under GPC, DNT, automation or without an endpoint', () => {
