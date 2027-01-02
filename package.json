@@ -8,6 +8,9 @@
   },
   "scripts": {
     "dev": "astro dev",
+    "dev:photos": "PUBLIC_GALLERY_BASE=http://127.0.0.1:4330 astro dev",
+    "gallery:cache": "python3 scripts/gallery_cache.py",
+    "gallery:serve": "python3 scripts/gallery_serve.py",
     "build": "astro build",
     "preview": "astro preview",
     "lint": "eslint .",

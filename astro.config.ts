@@ -3,7 +3,12 @@ import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import pkg from './package.json' with { type: 'json' };
+import { resolveGalleryBase } from './src/lib/gallery-base';
 import { versionLabel } from './src/lib/version';
+
+// Fails the build if PUBLIC_GALLERY_BASE (local photo previews) is set on a Vercel production build,
+// or isn't a valid http(s) URL. Production always serves photos from the gallery domain.
+resolveGalleryBase(process.env.PUBLIC_GALLERY_BASE, process.env.VERCEL_ENV);
 
 function commitSha(): string | undefined {
   const fromEnv = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA;
