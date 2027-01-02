@@ -1,0 +1,58 @@
+name: Release
+
+# How a release works:
+# 1. Every push to main runs release-please. It opens (or updates) one "Release PR" that bumps the
+#    version in package.json and adds the new CHANGELOG.md entry, worked out from the commit messages.
+# 2. Merging that Release PR makes release-please create the vX.Y.Z tag and the GitHub release.
+# 3. This workflow then calls deploy.yml directly, which re-runs the full CI and deploys to production.
+#
+# Why deploy is called from here and not by the tag push: tags and PRs made with the default
+# GITHUB_TOKEN don't start other workflows. Calling deploy.yml as a reusable workflow needs no extra
+# secret or personal token. The tag-push path in deploy.yml still works for a tag an admin pushes by hand.
+# For the same reason the Release PR wouldn't get its required CI checks, so this workflow starts CI on
+# the Release PR branch with workflow_dispatch, the one event GITHUB_TOKEN is allowed to trigger.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release PR and tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        # googleapis/release-please-action v5.0.4, pinned by commit.
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      - name: Run CI on the Release PR
+        if: steps.release.outputs.prs_created == 'true' && steps.release.outputs.pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ fromJSON(steps.release.outputs.pr).headBranchName }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD_BRANCH"
+
+  deploy:
+    name: Deploy release
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
+    secrets: inherit

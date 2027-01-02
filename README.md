@@ -104,7 +104,31 @@ The logic is in `src/lib/version.ts`.
   too (the owner changes the ruleset; they only run when their folder exists).
 - Every pull request gets a Vercel preview deploy. Vercel's own deploys for `main` are off (`vercel.json`).
 - Production deploys only from a `vX.Y.Z` tag on `main`: `.github/workflows/deploy.yml` re-runs the full
-  CI, then deploys to Vercel. Only admins can create `v*` tags.
+  CI, then deploys to Vercel. Only admins (and the release workflow) can create `v*` tags.
+
+### Releasing
+
+Day to day: **merge the Release PR, and the site deploys.**
+
+1. Merge pull requests into `main` as usual. After each merge, release-please
+   (`.github/workflows/release-please.yml`) opens or updates one pull request called
+   "chore(main): release X.Y.Z". It bumps `package.json`, `.release-please-manifest.json` and
+   `CHANGELOG.md`, and the workflow starts CI on it.
+2. When you want the live site updated, merge that Release PR.
+3. release-please creates the `vX.Y.Z` tag and GitHub release, then calls `deploy.yml`, which checks the tag
+   is on `main`, re-runs the full CI and deploys to Vercel production.
+
+The version comes from commit messages since the last release: `feat:` bumps the minor version, `fix:`,
+`perf:` and `content:` bump the patch version, and `feat!:` or a `BREAKING CHANGE:` footer bumps the major
+version. Only `feat`, `fix`, `perf`, `content`, `docs` and `revert` commits appear in the changelog;
+`chore`, `ci`, `test`, `build`, `refactor` and `style` are hidden and don't start a release on their own.
+The config is `release-please-config.json`, checked by `scripts/tests/test_release_config.py`.
+
+The first release is pinned to `v1.0.0` (the launch) by `"release-as": "1.0.0"` in
+`release-please-config.json`. After v1.0.0 ships, delete that line in a small PR, or every later Release PR
+will ask for 1.0.0 again.
+
+An admin can still deploy by pushing a `vX.Y.Z` tag on `main` by hand; `deploy.yml` runs the same checks.
 
 ## Reviews
 

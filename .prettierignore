@@ -8,3 +8,4 @@ test-results/
 package-lock.json
 .claude/
 .wrangler/
+CHANGELOG.md
