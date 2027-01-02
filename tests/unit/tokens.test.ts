@@ -38,8 +38,21 @@ describe.each([
     }
   });
 
+  it('the error colour meets AA (4.5:1) for text on paper and on the image block', () => {
+    expect(t.error).toBeDefined();
+    expect(contrast(t.error, t.paper), 'error on paper').toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t.error, t.block), 'error on block').toBeGreaterThanOrEqual(4.5);
+  });
+
   it('the focus ring (ink) meets 3:1 against paper', () => {
     expect(contrast(t.ink, t.paper)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('error colour', () => {
+  it('has the recorded contrast ratios', () => {
+    expect(contrast(light.error, light.paper)).toBeCloseTo(6.54, 1);
+    expect(contrast(dark.error, dark.paper)).toBeCloseTo(8.27, 1);
   });
 });
 

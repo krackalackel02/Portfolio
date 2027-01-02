@@ -1,3 +1,5 @@
+import type { FlagName } from '../../config/features';
+
 /**
  * Site navigation (spec §7). The spec's four items, in its order. The header shows the two the owner's
  * brief asks for (About and Gallery); Events and Contact sit in the footer nav. See DECISIONS.md.
@@ -8,14 +10,21 @@ export interface NavItem {
   label: string;
   /** True for the items shown in the header nav; the rest go in the footer nav. */
   header: boolean;
+  /** The feature flag the page depends on. When it's off the page isn't built, so the link is dropped. */
+  flag?: FlagName;
 }
 
 export const SITE_NAV: readonly NavItem[] = [
   { href: '/about', label: 'About', header: true },
-  { href: '/events', label: 'Events', header: false },
+  { href: '/events', label: 'Events', header: false, flag: 'events' },
   { href: '/gallery', label: 'Gallery', header: true },
   { href: '/contact', label: 'Contact', header: false },
 ];
+
+/** The items whose flag (if any) is on. */
+export function enabledNav(items: readonly NavItem[], isOn: (flag: FlagName) => boolean): NavItem[] {
+  return items.filter((item) => !item.flag || isOn(item.flag));
+}
 
 export const INSTAGRAM_URL = 'https://www.instagram.com/kalla.snaps/';
 

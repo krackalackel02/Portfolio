@@ -223,8 +223,10 @@ describe('Footer', () => {
     expect(getByRole(el, 'link', { name: 'Contact' }).getAttribute('aria-current')).toBe('page');
   });
 
-  it('drops the privacy line, Licensing and version when their flags are off', async () => {
-    const el = await footer({ analytics: false, licensing: false, versionLabel: false });
+  it('drops the privacy line, Events, Licensing and version when their flags are off', async () => {
+    const el = await footer({ analytics: false, licensing: false, events: false, versionLabel: false });
+    expect(queryByRole(el, 'link', { name: 'Events' })).toBeNull();
+    expect(getByRole(el, 'link', { name: 'Contact' })).toBeTruthy();
     expect(el.textContent).not.toContain('Visits are counted anonymously');
     expect(queryByRole(el, 'link', { name: 'Licensing' })).toBeNull();
     expect(el.querySelector('[data-testid="app-version"]')).toBeNull();

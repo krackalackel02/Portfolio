@@ -11,8 +11,8 @@ export const features = {
   placeholders: true, // blurred tiny preview while full image loads
   themeToggle: true,
   licensing: true,
-  contactForm: true,
-  contactTypes: true,
+  contactForm: true, // the form on /contact; off leaves the intro and the email link
+  contactTypes: true, // the enquiry type select on the form
   // First-party, cookie-free analytics (analytics/ Worker, docs/ANALYTICS.md). No IP is stored.
   // Off until the Worker is deployed; switch it on after the setup steps in docs/ANALYTICS.md.
   analytics: {
@@ -20,6 +20,13 @@ export const features = {
     endpoint: 'https://stats.paulkallarackel.com/e',
   },
   versionLabel: true,
+  contact: {
+    // The contact Worker (docs/CONTACT.md). The form posts here with or without JavaScript.
+    endpoint: 'https://contact.paulkallarackel.com/send',
+    // Cloudflare's documented always-pass TEST site key. Swap in the real widget's site key at deploy
+    // (docs/CONTACT.md, "Setting the secrets and deploying"). Site keys are public, so it lives here.
+    turnstileSiteKey: '1x00000000000000000000AA',
+  },
   music: {
     enabled: false, // on hold (owner, 2027-01-02): no Spotify, and so no cookies, until he decides
     alwaysVisible: true,
@@ -67,7 +74,7 @@ export const features = {
 
 export type Features = typeof features;
 
-/** Names of the top-level on/off flags (everything except the `analytics`, `music` and `admin` groups). */
+/** Names of the top-level on/off flags (everything except the `analytics`, `contact`, `music` and `admin` groups). */
 export type FlagName = {
   [K in keyof Features]: Features[K] extends boolean ? K : never;
 }[keyof Features];

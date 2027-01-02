@@ -21,7 +21,7 @@ const booleanFlags: FlagName[] = [
 
 describe('config/features', () => {
   it('has exactly the spec keys', () => {
-    expect(Object.keys(features).sort()).toEqual([...booleanFlags, 'analytics', 'music', 'admin'].sort());
+    expect(Object.keys(features).sort()).toEqual([...booleanFlags, 'analytics', 'contact', 'music', 'admin'].sort());
   });
 
   it('admin group is off by default', () => {
@@ -56,6 +56,14 @@ describe('config/features', () => {
       expect(t.title.length, t.uri).toBeGreaterThan(0);
       expect(t.artist.length, t.uri).toBeGreaterThan(0);
     }
+  });
+
+  it('contact group has an https endpoint and a Turnstile site key', () => {
+    expect(Object.keys(features.contact).sort()).toEqual(['endpoint', 'turnstileSiteKey']);
+    expect(new URL(features.contact.endpoint).protocol).toBe('https:');
+    expect(features.contact.endpoint).toMatch(/\/send$/);
+    // Turnstile site keys are public: 0x… for real widgets, 1x/2x/3x… for Cloudflare's test keys.
+    expect(features.contact.turnstileSiteKey).toMatch(/^[0-3]x[0-9A-Za-z_-]{20,}$/);
   });
 
   it('analytics group has an enabled flag and an https endpoint', () => {

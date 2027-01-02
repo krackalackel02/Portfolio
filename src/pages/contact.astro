@@ -1,0 +1,27 @@
+---
+import { isEnabled } from '../../config/features';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ContactForm from '../components/ContactForm.astro';
+import { getEntry } from 'astro:content';
+import LinkedText from '../components/LinkedText.astro';
+import { DEFAULT_INSTAGRAM, instagramFromSocial, makeCopy } from '../lib/contact';
+
+const form = isEnabled('contactForm');
+const instagram = instagramFromSocial((await getEntry('site', 'site'))?.data.social) ?? DEFAULT_INSTAGRAM;
+const copy = makeCopy(instagram);
+---
+
+<BaseLayout title="Contact" description="Get in touch about a gig, a print, a licence or press.">
+  {/* The bottom padding keeps the submit button and status clear of the fixed music player bar on phones. */}
+  <div class="pb-24">
+    <h1 class="max-w-prose pt-8 text-base">Contact</h1>
+    <p class="mt-4 mb-8 max-w-prose">{copy.intro}</p>
+    {form && <ContactForm />}
+    <div class="mt-8 flex max-w-prose flex-col gap-2 text-sm text-muted">
+      {form && <p>{copy.privacy}</p>}
+      <p>
+        <LinkedText text={copy.fallback} instagram={instagram} linkClass="text-ink underline underline-offset-4" />
+      </p>
+    </div>
+  </div>
+</BaseLayout>

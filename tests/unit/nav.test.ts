@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SITE_NAV, ariaCurrent, normalisePath } from '../../src/lib/nav';
+import { SITE_NAV, ariaCurrent, enabledNav, normalisePath } from '../../src/lib/nav';
 
 describe('SITE_NAV', () => {
   it('has the spec’s four items in order', () => {
@@ -9,6 +9,17 @@ describe('SITE_NAV', () => {
   it('puts About and Gallery in the header and the rest in the footer', () => {
     expect(SITE_NAV.filter((i) => i.header).map((i) => i.label)).toEqual(['About', 'Gallery']);
     expect(SITE_NAV.filter((i) => !i.header).map((i) => i.label)).toEqual(['Events', 'Contact']);
+  });
+});
+
+describe('enabledNav', () => {
+  it('drops Events when its flag is off, and keeps items without a flag', () => {
+    expect(enabledNav(SITE_NAV, () => true).map((i) => i.label)).toEqual(['About', 'Events', 'Gallery', 'Contact']);
+    expect(enabledNav(SITE_NAV, (flag) => flag !== 'events').map((i) => i.label)).toEqual([
+      'About',
+      'Gallery',
+      'Contact',
+    ]);
   });
 });
 
