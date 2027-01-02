@@ -1,0 +1,27 @@
+---
+// First-party, cookie-free analytics (docs/ANALYTICS.md). Add once to the base layout; renders
+// nothing when the `analytics` flag is off. The endpoint travels in a JSON data block because
+// Astro bundles the module script, so it can't read frontmatter values directly.
+import { features } from '../../config/features';
+
+interface Props {
+  /** Defaults to the `analytics.enabled` feature flag. */
+  enabled?: boolean;
+  /** Defaults to `analytics.endpoint`. */
+  endpoint?: string;
+}
+
+const { enabled = features.analytics.enabled, endpoint = features.analytics.endpoint } = Astro.props;
+---
+
+{enabled && endpoint && (
+  <>
+    <script type="application/json" id="analytics-config" set:html={JSON.stringify({ endpoint })} />
+    <script>
+      import { start } from '../lib/analytics';
+
+      const config = document.getElementById('analytics-config')?.textContent;
+      if (config) start((JSON.parse(config) as { endpoint: string }).endpoint);
+    </script>
+  </>
+)}

@@ -13,7 +13,11 @@ export const features = {
   licensing: true,
   contactForm: true,
   contactTypes: true,
-  analytics: true, // Cloudflare Web Analytics, cookie-free
+  // First-party, cookie-free analytics (analytics/ Worker, docs/ANALYTICS.md). No IP is stored.
+  analytics: {
+    enabled: true,
+    endpoint: 'https://stats.paulkallarackel.com/e',
+  },
   versionLabel: true,
   music: {
     enabled: false, // on hold (owner, 2027-01-02): no Spotify, and so no cookies, until he decides
@@ -57,7 +61,7 @@ export const features = {
 
 export type Features = typeof features;
 
-/** Names of the top-level on/off flags (everything except the `music` group). */
+/** Names of the top-level on/off flags (everything except the `analytics` and `music` groups). */
 export type FlagName = {
   [K in keyof Features]: Features[K] extends boolean ? K : never;
 }[keyof Features];
