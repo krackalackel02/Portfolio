@@ -11,11 +11,11 @@
 //   blob5    detail (see events.ts)  blob14  OS family
 //   blob6    detail2 (see events.ts) blob15  language (pageview only)
 //   blob7    country (cf.country)    blob16  (unused, always '')
-//   blob8    city (cf.city)          blob17  site host (portfolio / dev / localhost)
+//   blob8    (unused, always '')     blob17  site host (portfolio / dev / localhost)
 //   blob9    (unused, always '')
 //
-//   Region, continent, timezone and network owner (blobs 9, 10, 11, 16) were dropped as more than
-//   the dashboard needs. Their slots stay empty so the layout never shifts.
+//   Location is country only. City, region, continent, timezone and network owner (blobs 8, 9, 10,
+//   11, 16) are not collected; their slots stay empty so the layout never shifts.
 //
 //   double1  dwell in ms (photo_close)
 //   double2  screen width (pageview)
@@ -37,7 +37,6 @@ export interface RequestContext {
 
 export interface Geo {
   country: string;
-  city: string;
 }
 
 /** Blobs are capped well under Analytics Engine's 16 KB per data point. */
@@ -47,12 +46,11 @@ function clip(v: unknown): string {
   return typeof v === 'string' ? v.slice(0, MAX_BLOB) : '';
 }
 
-/** Reads country and city from request.cf. Nothing else from cf is kept. */
+/** Reads the country from request.cf. Nothing else from cf is kept. */
 export function geoFrom(cf: unknown): Geo {
   const c = (cf && typeof cf === 'object' ? cf : {}) as Record<string, unknown>;
   return {
     country: clip(c.country),
-    city: clip(c.city),
   };
 }
 
@@ -67,7 +65,7 @@ export function toDataPoint(ev: TrackedEvent, ctx: RequestContext): AnalyticsEng
       ev.detail,
       ev.detail2,
       ctx.geo.country,
-      ctx.geo.city,
+      '',
       '',
       '',
       '',

@@ -17,7 +17,6 @@ export interface Visit {
   start: number;
   end: number;
   country: string;
-  city: string;
   device: string;
   browser: string;
   os: string;
@@ -43,7 +42,6 @@ export function groupVisits(rows: readonly Row[], maxVisits = 50): Visit[] {
         start: Infinity,
         end: -Infinity,
         country: s(r.country),
-        city: s(r.city),
         device: s(r.device),
         browser: s(r.browser),
         os: s(r.os),

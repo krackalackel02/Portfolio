@@ -12,7 +12,7 @@ describe('POST /e: recording', () => {
   it('writes one data point per event and answers 204 with CORS', async () => {
     const { env, events } = makeEnv();
     const res = await handleCollect(
-      post({ events: [pageview, photoOpen] }, { cf: { country: 'NL', city: 'Amsterdam' } }),
+      post({ events: [pageview, photoOpen] }, { cf: { country: 'NL', city: 'Amsterdam', latitude: '52.37' } }),
       env,
       now,
     );
@@ -23,7 +23,9 @@ describe('POST /e: recording', () => {
     const [pv] = events.points;
     expect(pv?.blobs?.slice(0, 2)).toEqual(['pageview', '/gallery']);
     expect(pv?.blobs?.[6]).toBe('NL');
-    expect(pv?.blobs?.[7]).toBe('Amsterdam');
+    // Country only: the city Cloudflare sends is not stored.
+    expect(pv?.blobs?.[7]).toBe('');
+    expect(JSON.stringify(pv)).not.toContain('Amsterdam');
     expect(pv?.blobs?.slice(11, 14)).toEqual(['mobile', 'Safari', 'iOS']);
     expect(pv?.blobs?.[16]).toBe('portfolio.paulkallarackel.com');
     expect(pv?.doubles).toEqual([0, 390, 844, NOW]);

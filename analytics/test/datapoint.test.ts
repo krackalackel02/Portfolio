@@ -3,7 +3,7 @@ import { geoFrom, toDataPoint } from '../src/datapoint';
 import { parseEvent } from '../src/events';
 
 describe('geoFrom', () => {
-  it('keeps only country and city', () => {
+  it('keeps only the country', () => {
     expect(
       geoFrom({
         country: 'NL',
@@ -15,13 +15,13 @@ describe('geoFrom', () => {
         latitude: '52.37',
         postalCode: '1012',
       }),
-    ).toEqual({ country: 'NL', city: 'Amsterdam' });
+    ).toEqual({ country: 'NL' });
   });
 
   it('handles a missing cf object and non-string values', () => {
     expect(geoFrom(undefined).country).toBe('');
-    expect(geoFrom({ city: 42 }).city).toBe('');
-    expect(geoFrom({ city: 'x'.repeat(500) }).city).toHaveLength(200);
+    expect(geoFrom({ country: 42 }).country).toBe('');
+    expect(geoFrom({ country: 'x'.repeat(500) }).country).toHaveLength(200);
   });
 });
 
@@ -40,7 +40,7 @@ describe('toDataPoint', () => {
       visitId: '0123456789abcdef',
       host: 'portfolio.paulkallarackel.com',
       ua: { device: 'mobile', browser: 'Safari', os: 'iOS' },
-      geo: { country: 'GB', city: 'London' },
+      geo: { country: 'GB' },
       now: 10_000,
     });
     expect(p.indexes).toEqual(['0123456789abcdef']);
@@ -52,7 +52,7 @@ describe('toDataPoint', () => {
       '',
       '',
       'GB',
-      'London',
+      '',
       '',
       '',
       '',

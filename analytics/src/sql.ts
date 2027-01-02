@@ -87,8 +87,9 @@ export function sourcesSql(s: QueryScope, limit = 30): string {
   return `SELECT blob5 AS referrer, blob6 AS source, ${VISITS} AS visits, ${COUNT} AS pageviews FROM ${table(s.dataset)} ${where(s, PAGEVIEW)} GROUP BY referrer, source ORDER BY visits DESC LIMIT ${Math.trunc(limit)} FORMAT JSON`;
 }
 
-export function placesSql(s: QueryScope, limit = 50): string {
-  return `SELECT blob7 AS country, blob8 AS city, ${VISITS} AS visits FROM ${table(s.dataset)} ${where(s, PAGEVIEW)} GROUP BY country, city ORDER BY visits DESC LIMIT ${Math.trunc(limit)} FORMAT JSON`;
+/** Visits per country (the only location collected). */
+export function placesSql(s: QueryScope, limit = 100): string {
+  return `SELECT blob7 AS country, ${VISITS} AS visits FROM ${table(s.dataset)} ${where(s, PAGEVIEW)} GROUP BY country ORDER BY visits DESC LIMIT ${Math.trunc(limit)} FORMAT JSON`;
 }
 
 /** One visit has one user agent, so these groups partition visits and can be summed per column. */
@@ -102,7 +103,7 @@ export function interactionsSql(s: QueryScope, limit = 50): string {
 }
 
 const EVENT_COLUMNS =
-  'index1 AS visit, timestamp, double4 AS at_ms, blob1 AS event, blob2 AS path, blob3 AS slug, blob4 AS file, blob5 AS detail, blob6 AS detail2, double1 AS dwell_ms, blob7 AS country, blob8 AS city, blob12 AS device, blob13 AS browser, blob14 AS os';
+  'index1 AS visit, timestamp, double4 AS at_ms, blob1 AS event, blob2 AS path, blob3 AS slug, blob4 AS file, blob5 AS detail, blob6 AS detail2, double1 AS dwell_ms, blob7 AS country, blob12 AS device, blob13 AS browser, blob14 AS os';
 
 /** The newest events, grouped into visits by the dashboard. */
 export function recentEventsSql(s: QueryScope, limit = 1000): string {

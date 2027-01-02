@@ -20,7 +20,6 @@ const row = (visit: string, at: number, event: string, extra: Record<string, str
   detail2: '',
   dwell_ms: 0,
   country: 'NL',
-  city: 'Amsterdam',
   device: 'mobile',
   browser: 'Safari',
   os: 'iOS',
@@ -37,7 +36,7 @@ describe('groupVisits', () => {
     ]);
     expect(visits.map((v) => v.id)).toEqual(['b', 'a']);
     expect(visits[1]?.events.map((e) => e.event)).toEqual(['pageview', 'photo_open']);
-    expect(visits[1]).toMatchObject({ start: 100, end: 300, city: 'Amsterdam', device: 'mobile' });
+    expect(visits[1]).toMatchObject({ start: 100, end: 300, country: 'NL', device: 'mobile' });
   });
 
   it('caps the number of visits and tolerates odd values', () => {
