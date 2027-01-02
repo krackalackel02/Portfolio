@@ -1,0 +1,192 @@
+---
+/**
+ * The contact form (spec §9, docs/CONTACT.md). It posts to the Worker, so it works as a plain form; the
+ * script in src/lib/contact-form.ts adds inline validation, fetch, the counter and Turnstile. Turnstile
+ * needs JavaScript, so without it the visitor is pointed to the email link instead.
+ */
+import { features, isEnabled } from '../../config/features';
+import { resolveContactEndpoint } from '../lib/contact-config';
+import { getEntry } from 'astro:content';
+import LinkedText from './LinkedText.astro';
+import {
+  DEFAULT_ENQUIRY_TYPE,
+  DEFAULT_INSTAGRAM,
+  ENQUIRY_TYPES,
+  MESSAGE_MAX,
+  NAME_MAX,
+  EMAIL_MAX,
+  instagramFromSocial,
+  makeCopy,
+  type Instagram,
+} from '../lib/contact';
+
+interface Props {
+  /** Defaults to `features.contact.endpoint`, or `PUBLIC_CONTACT_ENDPOINT` when set (local testing only). */
+  endpoint?: string;
+  /** Defaults to `features.contact.turnstileSiteKey`. */
+  siteKey?: string;
+  /** Show the enquiry type select. Defaults to the `contactTypes` flag. */
+  types?: boolean;
+  /** The other way to get in touch. Defaults to the Instagram link in content/site.yaml's `social`. */
+  instagram?: Instagram;
+}
+
+const {
+  endpoint = resolveContactEndpoint(import.meta.env.PUBLIC_CONTACT_ENDPOINT, features.contact.endpoint),
+  siteKey = features.contact.turnstileSiteKey,
+  types = isEnabled('contactTypes'),
+  instagram = instagramFromSocial((await getEntry('site', 'site'))?.data.social) ?? DEFAULT_INSTAGRAM,
+} = Astro.props;
+const copy = makeCopy(instagram);
+
+const label = 'block text-sm text-ink';
+const control =
+  'mt-1 block w-full min-h-tap rounded-none border border-ink bg-paper px-3 py-2 text-base text-ink aria-[invalid=true]:border-2 aria-[invalid=true]:border-error';
+const error = 'mt-1 text-sm text-error empty:hidden before:content-["Error:_"] empty:before:content-none';
+---
+
+<form
+  data-contact-form
+  data-instagram={instagram.url}
+  action={endpoint}
+  method="post"
+  class="flex max-w-prose flex-col gap-6"
+>
+  <div>
+    <label for="contact-name" class={label}>
+      Name <span class="text-muted">(optional)</span>
+    </label>
+    <p id="contact-name-error" data-error-for="name" class={error}></p>
+    <input
+      id="contact-name"
+      name="name"
+      type="text"
+      autocomplete="name"
+      autocapitalize="words"
+      enterkeyhint="next"
+      maxlength={NAME_MAX}
+      aria-describedby="contact-name-error"
+      class={control}
+    />
+  </div>
+
+  <div>
+    <label for="contact-email" class={label}>
+      Email
+    </label>
+    <p id="contact-email-error" data-error-for="email" class={error}></p>
+    <input
+      id="contact-email"
+      name="email"
+      type="email"
+      inputmode="email"
+      autocomplete="email"
+      autocapitalize="off"
+      spellcheck="false"
+      enterkeyhint="next"
+      required
+      maxlength={EMAIL_MAX}
+      aria-describedby="contact-email-error"
+      class={control}
+    />
+  </div>
+
+  {types && (
+    <div>
+      <label for="contact-type" class={label}>
+        What's it about?
+      </label>
+      <p id="contact-type-error" data-error-for="type" class={error}></p>
+      <div class="relative">
+        <select
+          id="contact-type"
+          name="type"
+          aria-describedby="contact-type-error"
+          class={`${control} appearance-none pr-10`}
+        >
+          {ENQUIRY_TYPES.map((type) => (
+            <option value={type} selected={type === DEFAULT_ENQUIRY_TYPE}>
+              {type}
+            </option>
+          ))}
+        </select>
+        <span aria-hidden="true" class="pointer-events-none absolute top-1/2 right-3 mt-0.5 -translate-y-1/2 text-ink">
+          ▾
+        </span>
+      </div>
+    </div>
+  )}
+
+  <div>
+    <label for="contact-message" class={label}>
+      Message
+    </label>
+    <p id="contact-message-error" data-error-for="message" class={error}></p>
+    <textarea
+      id="contact-message"
+      name="message"
+      rows="6"
+      required
+      maxlength={MESSAGE_MAX}
+      aria-describedby="contact-message-help contact-message-error"
+      class={`${control} resize-y`}
+    ></textarea>
+    <div class="mt-1 flex justify-between gap-4 text-sm text-muted">
+      <p id="contact-message-help">Up to {MESSAGE_MAX} characters.</p>
+      <p data-counter aria-hidden="true" class="tabular-nums">
+        0 / {MESSAGE_MAX}
+      </p>
+    </div>
+    <p data-counter-live aria-live="polite" class="sr-only"></p>
+  </div>
+
+  {/* Honeypot: hidden from people and screen readers, filled only by bots. The Worker discards those. */}
+  <div class="absolute -left-[9999px] h-px w-px overflow-hidden" aria-hidden="true">
+    <label for="contact-website">Website</label>
+    <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+  </div>
+
+  {/* Shown by the script. Turnstile adds its hidden cf-turnstile-response input inside the box. */}
+  <div
+    data-turnstile-block
+    hidden
+    tabindex="-1"
+    role="group"
+    aria-labelledby="contact-turnstile-label"
+    class="focus:outline-none"
+  >
+    <p id="contact-turnstile-label" class={label}>
+      Spam check
+    </p>
+    <p id="contact-turnstile-error" data-error-for="turnstile" class={error}></p>
+    <div data-turnstile data-sitekey={siteKey} class="mt-1 min-h-[65px]"></div>
+  </div>
+
+  {/* Not <noscript>: some browsers with JavaScript blocked still hide that. The script hides this instead. */}
+  <p data-nojs-note class="text-sm">
+    <LinkedText text={copy.noJs} instagram={instagram} />
+  </p>
+
+  <div>
+    <button
+      type="submit"
+      class="inline-flex min-h-tap items-center border border-ink bg-ink px-6 text-base text-paper lowercase active:opacity-60 aria-disabled:opacity-60"
+    >
+      Send message
+    </button>
+  </div>
+
+  {/* A live region: announced without taking focus. The script scrolls it into view. */}
+  <p
+    data-status
+    role="status"
+    class="scroll-mb-24 text-base text-ink data-[kind=failed]:text-error data-[kind=fields]:text-error data-[kind=rate-limited]:text-error data-[kind=turnstile]:text-error"
+  ></p>
+</form>
+
+<script>
+  import { initContactForms } from '../lib/contact-form';
+  import { onPage } from '../lib/lifecycle';
+
+  onPage<HTMLFormElement>('form[data-contact-form]', (form) => initContactForms(form));
+</script>

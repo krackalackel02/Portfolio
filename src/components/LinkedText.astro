@@ -1,0 +1,23 @@
+---
+/** Contact copy with the email address and Instagram handle as links (see linkParts in src/lib/contact.ts). */
+import { linkParts, type Instagram } from '../lib/contact';
+
+interface Props {
+  text: string;
+  instagram: Instagram;
+  linkClass?: string;
+}
+
+const { text, instagram, linkClass = 'underline underline-offset-4' } = Astro.props;
+const parts = linkParts(text, instagram);
+---
+
+{parts.map((part) =>
+  part.href ? (
+    <a href={part.href} class={linkClass}>
+      {part.text}
+    </a>
+  ) : (
+    part.text
+  ),
+)}

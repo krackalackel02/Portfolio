@@ -1,0 +1,16 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import EventList from '../components/EventList.astro';
+import { flaggedPaths } from '../lib/flagged-route';
+
+/** Built only when the `events` flag is on (see flagged-route.ts). */
+export const getStaticPaths = () => flaggedPaths('events', 'events');
+
+const events = await getCollection('events');
+---
+
+<BaseLayout title="Events" description="Exhibitions, launches and other events, newest first.">
+  <h1 class="max-w-prose pt-8 pb-8 text-base">Events</h1>
+  <EventList events={events} />
+</BaseLayout>

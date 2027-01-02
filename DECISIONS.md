@@ -258,6 +258,48 @@ The entrance (text only, never the photo, so LCP isn't delayed) runs once per se
 - The OG image is a page's own photo at 1600px, falling back to the site hero. It's the WebP, because the only JPEG in R2 is the full-size download (14–38 MB, served as an attachment), far over crawler limits. Most link previews (Facebook, iMessage, Slack, X, LinkedIn) accept WebP. If one that matters doesn't, the sync skill can add a `-1600.jpg`.
 - Descriptions over 155 characters fail the build (`checkDescription` in `src/lib/seo.ts`).
 
+## Phase 4B: events, contact, licensing and 404
+
+### Contact form config and the Turnstile test key
+
+`config/features.ts` has a `contact` group with the Worker `endpoint` (`https://contact.paulkallarackel.com/send`) and the Turnstile `turnstileSiteKey`. The on/off switches stay the spec's `contactForm` (the form) and `contactTypes` (the enquiry type select), so there's one flag per feature rather than a second `contact.enabled`. **The site key is Cloudflare's documented always-pass test key `1x00000000000000000000AA`. Swap it for the real widget's site key at deploy** (docs/CONTACT.md, step 2). Site keys are public, so it lives in the repo; the secret key only ever goes in the Worker.
+
+### Progressive enhancement and the no-JavaScript path
+
+The form is a plain `<form method="post" action=<endpoint>>`, so it posts without JavaScript, and the Worker answers a form post with a small HTML page. But Turnstile needs JavaScript, so a no-JS post always fails the spam check: the real no-JS path is the `mailto:` link, and a note next to the form says so (the script hides it). It's a normal element that the script hides, not `<noscript>`, because browsers with scripts blocked by an extension or policy may still treat `<noscript>` as hidden. With JavaScript, `src/lib/contact-form.ts` preselects the type from `?type=`, runs the counter, loads Turnstile with explicit rendering (only on `/contact`), checks the fields, sends with `fetch` (`Accept: application/json`) and shows the result inline. The rules (validation mirror, `?type=` parsing, response mapping) are pure functions in `src/lib/contact.ts`, and `tests/unit/contact.test.ts` checks them against the Worker's own `validate.ts`, so the two can't drift.
+
+### Form states
+
+The visitor sees the site's own copy, not the Worker's sentences, except the per-field messages: success ("Thanks, your message is on its way. I'll reply to the email you gave."), field errors between each field's label and its box, so a phone keyboard can't cover them (focus moves to the first), 429 ("Too many messages. Please try again in a minute.", or, when the Worker's daily cap answers `daily_limit`, "You've sent the most messages allowed for today. Please try again tomorrow, or email hello@paulkallarackel.com." with a link), a rejected Turnstile token (the widget is reset), and everything else (500, 502, 503, network errors) points to `hello@paulkallarackel.com` with a link. Every answer from the Worker resets the widget, because a token works once. The status line is a live region, so it's announced without moving focus (focusing it as well would announce it twice); it's scrolled into view instead, and only the first invalid field takes focus. Once the fields pass, the focused field is blurred so the phone keyboard closes and the status is visible. A send that takes longer than 15 seconds is abandoned and shows the email link. If Turnstile's script or widget fails, the form keeps saying so and pointing to email when someone tries to send. The counter is always visible ("12 / 500"), and the live region speaks only as the count reaches 50, 25, 10 and 0 characters left, so typing doesn't announce every key (spec §9 says within 50). On phones narrower than the 300px widget, Turnstile renders its compact size so the page doesn't scroll sideways, and the box reserves the widget's height (65px, or 140px compact) before the script loads, so the layout doesn't jump. The widget's theme follows the site's `data-theme`. Errors are red (the `--color-error` token below), with an "Error:" prefix and a thicker border, so colour is never the only cue.
+
+### Events page
+
+`EventList.astro` takes plain entries and sorts them with `sortEvents`, so it's tested with made-up fixtures. With no events (today) it says "No events yet.". An event with a `series` links to `/gallery/<series>` with "See the photos", named in full for screen readers.
+
+### Turnstile across page swaps
+
+Music across pages brings Astro's ClientRouter, so `/contact` can be entered and left without a full load. The Turnstile script is added once per document (the loader's promise is shared), the widget is removed on `astro:before-swap`, and a widget whose page went away while the script loaded is never rendered. `ContactForm.astro` runs `initContactForms` through `onPage('form[data-contact-form]', …)` from `src/lib/lifecycle.ts`, so it sets up once on first load (no second run on Astro's first `astro:page-load`) and its cleanup removes the widget on swap.
+
+### Build guard for the test key
+
+`astro.config.ts` fails a Vercel production build (`VERCEL_ENV=production`) while `features.contact.turnstileSiteKey` is a Cloudflare test key (`1x`, `2x` or `3x`), like the `PUBLIC_GALLERY_BASE` guard. So the first production release needs the real key. `PUBLIC_CONTACT_ENDPOINT` points the form at a local Worker (`wrangler dev`) for testing, and the same guard refuses it in production.
+
+### Events and licensing flags
+
+With the `events` or `licensing` flag off, the page isn't built, so its URL is the 404 page, and its footer link is dropped (spec §4). Each is a one-path dynamic route (`src/pages/[events].astro`, `src/pages/[licensing].astro`) whose `getStaticPaths` returns nothing when the flag is off (`src/lib/flagged-route.ts`). Rendering a "not available" page at the URL was rejected because it would still be a live, indexable page.
+
+### Honeypot and autofill
+
+The honeypot is a text input named `website`, hidden off-screen, `aria-hidden`, `tabindex="-1"` and `autocomplete="off"`. The risk is a browser or password manager autofilling it for a real visitor: the Worker would then report success and silently drop the message. Chrome and Safari don't autofill `autocomplete="off"` fields with no matching saved data, and "website" isn't a field they fill from a contact card by default, so the risk is low, but it isn't zero. If messages go missing, rename the field to something no autofill recognises (both the form and the Worker's `FIELDS.honeypot`).
+
+### Error colour token
+
+`global.css` adds one colour beyond the monochrome palette, `--color-error`, used only for form errors: the field error text, the error status line, and the invalid field's border (with the thicker border and the "Error:" prefix, so colour isn't the only cue). Light `#b3261e` is 6.5:1 on paper and 5.8:1 on the image block; dark `#ff8a80` is 8.3:1 on paper and 7.5:1 on the block. `tests/unit/tokens.test.ts` checks both against AA (4.5:1). It's still "no accent colour" for the design itself: nothing decorative uses it.
+
+### Instagram as the second way to get in touch
+
+Every line that offers an alternative to the form (the fallback under the form, the no-JavaScript note, the spam check failing, the daily limit and the generic failure) offers email and Instagram ("…, or DM me on Instagram @kalla.snaps"), both as links. The Instagram profile comes from `social` in `content/site.yaml` (the first instagram.com link), and `DEFAULT_INSTAGRAM` in `src/lib/contact.ts` is a fallback that a test keeps equal to it. `ContactForm.astro` passes the URL to the script in `data-instagram`, so the browser messages use the same account.
+
 ## Phase 5A: gallery index
 
 ### Every photo, not covers (owner's feedback, 2027-01-02)

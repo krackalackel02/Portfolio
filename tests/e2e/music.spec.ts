@@ -21,6 +21,9 @@ const ROUTES = [
   '/gallery/artists/elmiene/',
   '/gallery/artists/raahiim/',
   '/gallery/artists/',
+  '/contact/',
+  '/events/',
+  '/licensing/',
 ];
 
 const player = (page: Page) => page.getByRole('complementary', { name: 'Music' });

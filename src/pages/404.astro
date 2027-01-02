@@ -1,0 +1,22 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const link = 'inline-flex min-h-tap items-center text-ink underline underline-offset-4 active:opacity-60';
+---
+
+<BaseLayout title="Page not found" description="This page doesn't exist, or it moved." noindex>
+  <h1 class="max-w-prose pt-8 text-base">Nothing here.</h1>
+  <p class="mt-4 max-w-prose">This page doesn't exist, or it moved.</p>
+  <ul class="mt-6 flex flex-col gap-1">
+    <li>
+      <a href="/gallery" class={link}>
+        Go to the gallery
+      </a>
+    </li>
+    <li>
+      <a href="/" class={link}>
+        Go to the home page
+      </a>
+    </li>
+  </ul>
+</BaseLayout>

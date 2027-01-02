@@ -1,0 +1,49 @@
+---
+/**
+ * The /events list (spec §7): newest first, each entry an <article> with its date in a <time>, linking to
+ * its series or gig page when it has one. Takes plain entries so tests can pass made-up fixtures.
+ */
+import type { Event } from '../lib/content-schema';
+import { formatDate, isoDay } from '../lib/dates';
+import { sortEvents } from '../lib/sort';
+
+interface Props {
+  events: readonly { id: string; data: Event }[];
+}
+
+const sorted = sortEvents(Astro.props.events.map((entry) => ({ ...entry.data, id: entry.id })));
+---
+
+{sorted.length === 0 ? (
+  <p class="max-w-prose text-muted">No events yet.</p>
+) : (
+  <ol class="flex max-w-prose flex-col gap-10">
+    {sorted.map((event) => (
+      <li>
+        <article aria-labelledby={`event-${event.id}`}>
+          <h2 id={`event-${event.id}`} class="text-base text-ink">
+            {event.title}
+          </h2>
+          {(event.date || event.location) && (
+            <p class="mt-1 text-sm text-muted">
+              {event.date && <time datetime={isoDay(event.date)}>{formatDate(event.date)}</time>}
+              {event.date && event.location && ' · '}
+              {event.location}
+            </p>
+          )}
+          {event.description && <p class="mt-2">{event.description}</p>}
+          {event.series && (
+            <p class="mt-2">
+              <a
+                href={`/gallery/${event.series}`}
+                class="inline-flex min-h-tap items-center text-ink underline underline-offset-4 active:opacity-60"
+              >
+                See the photos<span class="sr-only">&nbsp;from {event.title}</span>
+              </a>
+            </p>
+          )}
+        </article>
+      </li>
+    ))}
+  </ol>
+)}

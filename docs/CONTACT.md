@@ -126,6 +126,12 @@ Responses are JSON, unless the request's `Accept` header includes `text/html` an
 
 The subject line is `[<type>] from <name or email>`.
 
+## The form on the site
+
+`src/components/ContactForm.astro` renders the form, and `src/lib/contact-form.ts` enhances it. The endpoint and Turnstile site key come from `features.contact` in `config/features.ts`. Turnstile's script loads only on `/contact`, and only with JavaScript. Without JavaScript the form still posts to the Worker, but there's no Turnstile token, so the Worker's HTML page reports the failed check: the `mailto:` link is the no-JavaScript path, and the page says so. How each response is shown is in `src/lib/contact.ts` (`resultFromResponse`).
+
+To try the form against a local Worker, run `npm run dev` in `worker/` and build or run the site with `PUBLIC_CONTACT_ENDPOINT=http://localhost:8787/send` (add the site's local origin to `worker/.dev.vars`). A Vercel production build fails if `PUBLIC_CONTACT_ENDPOINT` is set, or if the Turnstile site key is still a test key (`src/lib/contact-config.ts`).
+
 ## Configuration
 
 | Name                  | Kind                 | Where                                  | Value                                                                                                                                               |
@@ -171,7 +177,7 @@ npm run typecheck && npm test
 None of this has been done yet. Each step changes the Cloudflare account, so it needs the owner's go-ahead (spec section 15).
 
 1. Verify the destination inbox in Email Routing, and onboard `paulkallarackel.com` to Email Sending (`npx wrangler email sending enable paulkallarackel.com`, or in the dashboard).
-2. Create a Turnstile widget for `portfolio.paulkallarackel.com` and `dev.portfolio.paulkallarackel.com`. The site key goes in the site. The secret key goes in the Worker.
+2. Create a Turnstile widget for `portfolio.paulkallarackel.com` and `dev.portfolio.paulkallarackel.com`. The site key goes in the site: replace `features.contact.turnstileSiteKey` in `config/features.ts`, which is Cloudflare's always-pass **test** key `1x00000000000000000000AA` until then. The secret key goes in the Worker.
 3. Set the secrets yourself, so the values never pass through anyone else:
 
    ```bash
