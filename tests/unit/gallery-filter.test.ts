@@ -4,6 +4,8 @@ import {
   activeCount,
   entryFromDataset,
   filterAttrs,
+  isFilterKey,
+  keepControlled,
   optionsFromEntries,
   statusText,
   toggleFilter,
@@ -115,5 +117,20 @@ describe('urlFor', () => {
     );
     expect(urlFor({ pathname: '/gallery', hash: '#main' }, {})).toBe('/gallery#main');
     expect(filtersToQuery({ tag: 'blue-light' })).toBe('tag=blue-light');
+  });
+});
+
+describe('keepControlled and isFilterKey', () => {
+  it('drops filters the page has no control for', () => {
+    expect(keepControlled({ artist: 'a', year: 2026, tag: 't' }, new Set(['artist', 'tag'] as const))).toEqual({
+      artist: 'a',
+      tag: 't',
+    });
+  });
+
+  it('recognises filter keys', () => {
+    expect(isFilterKey('artist')).toBe(true);
+    expect(isFilterKey('photo')).toBe(false);
+    expect(isFilterKey(undefined)).toBe(false);
   });
 });

@@ -89,6 +89,17 @@ export function toggleFilter(filters: Filters, key: FilterKey, value: string): F
   return next;
 }
 
+export function isFilterKey(key: string | undefined): key is FilterKey {
+  return FILTER_KEYS.includes(key as FilterKey);
+}
+
+/** Only the filters the page has a control for, so no state is active that the visitor can't see or undo. */
+export function keepControlled(filters: Filters, keys: ReadonlySet<FilterKey>): Filters {
+  const kept: Filters = { ...filters };
+  for (const key of FILTER_KEYS) if (!keys.has(key)) delete kept[key];
+  return kept;
+}
+
 export function activeCount(filters: Filters): number {
   return FILTER_KEYS.filter((key) => filters[key] !== undefined).length;
 }
@@ -134,16 +145,25 @@ export function initGalleryFilters(root: HTMLElement, win: Window = window): () 
   const panel = root.querySelector<HTMLElement>('[data-filter-panel]');
   const toggleCount = root.querySelector<HTMLElement>('[data-filter-count]');
 
+  const keyOf = (el: HTMLElement): FilterKey | undefined =>
+    isFilterKey(el.dataset.filterKey) ? el.dataset.filterKey : undefined;
+  const controlled = new Set([...buttons, ...selects].map(keyOf).filter((k): k is FilterKey => !!k));
+  const shown = (el: HTMLElement | null | undefined): el is HTMLElement =>
+    !!el && (typeof el.checkVisibility === 'function' ? el.checkVisibility() : el.getClientRects().length > 0);
+  const currentUrl = () => `${win.location.pathname}${win.location.search}${win.location.hash}`;
+
   let filters: Filters = {};
 
   const render = () => {
     for (const button of buttons) {
-      const key = button.dataset.filterKey as FilterKey;
-      const pressed = filters[key] !== undefined && String(filters[key]) === button.dataset.filterValue;
+      const key = keyOf(button);
+      const pressed =
+        key !== undefined && filters[key] !== undefined && String(filters[key]) === button.dataset.filterValue;
       button.setAttribute('aria-pressed', String(pressed));
     }
     for (const select of selects) {
-      const value = filters[select.dataset.filterKey as FilterKey];
+      const key = keyOf(select);
+      const value = key && filters[key];
       select.value = value === undefined ? '' : String(value);
     }
     const visible: FilterEntry[] = [];
@@ -159,24 +179,32 @@ export function initGalleryFilters(root: HTMLElement, win: Window = window): () 
     if (toggleCount) toggleCount.textContent = active ? `\u00a0(${active})` : '';
   };
 
-  const set = (next: Filters) => {
+  /**
+   * Applies new filters and records them in the URL: a new history entry for a button press, but
+   * replaced for the select, whose arrow keys fire `change` on every step in some browsers.
+   */
+  const set = (next: Filters, mode: 'push' | 'replace' = 'push') => {
     filters = next;
-    win.history.pushState(null, '', urlFor(win.location, filters));
+    const url = urlFor(win.location, filters);
+    if (url !== currentUrl()) win.history[mode === 'push' ? 'pushState' : 'replaceState'](null, '', url);
     render();
   };
 
   const onClick = (event: Event) => {
     const target = event.target instanceof Element ? event.target : null;
     const button = target?.closest<HTMLButtonElement>('button[data-filter-key]');
-    if (button && root.contains(button)) {
-      set(toggleFilter(filters, button.dataset.filterKey as FilterKey, button.dataset.filterValue ?? ''));
+    const key = button && keyOf(button);
+    if (button && key && root.contains(button)) {
+      set(toggleFilter(filters, key, button.dataset.filterValue ?? ''));
       return;
     }
     const clear = target?.closest<HTMLButtonElement>('[data-filter-clear]');
     if (clear && root.contains(clear)) {
       set({});
-      // The Clear button just hid itself: keep focus in the controls.
-      (buttons[0] ?? selects[0] ?? toggle)?.focus();
+      // The Clear button just hid itself: keep focus on the first control the visitor can see
+      // (on phones the panel may be folded away, leaving only the toggle).
+      const controlsInOrder = [...buttons, ...selects, toggle];
+      (controlsInOrder.find(shown) ?? controlsInOrder.find(Boolean))?.focus();
       return;
     }
     if (toggle && target?.closest('[data-filter-toggle]') === toggle) {
@@ -188,16 +216,19 @@ export function initGalleryFilters(root: HTMLElement, win: Window = window): () 
 
   const onChange = (event: Event) => {
     const select = event.target instanceof HTMLSelectElement ? event.target : null;
-    if (select && selects.includes(select)) {
-      const key = select.dataset.filterKey as FilterKey;
+    const key = select && keyOf(select);
+    if (select && key && selects.includes(select)) {
       const next = { ...filters };
       delete next[key];
-      set(select.value ? toggleFilter(next, key, select.value) : next);
+      set(select.value ? toggleFilter(next, key, select.value) : next, 'replace');
     }
   };
 
+  /** Reads the filters from the URL, and tidies the URL if it had values the page can't show. */
   const fromUrl = () => {
-    filters = parseFilters(new URLSearchParams(win.location.search), options);
+    filters = keepControlled(parseFilters(new URLSearchParams(win.location.search), options), controlled);
+    const url = urlFor(win.location, filters);
+    if (url !== currentUrl()) win.history.replaceState(null, '', url);
     render();
   };
 

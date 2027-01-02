@@ -160,6 +160,42 @@ describe('initGalleryFilters', () => {
     expect(button(root, 'The Placeholders').getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('tidies a URL with values it dropped, without adding a history entry', async () => {
+    const root = await render({}, '/gallery?artist=nobody&utm_source=x');
+    const length = window.history.length;
+    cleanup = initGalleryFilters(root);
+    expect(window.location.search).toBe('');
+    expect(window.history.length).toBe(length);
+    expect(visibleTitles(root)).toHaveLength(3);
+  });
+
+  it('ignores a filter the page shows no control for', async () => {
+    // The fixture has two years, so the year group exists; remove it as if there were only one.
+    const root = await render({}, '/gallery?year=2026&artist=lumen-kid');
+    root.querySelectorAll('[data-filter-key="year"]').forEach((el) => el.remove());
+    cleanup = initGalleryFilters(root);
+    expect(window.location.search).toBe('?artist=lumen-kid');
+    expect(visibleTitles(root)).toEqual(['Lumen Kid']);
+  });
+
+  it('the select replaces the history entry, and buttons push one', async () => {
+    const root = await render();
+    cleanup = initGalleryFilters(root);
+    const length = window.history.length;
+    const select = getByRole(root, 'combobox', { name: 'tag' }) as HTMLSelectElement;
+    for (const value of ['live', 'landscape', 'blue-light']) {
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    expect(window.history.length).toBe(length);
+    expect(window.location.search).toBe('?tag=blue-light');
+    button(root, 'Lumen Kid').click();
+    expect(window.history.length).toBe(length + 1);
+    button(root, 'Lumen Kid').click();
+    button(root, 'Lumen Kid').click();
+    expect(window.history.length).toBe(length + 3);
+  });
+
   it('Clear shows everything and keeps focus in the controls', async () => {
     const root = await render({}, '/gallery?artist=lumen-kid&year=2025');
     cleanup = initGalleryFilters(root);
@@ -168,7 +204,8 @@ describe('initGalleryFilters', () => {
     emptyClear.click();
     expect(visibleTitles(root)).toHaveLength(3);
     expect(window.location.search).toBe('');
-    expect(document.activeElement).toBe(root.querySelector('button[data-filter-key]'));
+    // jsdom has no layout, so which control is "visible" is checked in e2e; here it's just in the controls.
+    expect(root.querySelector('[data-gallery-controls]')!.contains(document.activeElement)).toBe(true);
     const topClear = root.querySelector<HTMLButtonElement>('[data-gallery-controls] [data-filter-clear]')!;
     expect(topClear.hidden).toBe(true);
   });

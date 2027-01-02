@@ -68,6 +68,12 @@ describe('URL state', () => {
     expect(parseFilters(new URLSearchParams('year=&location=%20'), options)).toEqual({});
   });
 
+  it('drops a kind no entry has', () => {
+    const gigsOnly = filterOptions(items.filter((i) => i.kind === 'gig'));
+    expect(parseFilters(new URLSearchParams('kind=series'), gigsOnly)).toEqual({});
+    expect(parseFilters(new URLSearchParams('kind=gig'), gigsOnly)).toEqual({ kind: 'gig' });
+  });
+
   it('round-trips through the query string', () => {
     const filters = {
       kind: 'gig' as const,

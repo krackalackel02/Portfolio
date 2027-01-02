@@ -144,6 +144,19 @@ test.describe('/gallery', () => {
     await expect(page).toHaveURL(/\/gallery$/);
     expect(await visibleTitles(page)).toEqual(ALL);
     await expect(empty).toBeHidden();
+    // Focus stays on a visible control (on phones the folded panel's buttons can't take it).
+    const focused = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      return el && el !== document.body ? el.getClientRects().length > 0 : false;
+    });
+    expect(focused).toBe(true);
+  });
+
+  test('a link with a value for a hidden group is tidied away', async ({ page }) => {
+    // Every gig is in 2026, so there's no year control: the URL drops it rather than hiding it.
+    await page.goto('/gallery?year=2026&artist=elmiene&kind=series');
+    await expect(page).toHaveURL(/\/gallery\?artist=elmiene$/);
+    expect(await visibleTitles(page)).toEqual(['Elmiene']);
   });
 
   test('has no horizontal overflow with the filters open', async ({ page }) => {
