@@ -60,8 +60,8 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
       <slot />
     </main>
     <Footer />
-    {/* Last child of <body>, outside <main>: fixed bottom-right, and `transition:persist` keeps it playing. */}
-    <MusicPlayer />
+    {/* Last child of <body>, outside <main>: fixed bottom-right, and `transition:persist` keeps it playing. Off for now (features.music.enabled): then nothing music-related is rendered or loaded. */}
+    {music && <MusicPlayer />}
     <script>
       import { initRouterFocus } from '../lib/router-focus';
       initRouterFocus();

@@ -47,7 +47,7 @@ afterEach(() => {
 });
 
 async function render(props: Record<string, unknown> = {}): Promise<HTMLElement> {
-  const html = await container.renderToString(MusicPlayer, { props: { base: TEST_BASE, ...props } });
+  const html = await container.renderToString(MusicPlayer, { props: { enabled: true, base: TEST_BASE, ...props } });
   document.body.innerHTML = `<main><h1>Page</h1><button id="elsewhere">Other</button></main>${html}`;
   return document.querySelector<HTMLElement>('[data-music-player]')!;
 }
@@ -101,8 +101,15 @@ const finish = (embed: FakeEmbed, duration = 200_000) => {
 
 describe('MusicPlayer flag', () => {
   it('musicEnabled reads features.music.enabled', () => {
-    expect(musicEnabled()).toBe(features.music.enabled);
-    expect(musicEnabled({ music: { enabled: false } })).toBe(false);
+    expect(musicEnabled(features, {})).toBe(features.music.enabled);
+    expect(musicEnabled({ music: { enabled: false } }, {})).toBe(false);
+    expect(musicEnabled({ music: { enabled: true } }, {})).toBe(true);
+  });
+
+  it('is off by default for now, and only the test build env turns it on', () => {
+    expect(features.music.enabled).toBe(false);
+    expect(musicEnabled({ music: { enabled: false } }, { TEST_MUSIC_ON: 'true' })).toBe(true);
+    expect(musicEnabled({ music: { enabled: false } }, { TEST_MUSIC_ON: '1' })).toBe(false);
   });
 
   it('renders nothing when the flag is off', async () => {
@@ -670,5 +677,25 @@ describe('resume after a swap that reloaded the embed', () => {
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
     expect(player.getState().playing).toBe(false);
     expect(root.dataset.playing).toBe('false');
+  });
+});
+
+describe('autostart keeps listening until music plays', () => {
+  it('a refused first gesture leaves it armed; the next one starts it; then it stops listening', async () => {
+    const { api, player, refuse, loadApi } = await setup({ api: createFakeApi({ allowPlay: false }) });
+    clickElsewhere();
+    await flush();
+    refuse();
+    await flush();
+    expect(player.getState().playing).toBe(false);
+    api.embeds[0].allowPlay = true;
+    clickElsewhere();
+    await flush();
+    expect(player.getState().playing).toBe(true);
+    const plays = api.embeds[0].calls.filter((c) => c.method === 'play').length;
+    clickElsewhere();
+    await flush();
+    expect(api.embeds[0].calls.filter((c) => c.method === 'play')).toHaveLength(plays);
+    expect(loadApi).toHaveBeenCalledTimes(1);
   });
 });

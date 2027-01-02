@@ -227,3 +227,12 @@ describe('Footer', () => {
     expect(await axe(await footer(), axeOptions)).toHaveNoViolations();
   });
 });
+
+describe('BaseLayout with music off (the default for now)', () => {
+  it('renders no player, no music script and no bottom padding for it', async () => {
+    const doc = await renderLayout();
+    expect(doc.querySelector('[data-music-player]')).toBeNull();
+    expect(doc.body.classList.contains('pb-player')).toBe(false);
+    expect(doc.documentElement.outerHTML).not.toMatch(/spotify/i);
+  });
+});

@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4322;
+// The music test build's port; tests/e2e/support/music-build.ts reads the same variable.
+const MUSIC_PORT = Number(process.env.PW_MUSIC_PORT ?? 4323);
 
 // Device matrix from .claude/agents/e2e-tester.md. iOS and iPadOS run in WebKit,
 // Android and desktop in Chromium.
@@ -15,13 +17,16 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
+    // Two builds: the site as shipped (music off) on PORT, and a music test build (TEST_MUSIC_ON=true,
+    // dist-music/) on MUSIC_PORT for tests/e2e/music.spec.ts. serve.mjs runs both previews.
     // --ignore-lock keeps `astro preview` in the foreground: Astro 7 backgrounds it when it detects
     // an AI agent, and Playwright needs the process it started to stay running.
-    command: `npm run build && npm run preview -- --port ${PORT} --ignore-lock`,
+    command: `npm run build && TEST_MUSIC_ON=true npx astro build --outDir dist-music && node tests/e2e/support/serve.mjs ${PORT} ${MUSIC_PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: 180_000,
   },
+
   projects: [
     // Smallest supported width (320×568, first-gen iPhone SE) and a landscape phone for safe areas.
     { name: '320x568', use: { ...devices['iPhone SE'] } },

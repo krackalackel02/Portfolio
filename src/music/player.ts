@@ -313,6 +313,7 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     lastUpdate = update;
     const wasPlaying = playing;
     playing = !update.paused;
+    if (playing) stopListening();
     state.position = update.position;
     if (wasPlaying !== playing) renderPlayback();
     if (wasPlaying !== playing || now() - lastSave >= (deps.saveIntervalMs ?? 5000)) persist();
@@ -341,22 +342,36 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     };
   }
 
+  /** Gesture listeners stay armed until music is actually playing; then they're removed. */
+  function stopListening() {
+    disarm();
+    disarmResume();
+  }
+
+  let starting = false;
   async function start() {
-    const c = await ensureController();
-    if (!c) return renderPlayback();
-    const outcome = await startPlayback(c, deps.start);
-    playing = outcome === 'playing';
-    if (playing) {
-      state.pausedByUser = false;
-      announce();
+    if (starting) return; // a tap fires pointerup, touchend and click: start once
+    starting = true;
+    try {
+      const c = await ensureController();
+      if (!c) return renderPlayback();
+      const outcome = await startPlayback(c, deps.start);
+      playing = outcome === 'playing';
+      if (playing) {
+        state.pausedByUser = false;
+        stopListening();
+        announce();
+      }
+      renderPlayback();
+      persist();
+    } finally {
+      starting = false;
     }
-    renderPlayback();
-    persist();
   }
 
   async function togglePlay() {
-    disarm();
     if (playing && controller) {
+      stopListening();
       // Set first: pause() emits a paused update, which must not count as the track ending.
       state.pausedByUser = true;
       controller.pause();
@@ -402,15 +417,21 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
     apply(upcoming());
   }
 
-  // Autostart: the first click or Enter anywhere, except on the player's own controls,
-  // which act for themselves (the play button starts music, expanding doesn't).
+  // Autostart: the first gesture anywhere (tap, click, Enter, Space; a wheel is tried too), except
+  // on the player's own controls, which act for themselves (the play button starts music, expanding
+  // doesn't). It keeps listening until music actually plays, since a gesture can be refused.
+  const ignorePlayer = (event: Event) => event.target instanceof Node && root.contains(event.target);
+  const startIfIdle = () => {
+    if (playing || state.pausedByUser) return;
+    // A start is already waiting on a refused play: this gesture is a new chance, so play now
+    // (the pending start sees the playing update and finishes).
+    if (starting && controller) controller.play();
+    else void start();
+  };
   let disarm: () => void = () => {};
+  let disarmResume: () => void = () => {};
   if (shouldAutostart({ autostartOnFirstClick: config.autostartOnFirstClick, pausedByUser: state.pausedByUser })) {
-    disarm = armAutostart({
-      target: doc,
-      ignore: (event) => event.target instanceof Node && root.contains(event.target),
-      onActivate: () => void start(),
-    });
+    disarm = armAutostart({ target: doc, ignore: ignorePlayer, onActivate: startIfIdle });
   }
 
   const on = <K extends keyof HTMLElementEventMap>(
@@ -448,16 +469,9 @@ export function createMusicPlayer(root: HTMLElement, config: PlayerConfig, deps:
   };
   // When music that should be playing has stopped through no choice of the visitor (the browser
   // refused to resume it), the next click or Enter anywhere starts it again, as on the first page.
-  let disarmResume: () => void = () => {};
   function armResume() {
     disarmResume();
-    disarmResume = armAutostart({
-      target: doc,
-      ignore: (event) => event.target instanceof Node && root.contains(event.target),
-      onActivate: () => {
-        if (!playing && !state.pausedByUser) void start();
-      },
-    });
+    disarmResume = armAutostart({ target: doc, ignore: ignorePlayer, onActivate: startIfIdle });
   }
   cleanups.push(() => disarmResume());
 

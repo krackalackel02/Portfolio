@@ -1,10 +1,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { STRINGS } from '../../src/music/player';
+import { MUSIC_BASE_URL } from './support/music-build';
 import { spotifyCalls, spotifyOptions, stubSpotify } from './support/spotify-stub';
 
 // Music player on every page (build spec §8, §11). Spotify is stubbed for every test: the IFrame API is
 // a fake script and any other Spotify request is aborted, so nothing reaches the real network.
+
+// Music is off in the shipped site for now, so this suite runs against the music test build.
+test.use({ baseURL: MUSIC_BASE_URL });
 
 /** Every built route. Other streams add theirs here as their pages land. */
 const ROUTES = ['/'];
@@ -250,7 +254,7 @@ test.describe('music player', () => {
   for (const colorScheme of ['dark', 'light'] as const) {
     test(`asks Spotify for the dark embed theme only in dark mode (${colorScheme})`, async ({ browser }) => {
       // A fresh context per colour scheme, so nothing carries over in sessionStorage.
-      const context = await browser.newContext({ colorScheme });
+      const context = await browser.newContext({ colorScheme, baseURL: MUSIC_BASE_URL });
       const page = await context.newPage();
       await stubSpotify(page);
       await page.goto('/');

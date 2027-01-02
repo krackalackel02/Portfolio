@@ -11,39 +11,47 @@ export interface ActivationLike {
   key?: string;
 }
 
-/** True for a click or an Enter key press, the only gestures that may start music. */
+/**
+ * Gestures that may start music. Browsers only unlock audio for trusted user activation: a tap or
+ * click (`pointerup`, `touchend`, `click`) or a key press. `pointerdown` and `touchstart` don't count
+ * on touch screens, so they aren't used. `wheel` is a best effort: it isn't activation, so the play
+ * is usually refused, and listening simply continues.
+ */
+export const ACTIVATION_EVENTS = ['pointerup', 'touchend', 'click', 'keydown', 'wheel'] as const;
+
+/** True for a gesture that may start music: a tap, click, Enter or Space, or a wheel scroll. */
 export function isActivation(event: ActivationLike): boolean {
-  return event.type === 'click' || (event.type === 'keydown' && event.key === 'Enter');
+  if (event.type === 'keydown') return event.key === 'Enter' || event.key === ' ';
+  return (ACTIVATION_EVENTS as readonly string[]).includes(event.type);
 }
 
 export interface AutostartOptions {
-  /** Usually `document`. Listens in the capture phase so a stopped propagation can't hide a click. */
+  /** Usually `document`. Listens in the capture phase so a stopped propagation can't hide a gesture. */
   target: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
-  /** Called once, on the first activation. */
+  /** Called on every gesture until disarmed: the caller disarms once music is actually playing. */
   onActivate: () => void;
-  /** Activations to skip without disarming, such as clicks on the player's own controls. */
+  /** Activations to skip, such as clicks on the player's own controls. */
   ignore?: (event: Event) => boolean;
 }
 
 /**
- * Arms a one-shot listener for the first click or Enter. Returns a disposer that disarms it
- * (for example when the user starts music through the player itself).
+ * Arms listeners for gestures (capture phase; `wheel` passive). They stay armed until the returned
+ * disposer is called, because a gesture can be refused (a wheel, or Safari after an iframe reload);
+ * the caller disarms once playback has actually started. Synthetic events can't help: browsers
+ * ignore untrusted events for audio, so a "fake click" on load would never unlock it.
  */
 export function armAutostart({ target, onActivate, ignore }: AutostartOptions): () => void {
   let done = false;
   const handler = (event: Event) => {
     if (done || !isActivation(event as Event & ActivationLike) || ignore?.(event)) return;
-    dispose();
     onActivate();
   };
-  function dispose() {
+  const options = (type: string) => (type === 'wheel' ? { capture: true, passive: true } : true);
+  for (const type of ACTIVATION_EVENTS) target.addEventListener(type, handler, options(type));
+  return () => {
     done = true;
-    target.removeEventListener('click', handler, true);
-    target.removeEventListener('keydown', handler, true);
-  }
-  target.addEventListener('click', handler, true);
-  target.addEventListener('keydown', handler, true);
-  return dispose;
+    for (const type of ACTIVATION_EVENTS) target.removeEventListener(type, handler, options(type));
+  };
 }
 
 /** Whether to arm autostart on this page. */

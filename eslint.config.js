@@ -4,7 +4,16 @@ import tseslint from 'typescript-eslint';
 
 export default defineConfig(
   {
-    ignores: ['dist/', '.astro/', 'node_modules/', 'playwright-report/', 'test-results/', '.claude/', '**/.wrangler/'],
+    ignores: [
+      'dist/',
+      'dist-music/',
+      '.astro/',
+      'node_modules/',
+      'playwright-report/',
+      'test-results/',
+      '.claude/',
+      '**/.wrangler/',
+    ],
   },
   tseslint.configs.recommended,
   astro.configs.recommended,
