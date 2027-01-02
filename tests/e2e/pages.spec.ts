@@ -12,7 +12,14 @@ const ROUTES = [
   },
   { path: '/about', h1: 'About', canonical: `${SITE}/about/`, og: 'DSC00191-1600.webp' },
   // The covers grid: the newest gig's cover is the OG image and the one eager photo.
-  { path: '/gallery', h1: 'Gallery', canonical: `${SITE}/gallery/`, og: 'DSC02597-Edit-2-1600.webp', photos: 'many' },
+  { path: '/gallery/', h1: 'Gallery', canonical: `${SITE}/gallery/`, og: 'DSC02597-Edit-2-1600.webp', photos: 'many' },
+  {
+    path: '/gallery/gigs/',
+    h1: 'All gigs',
+    canonical: `${SITE}/gallery/gigs/`,
+    og: 'DSC02597-Edit-2-1600.webp',
+    photos: 'many',
+  },
 ];
 
 async function blockingViolations(page: Page): Promise<string[]> {

@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { coverDate, coverImage, galleryHref, photoCount, placeLine } from '../../src/lib/gallery';
+import {
+  billOf,
+  coverDate,
+  coverImage,
+  describeFilters,
+  filterGroups,
+  galleryFilterOptions,
+  galleryHref,
+  galleryPhotos,
+  photoArtists,
+  photoCount,
+  placeLine,
+} from '../../src/lib/gallery';
 import { GALLERY_ENTRIES } from './gallery-fixtures';
 
 const [placeholders, harbour, lumen] = GALLERY_ENTRIES;
@@ -48,5 +60,48 @@ describe('coverDate and galleryHref', () => {
 
   it('links to the series page', () => {
     expect(galleryHref('2026-11-30-concert-lumen-kid')).toBe('/gallery/2026-11-30-concert-lumen-kid/');
+  });
+});
+
+describe('photo helpers', () => {
+  it("photoArtists: the photo's own artists, else the headliner, else nobody for a series", () => {
+    expect(photoArtists(lumen, lumen.images[1])).toEqual(['Opening Act']);
+    expect(photoArtists(lumen, lumen.images[0])).toEqual(['Lumen Kid']);
+    expect(photoArtists(harbour, harbour.images[0])).toEqual([]);
+  });
+
+  it('billOf: headliner first, then support; none for a series', () => {
+    expect(billOf(lumen)).toEqual(['Lumen Kid', 'Opening Act']);
+    expect(billOf(harbour)).toEqual([]);
+  });
+
+  it('galleryPhotos: newest entry first, YAML order within each', () => {
+    expect(galleryPhotos(GALLERY_ENTRIES).map((p) => `${p.entry.title}/${p.image.file}/${p.indexInEntry}`)).toEqual([
+      'Lumen Kid/DSC00020/0',
+      'Lumen Kid/DSC00021/1',
+      'Harbour Walk/DSC00010/0',
+      'Harbour Walk/DSC00011/1',
+      'The Placeholders/DSC00001/0',
+    ]);
+  });
+
+  it('galleryFilterOptions: adds support acts, even untagged, with artist-file names', () => {
+    const options = galleryFilterOptions(GALLERY_ENTRIES, [{ name: 'Lumen Kid' }]);
+    expect(options.artists).toEqual([
+      { slug: 'lumen-kid', name: 'Lumen Kid' },
+      { slug: 'opening-act', name: 'Opening Act' },
+      { slug: 'the-placeholders', name: 'The Placeholders' },
+      { slug: 'unseen-support', name: 'Unseen Support' },
+    ]);
+  });
+
+  it('filterGroups and describeFilters only name groups with two or more values', () => {
+    const options = galleryFilterOptions(GALLERY_ENTRIES);
+    expect(filterGroups(options).map((g) => g.label)).toEqual(['artist', 'type', 'year', 'place']);
+    expect(describeFilters(options)).toBe('artist, type, year, place or tag');
+    const one = galleryFilterOptions([GALLERY_ENTRIES[2]]);
+    expect(filterGroups(one).map((g) => g.label)).toEqual(['artist']);
+    expect(describeFilters(one)).toBe('artist or tag');
+    expect(describeFilters({ kinds: ['gig'], years: [2026], locations: [], artists: [], tags: [] })).toBeUndefined();
   });
 });

@@ -492,3 +492,34 @@ describe('cover', () => {
     expect(problems(seriesSchema, data)).toContainEqual(expect.stringMatching(/^cover: must be the base name only/));
   });
 });
+
+describe('per-photo artists and support acts', () => {
+  it('a photo may name who is in it', () => {
+    const data = gig();
+    firstImage(data).artists = ['Opening Act'];
+    expect(seriesSchema.parse(data).images[0].artists).toEqual(['Opening Act']);
+  });
+
+  it('artists, when given, must be a non-empty list of names', () => {
+    const data = gig();
+    firstImage(data).artists = [];
+    expect(problems(seriesSchema, data)).toEqual([expect.stringMatching(/^images\.0\.artists: /)]);
+    firstImage(data).artists = 'Opening Act';
+    expect(problems(seriesSchema, data)).toEqual(['images.0.artists: must be a list of names, e.g. [Opening Act]']);
+  });
+
+  it('a gig may list support acts; a series may not', () => {
+    const data = gig();
+    data.support = ['Opening Act'];
+    expect(problems(seriesSchema, data)).toEqual([]);
+    const s = series();
+    s.support = ['Opening Act'];
+    expect(problems(seriesSchema, s)).not.toEqual([]);
+  });
+
+  it('"gigs" is reserved for /gallery/gigs/', () => {
+    const data = series();
+    data.slug = 'gigs';
+    expect(problems(seriesSchema, data)).toContainEqual('slug: is reserved for a site route, pick another');
+  });
+});

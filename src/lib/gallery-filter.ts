@@ -1,22 +1,17 @@
 /**
- * The /gallery filters in the browser (build spec §7 and §10). The page renders every entry, so the
- * full gallery shows without JavaScript; this script reveals the filter controls, hides the entries
+ * The /gallery filters in the browser (build spec §7 and §10). The page renders every photo, so the
+ * whole gallery shows without JavaScript; this script reveals the filter controls, hides the photos
  * that don't match, announces the count in a live region and keeps the state in the URL query string
  * (`?artist=elmiene&year=2026`), so a filtered view can be shared and back/forward restore it.
  *
- * The matching and query rules are the build-time ones in filters.ts. Each entry carries what they
- * need as `data-filter-*` attributes (filterAttrs), read back by entryFromDataset.
+ * Filters work per item: each `<li>` carries `data-filter-*` attributes (filterAttrs), read back by
+ * entryFromDataset. An item can have several artists (a photo's `artists`, or a gig's whole bill), and
+ * the artist filter keeps the items that include that artist. The values a URL may set are the ones
+ * the page has controls for (optionsFromControls), parsed with the build-time rules in filters.ts.
  */
 import type { Series } from './content-schema';
-import {
-  filterOptions,
-  filtersToQuery,
-  matchesFilters,
-  parseFilters,
-  placeOf,
-  type Filters,
-  type Kind,
-} from './filters';
+import { filtersToQuery, parseFilters, placeOf, type FilterOptions, type Filters, type Kind } from './filters';
+import { billOf } from './gallery';
 import { toSlug } from './slugify';
 
 export type FilterKey = keyof Filters;
@@ -27,8 +22,8 @@ export interface FilterEntry {
   kind: Kind;
   year: number;
   title: string;
-  /** Artist slug, gigs only. */
-  artist?: string;
+  /** Artist slugs: who is in the photo, or everyone on a gig's bill. */
+  artists: string[];
   /** placeOf() at build time. */
   location?: string;
   /** Tag slugs. */
@@ -37,18 +32,22 @@ export interface FilterEntry {
 
 type Entry = Pick<Series, 'kind' | 'year' | 'title' | 'tags'> & {
   artist?: string;
+  support?: readonly string[];
   city?: string;
   venue?: string;
   location?: string;
 };
 
-/** The `data-filter-*` attributes for an entry's `<li>`. */
-export function filterAttrs(entry: Entry): Record<string, string> {
+/**
+ * The `data-filter-*` attributes for an item's `<li>`: a photo (pass its photoArtists) or a whole
+ * entry (its bill, by default).
+ */
+export function filterAttrs(entry: Entry, artists: readonly string[] = billOf(entry)): Record<string, string> {
   return {
     'data-filter-kind': entry.kind,
     'data-filter-year': String(entry.year),
     'data-filter-title': entry.title,
-    'data-filter-artist': entry.kind === 'gig' && entry.artist ? toSlug(entry.artist) : '',
+    'data-filter-artists': [...new Set(artists.map(toSlug))].join(' '),
     'data-filter-location': placeOf(entry) ?? '',
     'data-filter-tags': entry.tags.map(toSlug).join(' '),
   };
@@ -60,9 +59,45 @@ export function entryFromDataset(data: DOMStringMap): FilterEntry {
     kind: data.filterKind === 'series' ? 'series' : 'gig',
     year: Number(data.filterYear),
     title: data.filterTitle ?? '',
-    artist: data.filterArtist || undefined,
+    artists: (data.filterArtists ?? '').split(' ').filter(Boolean),
     location: data.filterLocation || undefined,
     tags: (data.filterTags ?? '').split(' ').filter(Boolean),
+  };
+}
+
+/** True when an item passes every filter that is set. */
+export function matchesEntry(entry: FilterEntry, filters: Filters): boolean {
+  if (filters.kind && entry.kind !== filters.kind) return false;
+  if (filters.year !== undefined && entry.year !== filters.year) return false;
+  if (filters.location && entry.location !== filters.location) return false;
+  if (filters.artist && !entry.artists.includes(filters.artist)) return false;
+  if (filters.tag && !entry.tags.includes(filters.tag)) return false;
+  return true;
+}
+
+/**
+ * The values each filter may take, read from the page's controls (`data-filter-key` buttons and
+ * selects), so a URL can only set what the visitor can see and undo.
+ */
+export function optionsFromControls(controls: readonly HTMLElement[]): FilterOptions {
+  const values = (key: FilterKey) =>
+    controls
+      .filter((el) => el.dataset.filterKey === key)
+      .flatMap((el) =>
+        el instanceof HTMLSelectElement
+          ? [...el.options].map((o) => ({ value: o.value, label: o.textContent?.trim() ?? '' }))
+          : [{ value: el.dataset.filterValue ?? '', label: el.textContent?.trim() ?? '' }],
+      )
+      .filter((v) => v.value !== '');
+  const named = (key: FilterKey) => values(key).map((v) => ({ slug: v.value, name: v.label }));
+  return {
+    kinds: values('kind')
+      .map((v) => v.value)
+      .filter((v): v is Kind => v === 'gig' || v === 'series'),
+    years: values('year').map((v) => Number(v.value)),
+    locations: values('location').map((v) => v.value),
+    artists: named('artist'),
+    tags: named('tag'),
   };
 }
 
@@ -86,26 +121,28 @@ export function isFilterKey(key: string | undefined): key is FilterKey {
   return FILTER_KEYS.includes(key as FilterKey);
 }
 
-/** Only the filters the page has a control for, so no state is active that the visitor can't see or undo. */
-export function keepControlled(filters: Filters, keys: ReadonlySet<FilterKey>): Filters {
-  const kept: Filters = { ...filters };
-  for (const key of FILTER_KEYS) if (!keys.has(key)) delete kept[key];
-  return kept;
-}
-
 export function activeCount(filters: Filters): number {
   return FILTER_KEYS.filter((key) => filters[key] !== undefined).length;
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** The count text: "Showing 1 photo", "Showing 44 photos", or why there are none. */
+export function statusText(visible: number, untaggedArtist?: string): string {
+  if (visible > 0) return `Showing ${visible} ${visible === 1 ? 'photo' : 'photos'}`;
+  return untaggedArtist ? `No photos of ${untaggedArtist} tagged yet` : 'No photos match these filters';
+}
 
-/** The live-region text: "Showing 4 gigs", "Showing 1 series", "Showing 2 gigs and 1 series". */
-export function statusText(visible: readonly Pick<FilterEntry, 'kind'>[]): string {
-  if (visible.length === 0) return 'No gigs or series match these filters';
-  const gigs = visible.filter((e) => e.kind === 'gig').length;
-  const series = visible.length - gigs;
-  const parts = [gigs && plural(gigs, 'gig', 'gigs'), series && plural(series, 'series', 'series')].filter(Boolean);
-  return `Showing ${parts.join(' and ')}`;
+/**
+ * The artist name to explain an empty result with: the filtered artist, when no item on the page has
+ * them at all (a support act whose photos aren't tagged yet). Undefined otherwise.
+ */
+export function untaggedArtist(
+  entries: readonly FilterEntry[],
+  filters: Filters,
+  options: Pick<FilterOptions, 'artists'>,
+): string | undefined {
+  const slug = filters.artist;
+  if (!slug || entries.some((e) => e.artists.includes(slug))) return undefined;
+  return options.artists.find((a) => a.slug === slug)?.name ?? slug;
 }
 
 /** `pathname?query#hash` for a set of filters. Other query parameters are dropped. */
@@ -128,22 +165,20 @@ export function initGalleryFilters(root: HTMLElement, win: Window = window): () 
   root.dataset[READY] = 'true';
 
   const entries = items.map((el) => entryFromDataset(el.dataset));
-  // The options the controls offer, from the entries on the page, so parseFilters keeps only those.
-  // An artist or tag slug slugs to itself, and placeOf() returns `location`, so they match the build's.
-  const options = filterOptions(entries);
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('button[data-filter-key]')];
   const selects = [...root.querySelectorAll<HTMLSelectElement>('select[data-filter-key]')];
+  const options = optionsFromControls([...buttons, ...selects]);
   const clears = [...root.querySelectorAll<HTMLButtonElement>('[data-filter-clear]')];
   const status = root.querySelector<HTMLElement>('[data-gallery-status]');
   const count = root.querySelector<HTMLElement>('[data-gallery-count]');
   const empty = root.querySelector<HTMLElement>('[data-gallery-empty]');
+  const emptyText = root.querySelector<HTMLElement>('[data-gallery-empty-text]');
   const toggle = root.querySelector<HTMLButtonElement>('[data-filter-toggle]');
   const panel = root.querySelector<HTMLElement>('[data-filter-panel]');
   const toggleCount = root.querySelector<HTMLElement>('[data-filter-count]');
 
   const keyOf = (el: HTMLElement): FilterKey | undefined =>
     isFilterKey(el.dataset.filterKey) ? el.dataset.filterKey : undefined;
-  const controlled = new Set([...buttons, ...selects].map(keyOf).filter((k): k is FilterKey => !!k));
   const shown = (el: HTMLElement | null | undefined): el is HTMLElement =>
     !!el && (typeof el.checkVisibility === 'function' ? el.checkVisibility() : el.getClientRects().length > 0);
   const currentUrl = () => `${win.location.pathname}${win.location.search}${win.location.hash}`;
@@ -163,18 +198,20 @@ export function initGalleryFilters(root: HTMLElement, win: Window = window): () 
       const value = key && filters[key];
       select.value = value === undefined ? '' : String(value);
     }
-    const visible: FilterEntry[] = [];
+    let visible = 0;
     items.forEach((item, i) => {
-      const match = matchesFilters(entries[i], filters);
+      const match = matchesEntry(entries[i], filters);
       item.hidden = !match;
-      if (match) visible.push(entries[i]);
+      if (match) visible++;
     });
     const active = activeCount(filters);
-    const text = statusText(visible);
+    const untagged = visible === 0 ? untaggedArtist(entries, filters, options) : undefined;
+    const text = statusText(visible, untagged);
+    if (emptyText) emptyText.textContent = visible === 0 ? `${text}.` : '';
     if (count) count.textContent = text;
     // The live region only changes when the result does, so a screen reader hears it once.
     if (announce && status && status.textContent !== text) status.textContent = text;
-    if (empty) empty.hidden = visible.length > 0;
+    if (empty) empty.hidden = visible > 0;
     for (const clear of clears) if (!empty?.contains(clear)) clear.hidden = active === 0;
     if (toggleCount) toggleCount.textContent = active ? `\u00a0(${active})` : '';
   };
@@ -228,7 +265,7 @@ export function initGalleryFilters(root: HTMLElement, win: Window = window): () 
 
   /** Reads the filters from the URL, and tidies the URL if it had values the page can't show. */
   const fromUrl = (announce: boolean) => {
-    filters = keepControlled(parseFilters(new URLSearchParams(win.location.search), options), controlled);
+    filters = parseFilters(new URLSearchParams(win.location.search), options);
     const url = urlFor(win.location, filters);
     if (url !== currentUrl()) win.history.replaceState(win.history.state, '', url);
     render(announce);

@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { filterOptions, filtersToQuery, parseFilters } from '../../src/lib/filters';
+import { filtersToQuery, parseFilters } from '../../src/lib/filters';
+import { galleryFilterOptions, galleryPhotos } from '../../src/lib/gallery';
 import {
   activeCount,
   entryFromDataset,
   filterAttrs,
   isFilterKey,
-  keepControlled,
+  matchesEntry,
   statusText,
   toggleFilter,
+  untaggedArtist,
   urlFor,
 } from '../../src/lib/gallery-filter';
 import { GALLERY_ENTRIES } from './gallery-fixtures';
@@ -21,51 +23,67 @@ const dataset = (attrs: Record<string, string>) =>
     ]),
   );
 
-const entries = GALLERY_ENTRIES.map((entry) => entryFromDataset(dataset(filterAttrs(entry))));
+// Every photo, newest entry first, as the /gallery grid renders them.
+const photos = galleryPhotos(GALLERY_ENTRIES);
+const entries = photos.map((p) => entryFromDataset(dataset(filterAttrs(p.entry, p.artists))));
+const files = (filters: Parameters<typeof matchesEntry>[1]) =>
+  photos.filter((_, i) => matchesEntry(entries[i], filters)).map((p) => p.image.file);
+const options = galleryFilterOptions(GALLERY_ENTRIES, [{ name: 'Lumen Kid' }]);
 
 describe('filterAttrs and entryFromDataset', () => {
-  it('round-trip what the filters need', () => {
-    expect(entries).toEqual([
-      {
-        kind: 'gig',
-        year: 2025,
-        title: 'The Placeholders',
-        artist: 'the-placeholders',
-        location: 'Sampleton',
-        tags: ['live'],
-      },
-      {
-        kind: 'series',
-        year: 2026,
-        title: 'Harbour Walk',
-        artist: undefined,
-        location: 'Exampleport',
-        tags: ['landscape'],
-      },
-      {
-        kind: 'gig',
-        year: 2026,
-        title: 'Lumen Kid',
-        artist: 'lumen-kid',
-        location: 'Sampleton',
-        tags: ['live', 'blue-light'],
-      },
-    ]);
+  it('round-trip one photo', () => {
+    expect(entries[1]).toEqual({
+      kind: 'gig',
+      year: 2026,
+      title: 'Lumen Kid',
+      artists: ['opening-act'],
+      location: 'Sampleton',
+      tags: ['live', 'blue-light'],
+    });
   });
 
-  it('gives the same options as the build', () => {
-    const options = filterOptions(entries);
-    expect(options.kinds).toEqual(['series', 'gig']);
-    expect(options.years).toEqual([2026, 2025]);
-    expect(options.locations).toEqual(['Exampleport', 'Sampleton']);
-    expect(options.artists.map((a) => a.slug)).toEqual(['lumen-kid', 'the-placeholders']);
-    expect(options.tags.map((t) => t.slug).sort()).toEqual(['blue-light', 'landscape', 'live']);
+  it("defaults to the entry's whole bill for a cover", () => {
+    const lumen = GALLERY_ENTRIES[2];
+    expect(entryFromDataset(dataset(filterAttrs(lumen))).artists).toEqual(['lumen-kid', 'opening-act']);
+  });
+});
+
+describe('matchesEntry, per photo', () => {
+  it('shows every photo with no filters', () => {
+    expect(files({})).toEqual(['DSC00020', 'DSC00021', 'DSC00010', 'DSC00011', 'DSC00001']);
   });
 
-  it('parses a shared URL against those options, dropping unknown values', () => {
-    const options = filterOptions(entries);
-    expect(parseFilters(new URLSearchParams('artist=lumen-kid&year=2026&tag=nope'), options)).toEqual({
-      artist: 'lumen-kid',
+  it('the artist filter keeps only the photos that artist is in', () => {
+    expect(files({ artist: 'lumen-kid' })).toEqual(['DSC00020']);
+    expect(files({ artist: 'opening-act' })).toEqual(['DSC00021']);
+    expect(files({ artist: 'the-placeholders' })).toEqual(['DSC00001']);
+  });
+
+  it('filters by kind, year, place and tag, combined', () => {
+    expect(files({ kind: 'series' })).toEqual(['DSC00010', 'DSC00011']);
+    expect(files({ year: 2025 })).toEqual(['DSC00001']);
+    expect(files({ location: 'Exampleport' })).toEqual(['DSC00010', 'DSC00011']);
+    expect(files({ tag: 'live' })).toEqual(['DSC00020', 'DSC00021', 'DSC00001']);
+    expect(files({ tag: 'live', year: 2026 })).toEqual(['DSC00020', 'DSC00021']);
+    expect(files({ artist: 'lumen-kid', kind: 'series' })).toEqual([]);
+  });
+});
+
+describe('untaggedArtist', () => {
+  it('names a support act with no tagged photos', () => {
+    expect(untaggedArtist(entries, { artist: 'unseen-support' }, options)).toBe('Unseen Support');
+  });
+
+  it('is undefined when the artist has photos, or no artist is set', () => {
+    expect(untaggedArtist(entries, { artist: 'opening-act', year: 2025 }, options)).toBeUndefined();
+    expect(untaggedArtist(entries, { tag: 'live' }, options)).toBeUndefined();
+  });
+});
+
+describe('parseFilters against the page options', () => {
+  it('keeps values the page offers, dropping unknown ones', () => {
+    expect(parseFilters(new URLSearchParams('artist=opening-act&year=2026&tag=nope'), options)).toEqual({
+      artist: 'opening-act',
       year: 2026,
     });
   });
@@ -95,12 +113,11 @@ describe('toggleFilter', () => {
 });
 
 describe('statusText and activeCount', () => {
-  it('counts gigs and series', () => {
-    expect(statusText([{ kind: 'gig' }])).toBe('Showing 1 gig');
-    expect(statusText([{ kind: 'gig' }, { kind: 'gig' }])).toBe('Showing 2 gigs');
-    expect(statusText([{ kind: 'series' }])).toBe('Showing 1 series');
-    expect(statusText(entries)).toBe('Showing 2 gigs and 1 series');
-    expect(statusText([])).toBe('No gigs or series match these filters');
+  it('counts photos, or says why there are none', () => {
+    expect(statusText(1)).toBe('Showing 1 photo');
+    expect(statusText(43)).toBe('Showing 43 photos');
+    expect(statusText(0)).toBe('No photos match these filters');
+    expect(statusText(0, 'Unseen Support')).toBe('No photos of Unseen Support tagged yet');
   });
 
   it('counts active filters', () => {
@@ -111,22 +128,15 @@ describe('statusText and activeCount', () => {
 
 describe('urlFor', () => {
   it('builds the shareable URL, keeping the hash', () => {
-    expect(urlFor({ pathname: '/gallery', hash: '' }, { artist: 'lumen-kid', year: 2026 })).toBe(
-      '/gallery?year=2026&artist=lumen-kid',
+    expect(urlFor({ pathname: '/gallery/', hash: '' }, { artist: 'lumen-kid', year: 2026 })).toBe(
+      '/gallery/?year=2026&artist=lumen-kid',
     );
-    expect(urlFor({ pathname: '/gallery', hash: '#main' }, {})).toBe('/gallery#main');
+    expect(urlFor({ pathname: '/gallery/', hash: '#main' }, {})).toBe('/gallery/#main');
     expect(filtersToQuery({ tag: 'blue-light' })).toBe('tag=blue-light');
   });
 });
 
-describe('keepControlled and isFilterKey', () => {
-  it('drops filters the page has no control for', () => {
-    expect(keepControlled({ artist: 'a', year: 2026, tag: 't' }, new Set(['artist', 'tag'] as const))).toEqual({
-      artist: 'a',
-      tag: 't',
-    });
-  });
-
+describe('isFilterKey', () => {
   it('recognises filter keys', () => {
     expect(isFilterKey('artist')).toBe(true);
     expect(isFilterKey('photo')).toBe(false);

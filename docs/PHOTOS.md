@@ -77,37 +77,39 @@ match fails `astro build` with the file, field and reason.
 
 ### `content/series/<slug>.yaml`
 
-| Field         | Required                   | Notes                                                                          |
-| ------------- | -------------------------- | ------------------------------------------------------------------------------ |
-| `kind`        | yes                        | `series` or `gig`                                                              |
-| `title`       | yes                        |                                                                                |
-| `slug`        | yes                        | Must equal the file name, and be lowercase words joined by hyphens             |
-| `year`        | yes                        | Must match `date` when both are set                                            |
-| `tags`        | no                         | Lowercase, at most 10, e.g. `[live, blue light]`. URLs use the hyphenated form |
-| `description` | yes                        |                                                                                |
-| `cover`       | no                         | The `file` of one of `images`, shown on `/gallery`. Defaults to the first      |
-| `location`    | series: yes, gig: optional | e.g. `Zeeland, NL`                                                             |
-| `artist`      | gig only, required         | Also makes the artist page `/gallery/artists/<artist-slug>`                    |
-| `venue`       | gig only, optional         |                                                                                |
-| `city`        | gig only, optional         | Used as the gig's place in filters (else `location`, else `venue`)             |
-| `date`        | gig: yes, series: optional | `"YYYY-MM-DD"`, quoted, no time                                                |
-| `images`      | yes, at least one          | In display order. Only listed photos are published                             |
+| Field         | Required                   | Notes                                                                           |
+| ------------- | -------------------------- | ------------------------------------------------------------------------------- |
+| `kind`        | yes                        | `series` or `gig`                                                               |
+| `title`       | yes                        |                                                                                 |
+| `slug`        | yes                        | Must equal the file name, and be lowercase words joined by hyphens              |
+| `year`        | yes                        | Must match `date` when both are set                                             |
+| `tags`        | no                         | Lowercase, at most 10, e.g. `[live, blue light]`. URLs use the hyphenated form  |
+| `description` | yes                        |                                                                                 |
+| `cover`       | no                         | The `file` of one of `images`, shown on `/gallery/gigs/`. Defaults to the first |
+| `location`    | series: yes, gig: optional | e.g. `Zeeland, NL`                                                              |
+| `artist`      | gig only, required         | Also makes the artist page `/gallery/artists/<artist-slug>`                     |
+| `support`     | gig only, optional         | Support acts, e.g. `['Opening Act']`. Each gets a `/gallery` artist filter      |
+| `venue`       | gig only, optional         |                                                                                 |
+| `city`        | gig only, optional         | Used as the gig's place in filters (else `location`, else `venue`)              |
+| `date`        | gig: yes, series: optional | `"YYYY-MM-DD"`, quoted, no time                                                 |
+| `images`      | yes, at least one          | In display order. Only listed photos are published                              |
 
 Keep `images:` as the last field, with `cover` (and any other top-level field) above it. `portfolio-content` (`content.py merge_yaml`) adds new photos by appending them to the end of the file, so a field written below `images:` would end up between photos.
 
 Each entry in `images`:
 
-| Field        | Required               | Notes                                                                           |
-| ------------ | ---------------------- | ------------------------------------------------------------------------------- |
-| `file`       | yes                    | Base name, no size suffix or extension. Unique within the file                  |
-| `width`      | yes                    | Pixels, as in meta.json (the largest WebP's width)                              |
-| `height`     | yes                    | Pixels                                                                          |
-| `sizes`      | yes, at least one      | WebP widths in R2, e.g. `[800, 1600, 2400]`. None wider than `width`            |
-| `alt`        | yes, unless decorative | See below                                                                       |
-| `decorative` | no, default `false`    | `true` means the photo adds nothing for screen readers. Then `alt` must be `""` |
-| `download`   | no, default `true`     | `false` hides the download button                                               |
-| `caption`    | no                     | Shown under the photo                                                           |
-| `specs`      | no                     | Any of `camera`, `lens`, `focal`, `aperture`, `shutter`, `iso`                  |
+| Field        | Required               | Notes                                                                                |
+| ------------ | ---------------------- | ------------------------------------------------------------------------------------ |
+| `file`       | yes                    | Base name, no size suffix or extension. Unique within the file                       |
+| `width`      | yes                    | Pixels, as in meta.json (the largest WebP's width)                                   |
+| `height`     | yes                    | Pixels                                                                               |
+| `sizes`      | yes, at least one      | WebP widths in R2, e.g. `[800, 1600, 2400]`. None wider than `width`                 |
+| `alt`        | yes, unless decorative | See below                                                                            |
+| `decorative` | no, default `false`    | `true` means the photo adds nothing for screen readers. Then `alt` must be `""`      |
+| `download`   | no, default `true`     | `false` hides the download button                                                    |
+| `caption`    | no                     | Shown under the photo                                                                |
+| `artists`    | no                     | Who is in it, e.g. `['Opening Act']` for a support-set photo. Default: the headliner |
+| `specs`      | no                     | Any of `camera`, `lens`, `focal`, `aperture`, `shutter`, `iso`                       |
 
 Unknown fields are rejected, so a typo like `descripton` fails instead of being silently dropped. Music is not set
 here: it lives in the artist's file (below).

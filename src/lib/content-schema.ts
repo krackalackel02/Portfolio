@@ -109,6 +109,11 @@ export const imageSchema = z
     decorative: z.boolean().default(false),
     alt: z.string().optional(),
     caption: text().optional(),
+    /**
+     * Who is in the photo, when it isn't (only) the headliner, e.g. a support act. Drives the /gallery
+     * artist filter per photo. Defaults to the gig's headliner (see photoArtists).
+     */
+    artists: z.array(text(), { error: 'must be a list of names, e.g. [Opening Act]' }).min(1).optional(),
     specs: specsSchema.optional(),
   })
   .superRefine((image, ctx) => {
@@ -151,7 +156,7 @@ export const musicSchema = z.strictObject({
 });
 
 /** Slugs that would clash with a route under /gallery/. */
-export const RESERVED_SERIES_SLUGS = ['artists'];
+export const RESERVED_SERIES_SLUGS = ['artists', 'gigs'];
 export const MAX_TAGS = 10;
 
 /**
@@ -219,6 +224,8 @@ const gigKind = z.strictObject({
   kind: z.literal('gig'),
   ...commonSeries,
   artist: artistName(),
+  /** Support acts on the bill, shown as "support: …" on the gig page. Optional. */
+  support: z.array(text(), { error: 'must be a list of names, e.g. [Opening Act]' }).min(1).optional(),
   venue: text().optional(),
   city: text().optional(),
   date: isoDate(),
