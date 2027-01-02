@@ -1,9 +1,111 @@
 @import 'tailwindcss';
 
-/* Placeholder tokens. The real design system arrives in Phase 2. */
+/*
+ * Design tokens (Phase 2). See DECISIONS.md, "Phase 2: design system".
+ *
+ * Colours are defined for the light theme here and overridden for dark below. Tailwind utilities read
+ * the variables (bg-paper -> var(--color-paper)), so switching a variable switches every utility.
+ * The font itself is declared in BaseLayout.astro, so its preload and @font-face share one hashed URL.
+ */
 @theme {
-  --color-ink: #111111;
-  --color-paper: #fafafa;
-  --color-muted: #6b6b6b;
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Colour: light theme. Contrast on paper: ink 18.9:1, muted 5.7:1; muted on block 5.3:1. */
+  --color-paper: #ffffff; /* page background */
+  --color-ink: #111111; /* text, icons, focus ring */
+  --color-muted: #666666; /* secondary text */
+  --color-block: #f2f1ee; /* flat colour block behind images while they load */
+  --color-line: #e6e6e6; /* hairlines (decorative only) */
+
+  /* Type: one monospace variable font for everything. */
+  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-wordmark: clamp(1.5rem, 7vw, 3.5rem);
+  --text-wordmark--line-height: 1;
+  --text-wordmark--letter-spacing: -0.04em;
+  --text-wordmark--font-weight: 400;
+
+  /* Spacing: page margin and the image-grid gutter scale with the viewport. */
+  --spacing-page: clamp(1rem, 4vw, 3rem);
+  --spacing-gutter: clamp(0.5rem, 1.5vw, 1.25rem);
+  --spacing-tap: 2.75rem; /* 44px minimum touch target */
+
+  /* Motion: one gentle ease. Durations live in :root below (Tailwind has no duration namespace). */
+  --ease-gentle: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  color-scheme: light;
+  --duration-fast: 150ms;
+  --duration-base: 300ms;
+  --duration-slow: 600ms;
+}
+
+/* Colour: dark theme. Contrast on paper: ink 16.0:1, muted 7.1:1; muted on block 6.4:1. */
+@layer theme {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --color-paper: #111111;
+    --color-ink: #ececec;
+    --color-muted: #9e9e9e;
+    --color-block: #1c1c1c;
+    --color-line: #2a2a2a;
+  }
+
+  /* No stored choice and no JavaScript (the head script didn't run): follow the system. */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      color-scheme: dark;
+      --color-paper: #111111;
+      --color-ink: #ececec;
+      --color-muted: #9e9e9e;
+      --color-block: #1c1c1c;
+      --color-line: #2a2a2a;
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    background-color: var(--color-paper);
+  }
+
+  body {
+    font-family: var(--font-mono);
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+
+  /* Reduced motion turns off every animation and transition, including ones added later. */
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --duration-fast: 0ms;
+      --duration-base: 0ms;
+      --duration-slow: 0ms;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* The theme toggle needs JavaScript. The head script always sets data-theme, so without it, hide it. */
+:root:not([data-theme]) [data-theme-toggle] {
+  display: none;
+}
+
+/* The toggle shows the icon of the mode it switches to. CSS picks it, so there's no flash. */
+:root:not([data-theme='dark']) [data-theme-icon='sun'],
+:root[data-theme='dark'] [data-theme-icon='moon'] {
+  display: none;
 }
