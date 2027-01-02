@@ -181,7 +181,7 @@ Rules:
 - Pageviews are automatic, including view-transition navigations (`astro:page-load`).
 - An event the Worker doesn't accept is skipped on its own. The Worker's tests (`analytics/test/events.test.ts`) list what's accepted.
 
-`Analytics.astro` goes once in the base layout, when the layout work (Phase 2) is merged. It renders nothing when `features.analytics.enabled` is false. The browser script is about 1.7 KB gzipped; a unit test fails above 2 KB.
+`<Analytics />` is in the base layout (`src/layouts/BaseLayout.astro`), after the footer. It renders nothing when `features.analytics.enabled` is false. When the site gets a Content Security Policy, `connect-src` must allow `https://stats.paulkallarackel.com`; the component's JSON config block isn't executable, so it needs no hash. The browser script is about 1.7 KB gzipped; a unit test fails above 2 KB.
 
 ## Configuration
 

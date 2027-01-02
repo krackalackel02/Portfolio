@@ -10,6 +10,7 @@ import { canonicalUrl, checkDescription, ogImage, type OgImage } from '../lib/se
 import { THEME_COLOR, THEME_INIT_SCRIPT } from '../lib/theme';
 import { pageTitle, SITE_NAME } from '../lib/title';
 import { ClientRouter } from 'astro:transitions';
+import Analytics from '../components/Analytics.astro';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
 import MusicPlayer from '../components/MusicPlayer.astro';
@@ -89,7 +90,9 @@ const fontFace = `@font-face{font-family:'Geist Mono Variable';font-style:normal
      * also swap pages in place (and the player persists there too).
      */}
     <ClientRouter fallback="swap" />
-    {/* The analytics stream adds <Analytics />. CSP: allow the inline theme script and font style by hash, never unsafe-inline (see DECISIONS.md). */}
+    {/* First-party analytics (docs/ANALYTICS.md): renders nothing while `analytics.enabled` is off. The same markup on every page, so the router keeps it in place. */}
+    <Analytics />
+    {/* CSP: allow the inline theme script and font style by hash, never unsafe-inline (see DECISIONS.md). */}
   </head>
   <body class:list={['flex min-h-svh flex-col bg-paper font-mono text-ink', music && 'pb-player']}>
     <a
