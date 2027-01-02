@@ -262,7 +262,7 @@ test.describe('about', () => {
   test('shows the portrait, the about text, a contact link and Instagram', async ({ page }) => {
     await page.goto('/about');
     await expect(page.getByRole('img', { name: /bench in front of a graffiti-covered train carriage/ })).toBeVisible();
-    await expect(page.locator('main p').first()).toContainText("I'm Paul.");
+    await expect(page.locator('main p').first()).toContainText(/I['’]m Paul\./);
     expect(await page.locator('main p').count()).toBeGreaterThanOrEqual(4);
     await expect(page.getByRole('main').getByRole('link', { name: 'Get in touch' })).toHaveAttribute(
       'href',
