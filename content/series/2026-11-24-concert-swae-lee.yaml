@@ -1,0 +1,83 @@
+kind: gig
+title: 'Swae Lee'
+slug: 2026-11-24-concert-swae-lee
+year: 2026
+artist: 'Swae Lee'
+venue: 'Melkweg'
+city: 'Amsterdam'
+date: '2026-11-24'
+description: 'Swae Lee at Melkweg, Amsterdam, on the Same Difference Tour. Melodic hip-hop, a room singing every hook.'
+tags: [hip-hop, crowd, phones, spotlight, purple-light]
+images:
+  - file: DSC00866
+    width: 2400
+    height: 4267
+    sizes: [800, 1600, 2400]
+    alt: 'Swae Lee sings into a jewelled microphone, locs flying, under purple haze with phones raised below'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '72mm'
+      aperture: 'f/4.5'
+      shutter: '1/200s'
+      iso: 6400
+  - file: DSC00895
+    width: 2400
+    height: 3600
+    sizes: [800, 1600, 2400]
+    alt: 'Swae Lee stands in dim grey haze, microphone in one hand, gesturing to the crowd below'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '72mm'
+      aperture: 'f/4.5'
+      shutter: '1/320s'
+      iso: 6400
+  - file: DSC01212
+    width: 2400
+    height: 1350
+    sizes: [800, 1600, 2400]
+    alt: 'Swae Lee, shirtless and tattooed, grins among fans wearing Spider-Man masks and face paint on stage'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '52mm'
+      aperture: 'f/4.5'
+      shutter: '1/500s'
+      iso: 2000
+  - file: DSC01436
+    width: 1600
+    height: 2844
+    sizes: [800, 1600]
+    alt: 'Black-and-white frame of a shirtless Swae Lee holding red and yellow roses, the only colour, fans behind'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '57mm'
+      aperture: 'f/4.5'
+      shutter: '1/500s'
+      iso: 1600
+  - file: DSC01450
+    width: 1600
+    height: 2845
+    sizes: [800, 1600]
+    alt: 'Swae Lee, shirtless under a single white spotlight, raises a tequila bottle, microphone in his other hand'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '72mm'
+      aperture: 'f/4.5'
+      shutter: '1/500s'
+      iso: 5000
+  - file: DSC01578
+    width: 2400
+    height: 4267
+    sizes: [800, 1600, 2400]
+    alt: 'Swae Lee flashes a peace sign under a teal spotlight, hands and phones raised in the foreground'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '72mm'
+      aperture: 'f/4.5'
+      shutter: '1/400s'
+      iso: 6400

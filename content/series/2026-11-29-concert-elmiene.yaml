@@ -1,0 +1,203 @@
+kind: gig
+title: 'Elmiene'
+slug: 2026-11-29-concert-elmiene
+year: 2026
+artist: 'Elmiene'
+venue: 'Melkweg'
+city: 'Amsterdam'
+date: '2026-11-29'
+description: 'Elmiene at Melkweg, Amsterdam, on the Sounds For Someone Tour. Soul and R&B with a full band and two backing singers.'
+tags: [soul, r-and-b, band, spotlight, black-and-white, colour-light, jahson-paynter]
+images:
+  - file: DSC01666
+    width: 2400
+    height: 4266
+    sizes: [800, 1600, 2400]
+    alt: 'Jahson Paynter, in a cap and long-sleeve shirt, sings into a stand microphone under purple light'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '49mm'
+      aperture: 'f/4.5'
+      shutter: '1/1250s'
+      iso: 6400
+  - file: DSC01715
+    width: 2400
+    height: 4267
+    sizes: [800, 1600, 2400]
+    alt: 'Jahson Paynter, in a cap, grins into a stand microphone, a bright lamp behind him, all in red'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '72mm'
+      aperture: 'f/4.5'
+      shutter: '1/320s'
+      iso: 6400
+  - file: DSC01826
+    width: 2400
+    height: 4267
+    sizes: [800, 1600, 2400]
+    alt: 'Black-and-white: Elmiene in glasses and a patterned robe sings into a stand microphone, hand on his chest'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '47mm'
+      aperture: 'f/4.5'
+      shutter: '1/250s'
+      iso: 6400
+  - file: DSC01831
+    width: 2400
+    height: 4266
+    sizes: [800, 1600, 2400]
+    alt: 'Black-and-white wide view of Elmiene alone at the microphone, a beam of light cutting across the stage'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '17mm'
+      aperture: 'f/4'
+      shutter: '1/400s'
+      iso: 6400
+  - file: DSC01850
+    width: 2400
+    height: 4266
+    sizes: [800, 1600, 2400]
+    alt: 'Black-and-white profile of Elmiene in a long patterned robe at a microphone, lit from behind'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '26mm'
+      aperture: 'f/4'
+      shutter: '1/500s'
+      iso: 6400
+  - file: DSC01864
+    width: 2400
+    height: 4267
+    sizes: [800, 1600, 2400]
+    alt: 'Elmiene stands at a microphone in a patterned robe, blue beams falling around him, drums behind'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '26mm'
+      aperture: 'f/4'
+      shutter: '1/400s'
+      iso: 6400
+  - file: DSC01961
+    width: 2400
+    height: 4267
+    sizes: [800, 1600, 2400]
+    alt: 'Elmiene sings into a handheld microphone, other hand on the stand, bathed in amber light'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '57mm'
+      aperture: 'f/4.5'
+      shutter: '1/100s'
+      iso: 6400
+  - file: DSC02046
+    width: 2400
+    height: 1350
+    sizes: [800, 1600, 2400]
+    alt: 'Backing singers Rebecca McCartney and Aaron Wesly sing under magenta light'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '54mm'
+      aperture: 'f/4.5'
+      shutter: '1/100s'
+      iso: 6400
+  - file: DSC02091
+    width: 2400
+    height: 1350
+    sizes: [800, 1600, 2400]
+    alt: 'A musician with long locs sits in near-silhouette at a microphone, faint green light behind'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '55mm'
+      aperture: 'f/4.5'
+      shutter: '1/2000s'
+      iso: 5000
+  - file: DSC02104
+    width: 2400
+    height: 1350
+    sizes: [800, 1600, 2400]
+    alt: 'A musician in silhouette sits at a keyboard and microphone, a pale beam of light above'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '43mm'
+      aperture: 'f/4.5'
+      shutter: '1/1000s'
+      iso: 6400
+  - file: DSC02197
+    width: 2400
+    height: 1350
+    sizes: [800, 1600, 2400]
+    alt: 'Elmiene sings into a microphone, head tilted back, as a white beam cuts across the dark stage'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '49mm'
+      aperture: 'f/4.5'
+      shutter: '1/160s'
+      iso: 6400
+  - file: DSC02219
+    width: 2400
+    height: 1350
+    sizes: [800, 1600, 2400]
+    alt: 'Elmiene stands between two backing singers at their microphones, under red, orange and blue lights'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '32mm'
+      aperture: 'f/4'
+      shutter: '1/500s'
+      iso: 6400
+  - file: DSC02247
+    width: 2400
+    height: 1350
+    sizes: [800, 1600, 2400]
+    alt: 'Elmiene sings with eyes closed between two backing singers, warm orange and purple light behind'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '44mm'
+      aperture: 'f/4.5'
+      shutter: '1/320s'
+      iso: 6400
+  - file: DSC02265
+    width: 2400
+    height: 1350
+    sizes: [800, 1600, 2400]
+    alt: 'Wide view of the stage: Elmiene, two backing singers and a guitarist under fanned coloured beams'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '18mm'
+      aperture: 'f/4'
+      shutter: '1/800s'
+      iso: 6400
+  - file: DSC02378
+    width: 2400
+    height: 3600
+    sizes: [800, 1600, 2400]
+    alt: 'Elmiene sings at a stand microphone under blue light, one arm stretched out across the stage'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '47mm'
+      aperture: 'f/4.5'
+      shutter: '1/160s'
+      iso: 6400
+  - file: DSC02432
+    width: 2400
+    height: 4266
+    sizes: [800, 1600, 2400]
+    alt: 'Elmiene stands at the microphone with both arms spread wide under pink and blue spotlights'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '28mm'
+      aperture: 'f/4'
+      shutter: '1/250s'
+      iso: 6400

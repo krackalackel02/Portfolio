@@ -1,0 +1,191 @@
+kind: gig
+title: 'Isaiah Falls'
+slug: 2026-11-12-concert-isaiah-falls
+year: 2026
+artist: 'Isaiah Falls'
+venue: 'Melkweg'
+city: 'Amsterdam'
+date: '2026-11-12'
+description: 'Isaiah Falls at Melkweg, Amsterdam, on the LVRS Paradise Tour. R&B, slow and close.'
+tags: [r-and-b, warm-light, close-up, band, black-and-white, raahiim]
+images:
+  - file: DSC00203
+    width: 2400
+    height: 4267
+    sizes: [800, 1600, 2400]
+    alt: 'Raahiim, in a durag and leather jacket, holds a microphone to his mouth under blue light'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '62mm'
+      aperture: 'f/4.5'
+      shutter: '1/80s'
+      iso: 6400
+  - file: DSC00233
+    width: 2400
+    height: 3600
+    sizes: [800, 1600, 2400]
+    alt: 'Raahiim, in a leather jacket, points out over the crowd, one knee raised, under purple light'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '41mm'
+      aperture: 'f/4.5'
+      shutter: '1/125s'
+      iso: 5000
+  - file: DSC00263
+    width: 2400
+    height: 4266
+    sizes: [800, 1600, 2400]
+    alt: 'Isaiah Falls, in a dark suit and glasses, smiles on stage against a red-dotted backdrop'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '38mm'
+      aperture: 'f/4'
+      shutter: '1/125s'
+      iso: 6400
+  - file: DSC00342
+    width: 2400
+    height: 3600
+    sizes: [800, 1600, 2400]
+    alt: 'Isaiah Falls sings into a stand microphone, eyes closed, warm stage lights glowing behind him'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '52mm'
+      aperture: 'f/4.5'
+      shutter: '1/40s'
+      iso: 6400
+  - file: DSC00344
+    width: 2400
+    height: 4267
+    sizes: [800, 1600, 2400]
+    alt: 'Raahiim, in a durag, points toward the camera mid-verse, a guitarist half-lit beside him'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '40mm'
+      aperture: 'f/4'
+      shutter: '1/125s'
+      iso: 4000
+  - file: DSC00355
+    width: 2400
+    height: 3600
+    sizes: [800, 1600, 2400]
+    alt: 'Isaiah Falls sings into a microphone, one tattooed hand on his chest, a yellow backdrop blurred behind'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '29mm'
+      aperture: 'f/4'
+      shutter: '1/80s'
+      iso: 6400
+  - file: DSC00360
+    width: 2400
+    height: 4267
+    sizes: [800, 1600, 2400]
+    alt: 'Isaiah Falls sings with eyes closed, microphone pressed close, hand on his chest under amber light'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '43mm'
+      aperture: 'f/4.5'
+      shutter: '1/125s'
+      iso: 6400
+  - file: DSC00361
+    width: 2400
+    height: 4266
+    sizes: [800, 1600, 2400]
+    alt: 'Close view of Isaiah Falls singing, eyes shut, tattooed hand raised to his chest, lights glowing behind'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '44mm'
+      aperture: 'f/4.5'
+      shutter: '1/125s'
+      iso: 5000
+  - file: DSC00364
+    width: 2400
+    height: 4266
+    sizes: [800, 1600, 2400]
+    alt: 'Raahiim, in a black durag and T-shirt, crosses his tattooed arms mid-song, a green backdrop behind'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '44mm'
+      aperture: 'f/4.5'
+      shutter: '1/125s'
+      iso: 2500
+  - file: DSC00378
+    width: 2400
+    height: 1350
+    sizes: [800, 1600, 2400]
+    alt: 'Close-up of two tattooed hands with rings, gesturing in front of a dark suit under red light'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '72mm'
+      aperture: 'f/4.5'
+      shutter: '1/60s'
+      iso: 6400
+  - file: DSC00392-Edit
+    width: 2400
+    height: 1350
+    sizes: [800, 1600, 2400]
+    alt: 'Isaiah Falls at a stand microphone under a row of pink lights, his band and raised phones around him'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '15mm'
+      aperture: 'f/3.5'
+      shutter: '1/60s'
+      iso: 6400
+  - file: DSC00403
+    width: 2400
+    height: 4266
+    sizes: [800, 1600, 2400]
+    alt: 'Isaiah Falls smiles down at the microphone in his hand, a guitarist blurred behind him in red light'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '32mm'
+      aperture: 'f/4'
+      shutter: '1/50s'
+      iso: 6400
+  - file: DSC00415
+    width: 1600
+    height: 2844
+    sizes: [800, 1600]
+    alt: 'Black-and-white close-up of Isaiah Falls laughing, stage lights reflected in his glasses, microphone at his chest'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '30mm'
+      aperture: 'f/4'
+      shutter: '1/125s'
+      iso: 1250
+  - file: DSC00415-Duplicate
+    width: 2400
+    height: 4266
+    sizes: [800, 1600, 2400]
+    alt: 'Isaiah Falls smiles under deep blue light, microphone at his chest, rings catching the light'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '30mm'
+      aperture: 'f/4'
+      shutter: '1/125s'
+      iso: 1250
+  - file: DSC00435
+    width: 2400
+    height: 3600
+    sizes: [800, 1600, 2400]
+    alt: 'Isaiah Falls sings upward into a stand microphone, hands open in front of him, orange lights above'
+    specs:
+      camera: 'DSC-RX100M7A'
+      lens: '24-200mm F2.8-4.5'
+      focal: '26mm'
+      aperture: 'f/4'
+      shutter: '1/125s'
+      iso: 1600
