@@ -26,12 +26,12 @@ const axeOptions = { rules: { 'color-contrast': { enabled: false } } };
 describe('BaseLayout', () => {
   it('renders lang, title, description and slot content', async () => {
     const html = await container.renderToString(BaseLayout, {
-      props: { title: 'Example title', description: 'Example description' },
+      props: { title: 'Example', description: 'Example description' },
       slots: { default: '<p>Example body</p>' },
     });
     const doc = loadDocument(html);
     expect(doc.documentElement.lang).toBe('en');
-    expect(doc.title).toBe('Example title');
+    expect(doc.title).toBe('Example · Paul Kallarackel');
     expect(doc.querySelector('meta[name="description"]')?.getAttribute('content')).toBe('Example description');
     expect(doc.querySelector('main#main')?.textContent).toContain('Example body');
     expect(doc.querySelector('a[href="#main"]')?.textContent).toBe('Skip to content');
@@ -43,14 +43,14 @@ describe('index page', () => {
     const html = await container.renderToString(Index);
     const doc = loadDocument(html);
     expect(doc.documentElement.lang).toBe('en');
-    expect(doc.title).toBe('Paul Kallarackel — portfolio coming soon');
-    expect(doc.querySelector('h1')?.textContent).toBe('Paul Kallarackel — portfolio coming soon');
+    expect(doc.title).toBe('Paul Kallarackel · Concert photography');
+    expect(doc.querySelector('h1')?.textContent).toBe('My portfolio is coming soon.');
     expect(doc.querySelector('[data-testid="app-version"]')?.textContent).toMatch(VERSION_LABEL_RE);
   });
 
   it('exposes one level-1 heading and a skip link by role', async () => {
     const doc = loadDocument(await container.renderToString(Index));
-    expect(getByRole(doc.body, 'heading', { level: 1 }).textContent).toContain('Paul Kallarackel');
+    expect(getByRole(doc.body, 'heading', { level: 1 }).textContent).toContain('My portfolio is coming soon');
     expect(getByRole(doc.body, 'link', { name: 'Skip to content' }).getAttribute('href')).toBe('#main');
   });
 

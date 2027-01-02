@@ -1,0 +1,35 @@
+---
+import { isEnabled } from '../../config/features';
+import { toggleState } from '../lib/theme';
+import Icon from './Icon.astro';
+
+interface Props {
+  /** Defaults to the `themeToggle` feature flag. Renders nothing when false. */
+  enabled?: boolean;
+}
+
+const { enabled = isEnabled('themeToggle') } = Astro.props;
+// Server-rendered as light; the client script corrects aria-pressed and the title on load. The icon is
+// chosen by CSS from data-theme (global.css), so it's right from first paint.
+const initial = toggleState('light');
+---
+
+{enabled && (
+  <button
+    type="button"
+    data-theme-toggle
+    aria-label={initial.label}
+    aria-pressed={initial.pressed ? 'true' : 'false'}
+    title={initial.title}
+    class="inline-flex size-tap cursor-pointer items-center justify-center text-ink active:opacity-60"
+  >
+    <Icon name="moon" data-theme-icon="moon" />
+    <Icon name="sun" data-theme-icon="sun" />
+  </button>
+)}
+
+<script>
+  import { initThemeToggle } from '../lib/theme-toggle';
+
+  initThemeToggle();
+</script>
