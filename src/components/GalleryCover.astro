@@ -1,0 +1,61 @@
+---
+/**
+ * One series or gig in a covers grid (build spec §7): an `<li>` with the cover photo (the entry's
+ * `cover`, else its first photo), the title as a heading that links to /gallery/<slug>, the date in a
+ * `<time>`, the place and the photo count. The whole card is clickable through the title link's
+ * stretched hit area, so the link's name is just the title and the photo keeps its own alt text.
+ *
+ * Usage (newest first, only the first card gets `priority`):
+ *   <ul>{entries.map((entry, i) => <GalleryCover entry={entry} priority={i === 0} />)}</ul>
+ *
+ * `attrs` adds attributes to the `<li>`, e.g. filterAttrs(entry) for the /gallery filters.
+ */
+import type { Series } from '../lib/content-schema';
+import { coverDate, coverImage, galleryHref, photoCount, placeLine } from '../lib/gallery';
+import type { SizesLayout } from '../lib/images';
+import ResponsiveImage from './ResponsiveImage.astro';
+
+export interface Props {
+  entry: Series;
+  /** The page's first visible photo: eager and high priority. Every other cover stays lazy. */
+  priority?: boolean;
+  /** Heading level for the title. Default 2. */
+  headingLevel?: 2 | 3;
+  /** `sizes` layout, matching the grid the card sits in. Default `grid-3`. */
+  layout?: SizesLayout;
+  attrs?: Record<string, string>;
+}
+
+const { entry, priority = false, headingLevel = 2, layout = 'grid-3', attrs = {} } = Astro.props;
+const cover = coverImage(entry);
+const date = coverDate(entry);
+const place = placeLine(entry);
+const Heading = `h${headingLevel}` as const;
+---
+
+<li class="group relative flex flex-col gap-3" data-gallery-entry {...attrs}>
+  <ResponsiveImage
+    slug={entry.slug}
+    {...cover}
+    layout={layout}
+    fill
+    priority={priority}
+    class="relative aspect-[4/5] w-full"
+    imgClass="transition-opacity duration-(--duration-base) ease-gentle group-hover:opacity-85"
+  />
+  <div class="flex flex-col gap-1">
+    <Heading class="text-base leading-snug">
+      <a
+        href={galleryHref(entry.slug)}
+        class="underline-offset-4 decoration-1 group-hover:underline after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-4 focus-visible:after:outline-ink"
+      >
+        {entry.title}
+      </a>
+    </Heading>
+    <p class="text-sm leading-relaxed text-muted">
+      <time datetime={date.datetime}>{date.label}</time>
+      {place && <span> · {place}</span>}
+      <span> · {photoCount(entry.images.length)}</span>
+    </p>
+  </div>
+</li>

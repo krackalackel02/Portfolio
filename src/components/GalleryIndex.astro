@@ -1,0 +1,21 @@
+---
+/**
+ * The covers grid of every series and gig, newest first (build spec §7), for /gallery/gigs/: one
+ * GalleryCover per entry, only the first with `priority`.
+ */
+import type { Series } from '../lib/content-schema';
+import { sortSeries } from '../lib/sort';
+import GalleryCover from './GalleryCover.astro';
+
+export interface Props {
+  entries: readonly Series[];
+}
+
+const sorted = sortSeries(Astro.props.entries);
+---
+
+<ul class="grid gap-x-[calc(var(--spacing-gutter)*2)] gap-y-12 md:grid-cols-2 lg:grid-cols-3" data-gallery-list>
+  {sorted.map((entry, i) => (
+    <GalleryCover entry={entry} priority={i === 0} />
+  ))}
+</ul>

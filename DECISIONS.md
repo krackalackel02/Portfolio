@@ -252,3 +252,31 @@ The entrance (text only, never the photo, so LCP isn't delayed) runs once per se
 - Canonical URLs end in a slash (`/about/`), matching the sitemap and Astro's directory build format (`about/index.html`). `trailingSlash: 'never'` with `build.format: 'file'` was rejected, because it would change every URL the site builds. Repeated slashes collapse, so a path can't turn into another host.
 - The OG image is a page's own photo at 1600px, falling back to the site hero. It's the WebP, because the only JPEG in R2 is the full-size download (14–38 MB, served as an attachment), far over crawler limits. Most link previews (Facebook, iMessage, Slack, X, LinkedIn) accept WebP. If one that matters doesn't, the sync skill can add a `-1600.jpg`.
 - Descriptions over 155 characters fail the build (`checkDescription` in `src/lib/seo.ts`).
+
+## Phase 5A: gallery index
+
+### Every photo, not covers (owner's feedback, 2027-01-02)
+
+`/gallery` is a grid of every photo from every series and gig (`galleryPhotos`): newest entry first, YAML order within each. Each photo is cropped to 4:5 (`fill`, centred, since the schema has no per-photo crop point yet), in two columns on phones, three from md and four from lg (the new `grid-4` sizes layout). The box has its aspect ratio before the photo loads, so nothing shifts. Only the first photo is eager and high priority. The rest are native `loading="lazy"`. `content-visibility: auto` was left out: 43 small `<li>`s are cheap to lay out, lazy images already skip the expensive part, and a placeholder `contain-intrinsic-size` would have to track a 4:5 box at every column width, or the scrollbar would jump. Under each photo a small muted caption reads "<who> · <date>". Hover dims the photo slightly. There are no cards or shadows.
+
+Each photo links to its gig page, the no-JavaScript path. It carries the same `data-photo-*` hooks as the gig pages (#19), so the maximised view can open it here too. The hooks sit on `a[data-photo]` inside the `[data-gallery-photos]` root: `index` is its position in this grid, then `slug`, `file`, `full` (largest WebP), `width`, `height`, `download` (JPEG URL, when allowed), `specs` (JSON). Two more: `data-photo-gig` is the gig slug, and `data-photo-artists` is a JSON array of the slugs of the people in it.
+
+The covers index moved to `/gallery/gigs/`, linked as "all gigs" from `/gallery`, and `gigs` is now a reserved slug. Putting it on the artists index was rejected, because a series has no artist.
+
+### Per-photo artists and support acts
+
+A photo may list `artists`, defaulting to the gig's headliner (`photoArtists`). A gig may list `support` acts, the same field as #19. The artist filter keeps the photos whose `artists` include that person. So "Jahson Paynter" shows his two photos, not the whole Elmiene gig, and "Elmiene" no longer includes them. Every support act gets a button even before any photo is tagged, and then the result says "No photos of <name> tagged yet". The support sets were tagged by capture time (EXIF `DateTimeOriginal` in each R2 JPEG, read only): the support act plays first, then there's a gap before the headliner. They were never tagged by face. Outfit and the approved alt text were the checks. The PR lists the gaps and the borderline photos.
+
+### Cover photo
+
+Series and gigs take an optional `cover` (a listed `file`), defaulting to the first photo (`coverImage` in `src/lib/gallery.ts`). A `cover` that isn't one of the listed images fails the build. A separate cover export was rejected: it would be one more file per entry in R2.
+
+### Filters
+
+Artist, type, year and place are buttons with `aria-pressed`; tags, the longest list, are a native `<select>`, kept at 16px at every width so iPad Safari doesn't zoom on focus. A group with a single value is left out, since it can't narrow anything (today every entry is a 2026 gig in Amsterdam, so only artist and tag show). One value per group; pressing an active button clears it. State is the query string from `filtersToQuery`. A button press pushes a history entry, so Back and Forward step through filter changes and a link opens filtered. The tag select replaces the entry instead, because some browsers fire `change` on every arrow key. The values a URL may set are read from the page's own controls (`optionsFromControls`). On load, values the page can't show (unknown, or for a group with no control) are dropped and the URL is tidied with `replaceState`, so a shared link never holds state the visitor can't see or undo. A visible count sits under the controls. A separate, visually hidden `role="status"` region is written only when the result changes, and not on load, so a screen reader hears each change once and nothing on arrival. "clear filters" appears when something is set, and in the empty-results message. Below md the controls fold behind a "filter" button with `aria-expanded`.
+
+Every `pushState`/`replaceState` passes the entry's existing `history.state`, never `null`, because Astro's ClientRouter (#14) keeps its own data there and ignores popstate for entries without it. Filter entries therefore share the router's state for that page. Under the router, Back between two filter entries may make it re-fetch and swap the same page rather than just firing popstate. That's acceptable: the swap re-runs the init, which reads the filters from the URL, so the result is the same. An e2e test checks Back from a gig page under the router restores the filtered grid.
+
+Without JavaScript every photo shows and the controls stay `hidden`, since they couldn't do anything. Each `<li>` carries `data-filter-*` attributes (`filterAttrs`, with the photo's artists), and `src/lib/gallery-filter.ts` reads them back and matches per photo (`matchesEntry`), so there's no JSON copy of the content in the page. The filter script is about 5 KB (2.2 KB gzipped). The meta description only names the filters the page shows (`describeFilters`).
+
+The page script is `onPage('[data-gallery]', (root) => initGalleryFilters(root))` (`src/lib/lifecycle.ts`): set up at once, torn down on `astro:before-swap`, and set up again after each swap. No `data-analytics` hooks yet, because there's no analytics contract on this branch.

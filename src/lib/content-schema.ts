@@ -109,6 +109,11 @@ export const imageSchema = z
     decorative: z.boolean().default(false),
     alt: z.string().optional(),
     caption: text().optional(),
+    /**
+     * Who is in the photo, when it isn't (only) the headliner, e.g. a support act. Drives the /gallery
+     * artist filter per photo. Defaults to the gig's headliner (see photoArtists).
+     */
+    artists: z.array(text(), { error: 'must be a list of names, e.g. [Opening Act]' }).min(1).optional(),
     specs: specsSchema.optional(),
   })
   .superRefine((image, ctx) => {
@@ -151,7 +156,7 @@ export const musicSchema = z.strictObject({
 });
 
 /** Slugs that would clash with a route under /gallery/. */
-export const RESERVED_SERIES_SLUGS = ['artists'];
+export const RESERVED_SERIES_SLUGS = ['artists', 'gigs'];
 export const MAX_TAGS = 10;
 
 /**
@@ -201,6 +206,8 @@ const commonSeries = {
     .max(2100),
   tags: tags(),
   description: text(),
+  /** The photo shown for this entry on /gallery: one of the listed `images` files. Defaults to the first. */
+  cover: fileName().optional(),
   images: z
     .array(imageSchema, { error: (issue) => (issue.input === undefined ? 'is required' : 'must be a list of photos') })
     .min(1, 'needs at least one photo'),
@@ -217,6 +224,8 @@ const gigKind = z.strictObject({
   kind: z.literal('gig'),
   ...commonSeries,
   artist: artistName(),
+  /** Support acts on the bill, shown as "support: …" on the gig page. Optional. */
+  support: z.array(text(), { error: 'must be a list of names, e.g. [Opening Act]' }).min(1).optional(),
   venue: text().optional(),
   city: text().optional(),
   date: isoDate(),
@@ -228,6 +237,9 @@ export const seriesSchema = z
   .discriminatedUnion('kind', [seriesKind, gigKind], { error: 'kind must be "series" or "gig"' })
   .superRefine((entry, ctx) => {
     uniqueFiles(entry.images, ctx);
+    if (entry.cover && !entry.images.some((image) => image.file === entry.cover)) {
+      ctx.addIssue({ code: 'custom', path: ['cover'], message: `"${entry.cover}" is not one of the listed images` });
+    }
     if (entry.date && entry.date.getUTCFullYear() !== entry.year) {
       ctx.addIssue({
         code: 'custom',

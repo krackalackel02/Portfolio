@@ -1,0 +1,47 @@
+---
+import { getCollection } from 'astro:content';
+import { isEnabled } from '../../../config/features';
+import GalleryGrid from '../../components/GalleryGrid.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { describeFilters, galleryFilterOptions } from '../../lib/gallery';
+import { ogImage } from '../../lib/seo';
+import { sortSeries } from '../../lib/sort';
+
+const entries = sortSeries((await getCollection('series')).map((entry) => entry.data));
+const artists = (await getCollection('artists')).map((entry) => entry.data);
+const newest = entries[0];
+
+// First person, at most 155 characters, and it only promises the filters the page shows.
+const filterText = isEnabled('galleryFilters') ? describeFilters(galleryFilterOptions(entries, artists)) : undefined;
+const description = `Every photo from every gig I've shot, newest first.${filterText ? ` Filter by ${filterText}.` : ''}`;
+---
+
+<BaseLayout
+  title="Gallery"
+  description={description}
+  image={newest ? ogImage({ slug: newest.slug, ...newest.images[0] }) : undefined}
+  images={entries.length > 0}
+>
+  <div class="flex flex-col gap-8 pt-8 pb-16">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-6">
+      <h1 class="text-2xl lowercase">Gallery</h1>
+      {entries.length > 0 && (
+        <a
+          href="/gallery/gigs/"
+          class="-mr-2 inline-flex min-h-tap items-center px-2 text-sm underline underline-offset-4"
+        >
+          all gigs
+        </a>
+      )}
+    </div>
+    {entries.length > 0 ? <GalleryGrid entries={entries} artists={artists} /> : <p>No photos yet.</p>}
+  </div>
+</BaseLayout>
+
+<script>
+  import { initGalleryFilters } from '../../lib/gallery-filter';
+  import { onPage } from '../../lib/lifecycle';
+
+  // Set up now, again after each view-transition swap onto this page, and torn down before leaving.
+  onPage('[data-gallery]', (root) => initGalleryFilters(root));
+</script>

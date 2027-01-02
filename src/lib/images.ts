@@ -86,6 +86,8 @@ export const LAYOUT_WIDTHS = {
   'grid-2': { mobile: '94vw', tablet: '46vw', laptop: '46vw' },
   /** Three columns on laptops, two on tablets, one on phones. */
   'grid-3': { mobile: '94vw', tablet: '46vw', laptop: '30vw' },
+  /** The /gallery photo grid: four columns on laptops, three on tablets, two on phones. */
+  'grid-4': { mobile: '47vw', tablet: '31vw', laptop: '23vw' },
 } as const satisfies Record<string, LayoutWidths>;
 
 export type SizesLayout = keyof typeof LAYOUT_WIDTHS;

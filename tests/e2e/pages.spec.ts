@@ -11,6 +11,15 @@ const ROUTES = [
     og: 'DSC02597-Edit-2-1600.webp',
   },
   { path: '/about', h1: 'About', canonical: `${SITE}/about/`, og: 'DSC00191-1600.webp' },
+  // The covers grid: the newest gig's cover is the OG image and the one eager photo.
+  { path: '/gallery/', h1: 'Gallery', canonical: `${SITE}/gallery/`, og: 'DSC02597-Edit-2-1600.webp', photos: 'many' },
+  {
+    path: '/gallery/gigs/',
+    h1: 'All gigs',
+    canonical: `${SITE}/gallery/gigs/`,
+    og: 'DSC02597-Edit-2-1600.webp',
+    photos: 'many',
+  },
 ];
 
 async function blockingViolations(page: Page): Promise<string[]> {
@@ -42,7 +51,7 @@ for (const route of ROUTES) {
       expect(overflow).toBeLessThanOrEqual(0);
     });
 
-    test('its photo is eager, high priority and has width and height', async ({ page }) => {
+    test('its first photo is eager, high priority and has width and height', async ({ page }) => {
       await stubGallery(page);
       await page.goto(route.path);
       const img = page.locator('main img[srcset]').first();
@@ -52,7 +61,12 @@ for (const route of ROUTES) {
       await expect(img).toHaveAttribute('fetchpriority', 'high');
       await expect(img).toHaveAttribute('srcset', /800w.*1600w.*2400w/);
       expect((await img.getAttribute('alt'))!.length).toBeGreaterThan(10);
-      await expect(page.locator('main img[srcset]')).toHaveCount(1);
+      if (route.photos === 'many') {
+        expect(await page.locator('main img[srcset]').count()).toBeGreaterThan(1);
+        await expect(page.locator('main img[srcset][loading="eager"]')).toHaveCount(1);
+      } else {
+        await expect(page.locator('main img[srcset]')).toHaveCount(1);
+      }
       await expect(page.locator('link[rel="preconnect"]')).toHaveAttribute(
         'href',
         'https://gallery.paulkallarackel.com',

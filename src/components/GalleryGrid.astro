@@ -1,0 +1,78 @@
+---
+/**
+ * The /gallery photo grid: every photo from every series and gig, newest entry first and YAML order
+ * within each (galleryPhotos), cropped to 4:5, two columns on phones, three from md and four from lg.
+ * Each photo links to its gig page (the no-JavaScript path) and carries the same `data-photo-*` hooks
+ * as the gig pages' photos, inside a `[data-gallery-photos]` root, so the maximised view can open it
+ * here too. See DECISIONS "Phase 5A" for the contract. Only the first photo gets `priority`.
+ */
+import { isEnabled } from '../../config/features';
+import type { Artist, Series } from '../lib/content-schema';
+import { coverDate, galleryFilterOptions, galleryHref, galleryPhotos } from '../lib/gallery';
+import { filterAttrs } from '../lib/gallery-filter';
+import { downloadUrl, largestUrl } from '../lib/images';
+import { toSlug } from '../lib/slugify';
+import GalleryFilters from './GalleryFilters.astro';
+import ResponsiveImage from './ResponsiveImage.astro';
+
+export interface Props {
+  entries: readonly Series[];
+  /** Artist files, for display names on the artist buttons. */
+  artists?: readonly Pick<Artist, 'name'>[];
+  /** Show the filters. Defaults to the `galleryFilters` flag. */
+  filters?: boolean;
+}
+
+const { entries, artists = [], filters = isEnabled('galleryFilters') } = Astro.props;
+const photos = galleryPhotos(entries);
+const options = galleryFilterOptions(entries, artists);
+const download = isEnabled('download');
+---
+
+<GalleryFilters options={options} enabled={filters}>
+  <ul
+    class="grid grid-cols-2 gap-x-[var(--spacing-gutter)] gap-y-6 md:grid-cols-3 lg:grid-cols-4 lg:gap-y-8"
+    data-gallery-photos
+  >
+    {photos.map(({ entry, image, artists: names }, index) => {
+      const full = largestUrl(entry.slug, image);
+      const date = coverDate(entry);
+      const who = names.length ? names.join(', ') : entry.title;
+      return (
+        <li data-gallery-entry {...filterAttrs(entry, names)}>
+          <figure class="group flex flex-col gap-2">
+            <a
+              href={galleryHref(entry.slug)}
+              class="block focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+              aria-label={image.decorative ? `Photo from ${entry.title}, ${date.label}` : undefined}
+              data-photo
+              data-photo-index={index}
+              data-photo-slug={entry.slug}
+              data-photo-file={image.file}
+              data-photo-full={full}
+              data-photo-width={image.width}
+              data-photo-height={image.height}
+              data-photo-download={download ? downloadUrl(entry.slug, image) : undefined}
+              data-photo-specs={image.specs ? JSON.stringify(image.specs) : undefined}
+              data-photo-gig={entry.slug}
+              data-photo-artists={JSON.stringify(names.map(toSlug))}
+            >
+              <ResponsiveImage
+                slug={entry.slug}
+                {...image}
+                layout="grid-4"
+                fill
+                priority={index === 0}
+                class="relative aspect-[4/5] w-full"
+                imgClass="transition-opacity duration-(--duration-base) ease-gentle group-hover:opacity-85"
+              />
+            </a>
+            <figcaption class="text-xs leading-snug text-muted">
+              {who} · <time datetime={date.datetime}>{date.label}</time>
+            </figcaption>
+          </figure>
+        </li>
+      );
+    })}
+  </ul>
+</GalleryFilters>

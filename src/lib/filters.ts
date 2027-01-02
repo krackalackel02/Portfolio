@@ -69,7 +69,7 @@ export interface FilterOptions {
 export function parseFilters(params: URLSearchParams, options: FilterOptions): Filters {
   const filters: Filters = {};
   const kind = params.get('kind');
-  if (kind === 'series' || kind === 'gig') filters.kind = kind;
+  if ((kind === 'series' || kind === 'gig') && options.kinds.includes(kind)) filters.kind = kind;
   const year = Number(params.get('year'));
   if (options.years.includes(year)) filters.year = year;
   const location = params.get('location')?.trim();

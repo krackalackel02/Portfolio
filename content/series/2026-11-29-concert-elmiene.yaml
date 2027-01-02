@@ -8,12 +8,14 @@ city: 'Amsterdam'
 date: '2026-11-29'
 description: 'Elmiene at Melkweg, Amsterdam, on the Sounds For Someone Tour. Soul and R&B with a full band and two backing singers.'
 tags: [soul, r-and-b, band, spotlight, black-and-white, colour-light, jahson-paynter]
+support: ['Jahson Paynter']
 images:
   - file: DSC01666
     width: 2400
     height: 4266
     sizes: [800, 1600, 2400]
     alt: 'Jahson Paynter, in a cap and long-sleeve shirt, sings into a stand microphone under purple light'
+    artists: ['Jahson Paynter']
     specs:
       camera: 'DSC-RX100M7A'
       lens: '24-200mm F2.8-4.5'
@@ -26,6 +28,7 @@ images:
     height: 4267
     sizes: [800, 1600, 2400]
     alt: 'Jahson Paynter, in a cap, grins into a stand microphone, a bright lamp behind him, all in red'
+    artists: ['Jahson Paynter']
     specs:
       camera: 'DSC-RX100M7A'
       lens: '24-200mm F2.8-4.5'

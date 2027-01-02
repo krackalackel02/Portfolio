@@ -11,7 +11,7 @@ import { spotifyCalls, spotifyOptions, stubSpotify } from './support/spotify-stu
 test.use({ baseURL: MUSIC_BASE_URL });
 
 /** Every built route. Other streams add theirs here as their pages land. */
-const ROUTES = ['/', '/about/'];
+const ROUTES = ['/', '/about/', '/gallery/', '/gallery/gigs/'];
 
 const player = (page: Page) => page.getByRole('complementary', { name: 'Music' });
 const toggle = (page: Page) => player(page).locator('[data-music-toggle]');

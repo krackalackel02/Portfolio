@@ -8,12 +8,14 @@ city: 'Amsterdam'
 date: '2026-11-12'
 description: 'Isaiah Falls at Melkweg, Amsterdam, on the LVRS Paradise Tour. R&B, slow and close.'
 tags: [r-and-b, warm-light, close-up, band, black-and-white, raahiim]
+support: ['Raahiim']
 images:
   - file: DSC00203
     width: 2400
     height: 4267
     sizes: [800, 1600, 2400]
     alt: 'Raahiim, in a durag and leather jacket, holds a microphone to his mouth under blue light'
+    artists: ['Raahiim']
     specs:
       camera: 'DSC-RX100M7A'
       lens: '24-200mm F2.8-4.5'
@@ -26,6 +28,7 @@ images:
     height: 3600
     sizes: [800, 1600, 2400]
     alt: 'Raahiim, in a leather jacket, points out over the crowd, one knee raised, under purple light'
+    artists: ['Raahiim']
     specs:
       camera: 'DSC-RX100M7A'
       lens: '24-200mm F2.8-4.5'
@@ -62,6 +65,7 @@ images:
     height: 4267
     sizes: [800, 1600, 2400]
     alt: 'Raahiim, in a durag, points toward the camera mid-verse, a guitarist half-lit beside him'
+    artists: ['Raahiim']
     specs:
       camera: 'DSC-RX100M7A'
       lens: '24-200mm F2.8-4.5'
@@ -110,6 +114,7 @@ images:
     height: 4266
     sizes: [800, 1600, 2400]
     alt: 'Raahiim, in a black durag and T-shirt, crosses his tattooed arms mid-song, a green backdrop behind'
+    artists: ['Raahiim']
     specs:
       camera: 'DSC-RX100M7A'
       lens: '24-200mm F2.8-4.5'

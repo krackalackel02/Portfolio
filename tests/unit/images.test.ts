@@ -67,6 +67,7 @@ describe('sizesAttr', () => {
     expect(sizesAttr('split')).toBe('(min-width: 1024px) 47vw, 94vw');
     expect(sizesAttr('grid-2')).toBe('(min-width: 768px) 46vw, 94vw');
     expect(sizesAttr('grid-3')).toBe('(min-width: 1024px) 30vw, (min-width: 768px) 46vw, 94vw');
+    expect(sizesAttr('grid-4')).toBe('(min-width: 1024px) 23vw, (min-width: 768px) 31vw, 47vw');
     expect(sizesAttr('hero')).toBe(
       '(min-width: 1024px) and (orientation: portrait) calc(150vh - 11rem), (min-width: 1024px) 100vw, (orientation: portrait) 99vh, 100vw',
     );
