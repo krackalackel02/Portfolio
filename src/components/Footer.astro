@@ -50,9 +50,6 @@ const linkClass =
     </ul>
   </nav>
   <p>{copyright}</p>
-  {/* PENDING: the privacy line's wording waits on the owner's analytics decision. */}
-  {analytics && (
-    <p>This site uses Cloudflare Web Analytics, which sets no cookies and doesn't track you across sites.</p>
-  )}
+  {analytics && <p>Visits are counted anonymously. No cookies, and your IP address is never stored.</p>}
   <VersionLabel enabled={versionLabel} />
 </footer>

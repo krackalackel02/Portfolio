@@ -57,7 +57,9 @@ test.describe('layout', () => {
 
     const footer = page.getByRole('contentinfo');
     await expect(footer).toContainText('© 2027 Paul Kallarackel. All rights reserved.');
-    await expect(footer).toContainText('Cloudflare Web Analytics');
+    await expect(footer).toContainText(
+      'Visits are counted anonymously. No cookies, and your IP address is never stored.',
+    );
     for (const name of ['Events', 'Contact', 'Licensing', 'Instagram']) {
       await expect(footer.getByRole('link', { name })).toBeVisible();
     }

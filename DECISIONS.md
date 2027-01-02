@@ -121,4 +121,4 @@ With only two links and two icons, the nav fits inline at 360px: the wordmark ta
 
 ### Titles and voice
 
-Every `<title>` is `<Page> · Paul Kallarackel`, and the home page is `Paul Kallarackel · Concert photography` (owner's choice). `BaseLayout` takes the page name as `title` and builds the full title with `pageTitle()` in `src/lib/title.ts`, so pages can't drift from the pattern. Site copy is written in the first person. The footer privacy line is provisional until the owner decides on analytics.
+Every `<title>` is `<Page> · Paul Kallarackel`, and the home page is `Paul Kallarackel · Concert photography` (owner's choice). `BaseLayout` takes the page name as `title` and builds the full title with `pageTitle()` in `src/lib/title.ts`, so pages can't drift from the pattern. Site copy is written in the first person. The footer privacy line is "Visits are counted anonymously. No cookies, and your IP address is never stored.", matching the owner's choice of first-party, cookie-free analytics (added by a separate stream); the layout adds no analytics script itself.

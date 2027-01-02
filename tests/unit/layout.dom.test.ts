@@ -165,7 +165,7 @@ describe('Footer', () => {
     const el = await footer({ analytics: true, licensing: true, versionLabel: true });
     expect(el.textContent).toContain('© 2027 Paul Kallarackel. All rights reserved.');
     expect(el.textContent).toContain(
-      "This site uses Cloudflare Web Analytics, which sets no cookies and doesn't track you across sites.",
+      'Visits are counted anonymously. No cookies, and your IP address is never stored.',
     );
     const nav = getByRole(el, 'navigation', { name: 'Footer' });
     const links = within(nav)
@@ -187,7 +187,7 @@ describe('Footer', () => {
 
   it('drops the privacy line, Licensing and version when their flags are off', async () => {
     const el = await footer({ analytics: false, licensing: false, versionLabel: false });
-    expect(el.textContent).not.toContain('Cloudflare Web Analytics');
+    expect(el.textContent).not.toContain('Visits are counted anonymously');
     expect(queryByRole(el, 'link', { name: 'Licensing' })).toBeNull();
     expect(el.querySelector('[data-testid="app-version"]')).toBeNull();
   });
