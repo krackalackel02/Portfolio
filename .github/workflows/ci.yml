@@ -49,10 +49,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       site: ${{ steps.d.outputs.site }}
+      worker: ${{ steps.d.outputs.worker }}
     steps:
       - uses: actions/checkout@v4
       - id: d
-        run: echo "site=$([ -f package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "site=$([ -f package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "worker=$([ -f worker/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   # Standalone install check: a broken lockfile shows up as one red job.
   install:
@@ -96,6 +99,30 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test --if-present
+
+  # The contact Worker is its own package (worker/), so it installs and tests on its own.
+  worker:
+    name: Worker
+    needs: detect
+    if: needs.detect.outputs.worker == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Bundle and validate wrangler.jsonc (no upload)
+        run: npx wrangler deploy --dry-run --outdir .wrangler/dry-run
+        env:
+          WRANGLER_SEND_METRICS: 'false'
 
   # Device emulation e2e, sharded so shards never share a server.
   e2e:

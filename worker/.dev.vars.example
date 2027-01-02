@@ -1,0 +1,9 @@
+# Copy to .dev.vars (gitignored) for `npm run dev`. Values here are placeholders.
+# In production these are set with `wrangler secret put`, see docs/CONTACT.md.
+CONTACT_TO_EMAIL=owner@example.com
+# Cloudflare's documented Turnstile test secret that always passes. Use the real one only in production.
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+# Adds the Astro dev server to the allow-list for local development only.
+ALLOWED_ORIGINS=http://localhost:4321,https://portfolio.paulkallarackel.com,https://dev.portfolio.paulkallarackel.com
+# Turnstile's test keys report their own hostname, so allow it locally. Not set in production.
+TURNSTILE_HOSTNAMES=localhost,example.com
