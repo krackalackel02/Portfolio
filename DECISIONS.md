@@ -138,3 +138,16 @@ Spec §10 named Cloudflare Web Analytics. The owner has since chosen a first-par
 ### Content Security Policy
 
 When a CSP is added (Phase 10 or 12), the two inline blocks in `BaseLayout.astro`, the theme init script and the `@font-face` style, are allowed by their SHA-256 hashes in `script-src` and `style-src`, never by `'unsafe-inline'`. Both are build-time constants, so their hashes are stable per build and can be computed from `THEME_INIT_SCRIPT` and the font rule.
+## Phase 7: music player core
+
+**Base playlist: Spotify's "lofi beats"** (`spotify:playlist:37i9dQZF1DWWQRwui0ExPn`). The owner asked for "any lofi beats playlist", so this uses Spotify's own editorial one, which is long-lived and kept up to date. Verified on 2027-01-02: Spotify's oEmbed endpoint (`https://open.spotify.com/oembed?url=https://open.spotify.com/playlist/37i9dQZF1DWWQRwui0ExPn`) returned `"title":"lofi beats"`, and `https://open.spotify.com/embed/playlist/37i9dQZF1DWWQRwui0ExPn` returned 200.
+
+**Modules in `src/music/`, side effects injected.** Track choice, URI parsing, stored state, the autostart policy and the Spotify IFrame API wrapper are separate modules, and `player.ts` wires them to the markup with storage, the API loader, randomness and the document passed in. Tests use an in-memory storage and the fake IFrame API in `src/music/testing.ts`, so no test touches the network.
+
+**Limits of the IFrame API.** It can't list a playlist's tracks (that needs the signed-in Web API), so a playlist plays from the embed's own start rather than a random track, and "Next" is disabled for playlists and one-track gigs. It has no volume or mute control, so the stored "mute state" is `pausedByUser`: once the visitor presses Pause, nothing autostarts on later pages.
+
+**Autostart ignores the player's own controls.** The first click or Enter anywhere starts music, except inside the player: expanding it doesn't start music, and the play button starts it itself. A refused play resolves to the paused state after a timeout and never throws.
+
+**Flag check: `musicEnabled()`.** `music` is a settings group, so `isEnabled('music')` doesn't type-check. `src/music/config.ts` exports `musicEnabled()`, which reads `features.music.enabled`, and `MusicPlayer.astro` uses it as the `enabled` default.
+
+**Integration contract.** The player goes in the base layout once (`transition:persist="music-player"` is already on its root). Gig pages add `<script type="application/json" data-music-gig>{"gig": "<slug>", "music": {...}}</script>`, read on load and on each `astro:page-load`. The maximised view calls `dispatchMusicEvent(document, { type: 'photo-open', gig, music })`.
