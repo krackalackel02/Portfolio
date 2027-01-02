@@ -110,25 +110,51 @@ The logic is in `src/lib/version.ts`.
 
 Day to day: **merge the Release PR, and the site deploys.**
 
+**One-time setup (Paul).** Until both of these are on, the Release workflow on `main` fails harmlessly: no PR,
+no tag and no deploy.
+
+1. Settings → Actions → General → Workflow permissions: tick **"Allow GitHub Actions to create and approve
+   pull requests"**, so release-please can open the Release PR.
+2. Settings → Rules → Rulesets → **"Protect release tags"** → Bypass list → Add bypass → **GitHub Actions**
+   (under Apps) → Always allow, so release-please can create the `v*` tag. Or by CLI, keeping the admin role:
+
+   ```sh
+   gh api -X PUT repos/krackalackel02/Portfolio/rulesets/31062873 --input - <<'JSON'
+   {"bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"},
+                     {"actor_id":15368,"actor_type":"Integration","bypass_mode":"always"}]}
+   JSON
+   ```
+
+**How a release works:**
+
 1. Merge pull requests into `main` as usual. After each merge, release-please
    (`.github/workflows/release-please.yml`) opens or updates one pull request called
    "chore(main): release X.Y.Z". It bumps `package.json`, `.release-please-manifest.json` and
    `CHANGELOG.md`, and the workflow starts CI on it.
 2. When you want the live site updated, merge that Release PR.
-3. release-please creates the `vX.Y.Z` tag and GitHub release, then calls `deploy.yml`, which checks the tag
-   is on `main`, re-runs the full CI and deploys to Vercel production.
+3. release-please creates the `vX.Y.Z` tag and GitHub release, then calls `deploy.yml`. It checks the tag is
+   `vX.Y.Z` and on `main`, runs the full CI on the tagged commit, and deploys that commit to Vercel production.
+   Deploys run one at a time.
 
 The version comes from commit messages since the last release: `feat:` bumps the minor version, `fix:`,
-`perf:` and `content:` bump the patch version, and `feat!:` or a `BREAKING CHANGE:` footer bumps the major
-version. Only `feat`, `fix`, `perf`, `content`, `docs` and `revert` commits appear in the changelog;
-`chore`, `ci`, `test`, `build`, `refactor` and `style` are hidden and don't start a release on their own.
-The config is `release-please-config.json`, checked by `scripts/tests/test_release_config.py`.
+`perf:`, `refactor:` and `content:` bump the patch version, and `feat!:` or a `BREAKING CHANGE:` footer bumps
+the major version. Only `feat`, `fix`, `perf`, `content`, `refactor`, `docs` and `revert` commits appear in the
+changelog and start a release. `chore`, `ci`, `test`, `build` and `style` are hidden. The config is
+`release-please-config.json`, checked by `scripts/tests/test_release_config.py`.
 
-The first release is pinned to `v1.0.0` (the launch) by `"release-as": "1.0.0"` in
-`release-please-config.json`. After v1.0.0 ships, delete that line in a small PR, or every later Release PR
-will ask for 1.0.0 again.
+**Launch (v1.0.0, once).** The version is 0.1.0 now, so the first Release PR would say 0.2.0. To launch as
+v1.0.0, merge a PR with an empty commit whose type is shown in the changelog, with a `Release-As` footer:
+
+```sh
+git commit --allow-empty -m "docs: launch the site" -m "Release-As: 1.0.0"
+```
+
+Keep the footer in the merge message. The Release PR then says 1.0.0, and merging it is the launch. Later
+releases go back to normal version bumps.
 
 An admin can still deploy by pushing a `vX.Y.Z` tag on `main` by hand; `deploy.yml` runs the same checks.
+There's no `production` environment policy yet. If you add one that limits branches or tags, allow `main`
+as well as `v*` tags, because a deploy started by the Release workflow runs from `main`.
 
 ## Reviews
 

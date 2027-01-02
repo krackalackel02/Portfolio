@@ -14,6 +14,13 @@ on:
         description: The vX.Y.Z tag to deploy
         required: true
         type: string
+    secrets:
+      VERCEL_TOKEN:
+        required: true
+      VERCEL_ORG_ID:
+        required: true
+      VERCEL_PROJECT_ID:
+        required: true
 
 permissions:
   contents: read
@@ -36,23 +43,27 @@ jobs:
           TAG_SHA=$(git rev-parse "refs/tags/$TAG^{commit}")
           git merge-base --is-ancestor "$TAG_SHA" origin/main \
             || { echo "Tag $TAG is not on main; refusing to deploy."; exit 1; }
-          # CI below tests this run's commit, so it must be the tagged one. (If release-please ever tags
-          # an older commit, an admin can push the tag again by hand to deploy it.)
-          [ "$TAG_SHA" = "$GITHUB_SHA" ] \
-            || { echo "Tag $TAG is at $TAG_SHA, but this run is for $GITHUB_SHA; refusing to deploy."; exit 1; }
 
+  # CI checks out the tag itself, so the commit it tests is the commit that deploys.
   ci:
     needs: tag-on-main
     uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ inputs.tag || github.ref }}
 
   deploy:
     name: Vercel production
     needs: ci
     runs-on: ubuntu-latest
     environment: production
+    # One production deploy at a time; a second release waits instead of cancelling the first.
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,7 +71,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
-      - run: npm install --global vercel@latest
-      - run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
-      - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
-      - run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+      # The Vercel CLI reads VERCEL_TOKEN from the environment. Pinned so a CLI release can't change a deploy.
+      - run: npm install --global vercel@69.12.0
+      - run: vercel pull --yes --environment=production
+      - run: vercel build --prod
+      - run: vercel deploy --prebuilt --prod

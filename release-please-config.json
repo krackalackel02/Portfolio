@@ -2,11 +2,11 @@
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
   "include-v-in-tag": true,
   "include-component-in-tag": false,
+  "bootstrap-sha": "be63f2a5c80df975bd4346809b544499bd0e3f4f",
   "packages": {
     ".": {
       "release-type": "node",
       "package-name": "portfolio",
-      "release-as": "1.0.0",
       "changelog-path": "CHANGELOG.md",
       "changelog-sections": [
         { "type": "feat", "section": "Features" },
@@ -19,7 +19,7 @@
         { "type": "ci", "section": "CI", "hidden": true },
         { "type": "test", "section": "Tests", "hidden": true },
         { "type": "build", "section": "Build", "hidden": true },
-        { "type": "refactor", "section": "Refactors", "hidden": true },
+        { "type": "refactor", "section": "Refactors" },
         { "type": "style", "section": "Style", "hidden": true }
       ]
     }
